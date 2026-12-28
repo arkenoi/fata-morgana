@@ -1,0 +1,236 @@
+#!/usr/bin/python3
+# gvpool-managed-file
+"""gvpool-manager: keeps sandboxed Tor Browsers waiting and gives them out.
+
+Runs in dom0 in the user's desktop session, because the window belongs there.
+
+  * The backend qube (gvp-backend) runs all the time. It powers itself off
+    after the last browser that was used has been closed; it is started again
+    here, as a disposable, so nothing of the last browsers is left.
+  * Every proxy qube (tag gvp-proxy) runs all the time as well. A proxy shows
+    one browser and stops; it is started again here.
+  * Whoever connects to the socket (gvpool-launch does) gets the next waiting
+    proxy: qubes-guid is started for it. That start is what hands the browser
+    out; until then the backend keeps it frozen and without a way to tor.
+
+The proxies have the feature gui unset, so Qubes itself never starts
+qubes-guid for them.
+"""
+import argparse
+import asyncio
+import logging
+import os
+import re
+import signal
+import socket
+import sys
+import time
+
+import qubesadmin
+import qubesadmin.events
+import qubesadmin.exc
+from qubesadmin.tools import qvm_start_daemon
+
+BACKEND = "gvp-backend"
+TAG = "gvp-proxy"
+SCREEN_FEATURE = "vm-config.gvp-screen"
+# A qube that stops sooner than this has failed; the next start waits longer.
+SHORT_LIFE = 10
+MAX_DELAY = 60
+
+log = logging.getLogger("gvpool")
+
+
+def screen_size(monitors):
+    """Size of the X screen that holds all monitors ("W H X Y ..." each)."""
+    size = [0, 0]
+    for line in monitors:
+        w, h, x, y = map(int, line.split()[:4])
+        size = [max(size[0], x + w), max(size[1], y + h)]
+    return tuple(size) if all(size) else None
+
+
+class Qube:
+    """Starts one qube again whenever it has stopped.
+
+    qubesadmin keeps the power state it learned from qubesd's events, so this
+    waits for the same events: the state is right when a handler runs, and
+    not necessarily when start() returns.
+    """
+
+    def __init__(self, vm):
+        self.vm = vm
+        self.given_out = False
+        self.orphan = False     # a proxy whose backend is gone
+        self.started = -SHORT_LIFE
+        self.delay = 0
+        self.stopped = asyncio.Event()
+
+    def running(self):
+        return self.vm.get_power_state() == "Running"
+
+    async def start(self):
+        self.given_out = self.orphan = False
+        self.stopped.clear()
+        self.started = time.monotonic()
+        # returns when the qube's qrexec agent has answered
+        await asyncio.get_running_loop().run_in_executor(None, self.vm.start)
+        log.info("%s started in %.1f s", self.vm.name, time.monotonic() - self.started)
+
+    async def keep_running(self, ready):
+        """`ready`: coroutine function to await before every start"""
+        while True:
+            try:
+                if self.vm.get_power_state() == "Halted":
+                    await ready()
+                    await self.start()
+                await self.stopped.wait()
+                self.stopped.clear()
+                short = time.monotonic() - self.started < SHORT_LIFE and not self.given_out
+            except qubesadmin.exc.QubesException as e:
+                log.warning("%s: %s", self.vm.name, e)
+                short = True
+            self.delay = min(max(1, self.delay * 2), MAX_DELAY) if short else 0
+            await asyncio.sleep(self.delay)
+
+
+class Manager:
+    def __init__(self, app, launcher, monitors=qvm_start_daemon.get_monitor_layout):
+        self.app = app
+        self.launcher = launcher
+        self.monitors = monitors
+        self.condition = asyncio.Event()
+        self.backend = Qube(app.domains[BACKEND])
+        self.proxies = [Qube(vm) for vm in sorted(app.domains, key=lambda v: v.name) if TAG in vm.tags]
+        if not self.proxies:
+            raise RuntimeError(f"no qube has the tag {TAG}")
+        self.lock = asyncio.Lock()
+        for q in self.proxies:
+            # After a restart of this program: a proxy with a window is taken.
+            q.given_out = q.running() and os.path.exists(launcher.guid_pidfile(q.vm.xid))
+
+    def changed(self):
+        self.condition.set()
+
+    async def before_backend(self):
+        """Ends proxies that did not notice the end of the last backend, and
+        tells the next one how large pictures are."""
+        for q in self.proxies:
+            if q.running():
+                log.info("%s is left over", q.vm.name)
+                try:
+                    await asyncio.get_running_loop().run_in_executor(None, q.vm.kill)
+                except qubesadmin.exc.QubesException as e:
+                    log.info("%s: %s", q.vm.name, e)    # it was quicker
+        size = screen_size(self.monitors())
+        if size:
+            value = "%dx%d" % size
+            if self.backend.vm.features.get(SCREEN_FEATURE) != value:
+                log.info("screen: %s", value)
+                self.backend.vm.features[SCREEN_FEATURE] = value
+
+    async def backend_runs(self):
+        while not self.backend.running():
+            self.condition.clear()
+            await self.condition.wait()
+
+    def on_event(self, vm, _event, **_kwargs):
+        """`vm`: None after a (re)connection to qubesd, when all may differ"""
+        for q in [self.backend, *self.proxies]:
+            if vm in (None, q.vm) and q.vm.get_power_state() == "Halted":
+                q.stopped.set()
+                if q is self.backend:
+                    for p in self.proxies:
+                        p.orphan = p.running()
+        self.changed()
+
+    async def give_out(self, timeout):
+        """Starts the GUI daemon of the next waiting proxy, returns its name."""
+        end = time.monotonic() + timeout
+        async with self.lock:
+            while True:
+                self.condition.clear()
+                for q in self.proxies:
+                    if not q.given_out and not q.orphan and q.running():
+                        q.given_out = True
+                        await self.launcher.start_gui_for_vm(q.vm)
+                        log.info("gave out %s", q.vm.name)
+                        return q.vm.name
+                if all(q.given_out and not q.orphan and q.running() for q in self.proxies):
+                    raise RuntimeError(f"all {len(self.proxies)} browsers are in use")
+                left = end - time.monotonic()
+                try:
+                    await asyncio.wait_for(self.condition.wait(), max(left, 0))
+                except asyncio.TimeoutError:
+                    raise RuntimeError("no browser got ready; see: journalctl --user -t gvpool-manager") from None
+
+    async def serve(self, reader, writer):
+        try:
+            answer = "ok " + await self.give_out(timeout=90)
+        except (RuntimeError, OSError, qubesadmin.exc.QubesException) as e:
+            log.warning("%s", e)
+            answer = f"error {e}"
+        try:
+            writer.write(answer.encode() + b"\n")
+            await writer.drain()
+        except ConnectionError:
+            pass
+        writer.close()
+
+    async def run(self, path):
+        events = qubesadmin.events.EventsDispatcher(self.app)
+        for name in ("domain-start", "domain-shutdown", "domain-start-failed", "connection-established"):
+            events.add_handler(name, self.on_event)
+        with socket.socket(socket.AF_UNIX) as s:
+            try:
+                s.connect(path)
+                raise RuntimeError("another gvpool-manager is running")
+            except FileNotFoundError:
+                pass
+            except ConnectionRefusedError:
+                os.unlink(path)
+        mask = os.umask(0o177)
+        server = await asyncio.start_unix_server(self.serve, path)
+        os.umask(mask)
+        tasks = [asyncio.ensure_future(t) for t in (
+            events.listen_for_events(), self.backend.keep_running(self.before_backend),
+            *(q.keep_running(self.backend_runs) for q in self.proxies))]
+        stop = asyncio.Event()
+        for s in (signal.SIGINT, signal.SIGTERM):
+            asyncio.get_running_loop().add_signal_handler(s, stop.set)
+        log.info("%d proxies", len(self.proxies))
+        tasks.append(asyncio.ensure_future(stop.wait()))
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                t.result()      # what went wrong, if anything
+        finally:
+            server.close()
+            for t in tasks:
+                t.cancel()
+
+
+def socket_path():
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "gvpool.sock")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--socket", default=socket_path(), help="default: %(default)s")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
+    app = qubesadmin.Qubes()
+    kde = re.search(r"\bKDE\b", os.environ.get("XDG_CURRENT_DESKTOP", "")) is not None
+
+    async def start():
+        launcher = qvm_start_daemon.DAEMONLauncher(app, ["guivm"], vm_names=[], kde=kde)
+        await Manager(app, launcher).run(args.socket)
+
+    try:
+        asyncio.run(start())
+    except RuntimeError as e:
+        sys.exit(f"gvpool-manager: {e}")
+
+
+if __name__ == "__main__":
+    main()

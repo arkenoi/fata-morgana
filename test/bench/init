@@ -1,0 +1,31 @@
+#!/bin/sh
+# PID 1 of the backend qube on the bench: qubesdb, the pool daemon and
+# qrexec-agent, without systemd.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mount -t cgroup2 cgroup2 /sys/fs/cgroup
+mkdir -p /run/qubes /run/log/qubes /run/gvpool
+bt mark guest-init
+echo "guest: kernel $(uname -r), $(sed -n 's/MemTotal: *//p' /proc/meminfo)"
+qubesdb-daemon 0 || echo "guest: qubesdb FAILED"
+hostname "$(qubesdb-read /name)"
+ifconfig lo 127.0.0.1 up
+mkdir /sys/fs/cgroup/gvpool
+(
+    # what systemd does for a unit with Delegate=yes
+    echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
+    echo 0 > /sys/fs/cgroup/gvpool/cgroup.procs
+    exec /usr/lib/gvpool/gvpool-start --recycle '/usr/bin/poweroff -f' --start-timeout 900
+) 2>&1 | while IFS= read -r line; do
+    # whole lines: qrexec-agent writes to the same console, the tests read it
+    printf '%s\n' "$line"
+done &
+/usr/lib/qubes/qrexec-agent &
+while :; do sleep 3600 & wait $!; done

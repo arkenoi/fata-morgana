@@ -1,0 +1,306 @@
+//! gvpoold: keeps started Tor Browsers waiting in the backend qube and shows
+//! each through a proxy qube.
+//!
+//! A proxy connects (qrexec service gvp.Display), learns the picture size,
+//! grants its pages and waits. When dom0's GUI daemon connects to the proxy,
+//! the proxy says ACTIVATE; only then a waiting session is taken, thawed and
+//! connected to tor. A session serves one proxy and is destroyed with the
+//! connection. After the last used session the whole qube is given up
+//! (`--recycle`), so that nothing outlives the sessions it saw.
+
+mod cgroup;
+mod link;
+mod session;
+mod surface;
+
+use session::Session;
+use std::collections::VecDeque;
+use std::io::{Error, ErrorKind, Result};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+pub struct Opts {
+    pub width: u32,
+    pub height: u32,
+    pool: usize,
+    max: usize,
+    pub session_mib: u64,
+    reserve_mib: u64,
+    pub root: PathBuf,
+    pub run: PathBuf,
+    pub runsc: PathBuf,
+    listen: PathBuf,
+    pub tor_command: Vec<String>,
+    recycle: Vec<String>,
+    pub start_timeout: Duration,
+    pub session_log: Option<PathBuf>,
+    pub fake_grants: Option<PathBuf>,
+    pub cgroup: cgroup::Parent,
+}
+
+const USAGE: &str = "usage: gvpoold --screen WxH [options]
+  --screen WxH          size of dom0's screen
+  --pool N              sessions kept waiting (1)
+  --session-mib N       memory limit of a session (1500)
+  --reserve-mib N       memory of the qube that is not for sessions (700)
+  --max N               sessions at the same time, waiting ones included (as
+                        many as the qube has memory for, and never more)
+  --root DIR            root file system of the sessions (/usr/lib/gvpool/root)
+  --run DIR             work directory, on tmpfs (/run/gvpool)
+  --runsc FILE          gVisor (/usr/lib/gvpool/runsc)
+  --listen SOCKET       where proxies connect (/run/gvpool/display.sock)
+  --tor-command 'CMD'   run with the session's tor connection as stdin and stdout
+                        (/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux)
+  --recycle 'CMD'       run when the last used session has ended (nothing)
+  --start-timeout S     (60)
+  --session-log DIR     keep what sessions print; it can tell what was browsed
+for tests:
+  --cgroup DIR          cgroup to use instead of the own one
+  --no-memory-limit     do without the memory and pids controllers
+  --fake-grants DIR     files in DIR stand for granted pages";
+
+impl Opts {
+    fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
+        let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+        let mut o = Opts {
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1500, reserve_mib: 700, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
+            runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
+            tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), recycle: vec![],
+            start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
+            cgroup: cgroup::Parent::default(),
+        };
+        let (mut cg, mut limits) = (None::<PathBuf>, true);
+        let mut args = args;
+        while let Some(a) = args.next() {
+            if a == "--no-memory-limit" {
+                limits = false;
+                continue;
+            }
+            let v = args.next().ok_or(USAGE)?;
+            let num = || v.parse::<u32>().map_err(|_| format!("{a}: {v:?} is not a number"));
+            match a.as_str() {
+                "--screen" => {
+                    let size = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                    (o.width, o.height) = size.ok_or(format!("--screen: {v:?} is not WxH"))?;
+                }
+                "--pool" => o.pool = num()? as usize,
+                "--max" => o.max = num()? as usize,
+                "--session-mib" => o.session_mib = num()?.into(),
+                "--reserve-mib" => o.reserve_mib = num()?.into(),
+                "--root" => o.root = v.into(),
+                "--run" => o.run = v.into(),
+                "--runsc" => o.runsc = v.into(),
+                "--listen" => o.listen = v.into(),
+                "--tor-command" => o.tor_command = words(&v),
+                "--recycle" => o.recycle = words(&v),
+                "--start-timeout" => o.start_timeout = Duration::from_secs(num()?.into()),
+                "--session-log" => o.session_log = Some(v.into()),
+                "--fake-grants" => o.fake_grants = Some(v.into()),
+                "--cgroup" => cg = Some(v.into()),
+                _ => return Err(USAGE.into()),
+            }
+        }
+        if !(200..=proto::MAX_WIDTH).contains(&o.width) || !(100..=proto::MAX_HEIGHT).contains(&o.height) {
+            return Err(format!("--screen is missing or out of range\n{USAGE}"));
+        }
+        if o.tor_command.is_empty() || o.session_mib == 0 {
+            return Err(USAGE.into());
+        }
+        if limits {
+            o.max = sessions(mem_total_mib().map_err(|e| format!("/proc/meminfo: {e}"))?, o.reserve_mib, o.session_mib, o.max)?;
+        } else if o.max == 0 {
+            o.max = 3;
+        }
+        o.pool = o.pool.min(o.max);
+        let cg = match &cg {
+            Some(d) => cgroup::Parent::at(d, limits),
+            None => cgroup::Parent::own(limits),
+        };
+        o.cgroup = cg.map_err(|e| format!("cgroup: {e}"))?;
+        Ok(o)
+    }
+}
+
+fn mem_total_mib() -> Result<u64> {
+    let s = std::fs::read_to_string("/proc/meminfo")?;
+    let kib = s.lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok());
+    kib.map(|k| k / 1024).ok_or_else(|| Error::other("no MemTotal"))
+}
+
+/// How many sessions may exist at the same time, so that each can use its
+/// whole limit. `wanted`: 0 for as many as possible.
+fn sessions(total: u64, reserve: u64, each: u64, wanted: usize) -> std::result::Result<usize, String> {
+    let fit = (total.saturating_sub(reserve) / each) as usize;
+    if fit < wanted.max(1) {
+        return Err(format!(
+            "{} session(s) of {each} MiB and {reserve} MiB for the rest do not fit into {total} MiB; the qube needs {} MiB",
+            wanted.max(1), reserve + each * wanted.max(1) as u64
+        ));
+    }
+    Ok(if wanted == 0 { fit } else { wanted })
+}
+
+#[derive(Default)]
+struct Pool {
+    ready: VecDeque<Session>,
+    /// proxies that want a session now
+    waiting: usize,
+    active: usize,
+    /// no more sessions: the qube is about to go
+    closing: bool,
+}
+
+pub struct Shared {
+    pub o: Opts,
+    pool: Mutex<Pool>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Pool> {
+        self.pool.lock().unwrap()
+    }
+
+    /// Starts sessions one after the other, so that a refill takes at most
+    /// one CPU's worth of time from the session in use.
+    fn fill(&self) -> ! {
+        let (mut next, mut failures) = (1, 0);
+        loop {
+            let p = self.lock();
+            let short = |p: &mut Pool| p.ready.len() < self.o.pool.max(p.waiting) && p.ready.len() + p.active < self.o.max && !p.closing;
+            drop(self.changed.wait_while(p, |p| !short(p)).unwrap());
+            let t = Instant::now();
+            match Session::start(&self.o, next, &|| self.lock().waiting > 0) {
+                Ok(s) => {
+                    failures = 0;
+                    let mut p = self.lock();
+                    if p.closing {
+                        drop(p);
+                        s.end();
+                    } else {
+                        eprintln!("gvpoold: session {next} ready after {:.2} s, {:.2} s of CPU time", t.elapsed().as_secs_f32(), s.cpu_secs());
+                        p.ready.push_back(s);
+                        self.changed.notify_all();
+                    }
+                }
+                Err(e) => {
+                    failures += 1;
+                    eprintln!("gvpoold: session {next}: {e}{}", if self.o.session_log.is_none() { " (see --session-log)" } else { "" });
+                    std::thread::sleep(Duration::from_secs(1 << failures.min(5)));
+                }
+            }
+            next += 1;
+        }
+    }
+
+    /// Takes a waiting session, or waits for one.
+    pub fn take(&self) -> Result<Session> {
+        let mut p = self.lock();
+        p.waiting += 1;
+        self.changed.notify_all();
+        let end = Instant::now() + self.o.start_timeout * 2;
+        let got = loop {
+            match p.ready.pop_front() {
+                Some(mut s) => {
+                    if s.alive() {
+                        p.active += 1;
+                        break Ok(s);
+                    }
+                    eprintln!("gvpoold: session {} died while waiting", s.id);
+                    s.end();
+                }
+                None if p.closing => break Err(Error::other("qube is being given up")),
+                None => match end.checked_duration_since(Instant::now()) {
+                    Some(left) => p = self.changed.wait_timeout(p, left).unwrap().0,
+                    None => break Err(Error::new(ErrorKind::TimedOut, "no session")),
+                },
+            }
+        };
+        p.waiting -= 1;
+        self.changed.notify_all();
+        got
+    }
+
+    /// Ends a used session and, if it was the last one, everything.
+    pub fn done(&self, s: Session) {
+        eprintln!("gvpoold: session {} over", s.id);
+        s.end();
+        let mut p = self.lock();
+        p.active -= 1;
+        if p.active == 0 && !self.o.recycle.is_empty() {
+            p.closing = true;
+            p.ready.drain(..).for_each(Session::end);
+            eprintln!("gvpoold: recycling");
+            match Command::new(&self.o.recycle[0]).args(&self.o.recycle[1..]).status() {
+                Ok(st) if st.success() => std::process::exit(0),
+                r => eprintln!("gvpoold: {:?}: {r:?}", self.o.recycle),
+            }
+        }
+        self.changed.notify_all();
+    }
+}
+
+fn main() {
+    let o = Opts::parse(std::env::args().skip(1)).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(2);
+    });
+    if let Err(e) = run(o) {
+        eprintln!("gvpoold: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn run(o: Opts) -> Result<()> {
+    for f in [&o.runsc, &o.root.join("gvp/bin/gvp-inner")] {
+        std::fs::metadata(f).map_err(|e| Error::new(e.kind(), format!("{}: {e}", f.display())))?;
+    }
+    std::fs::create_dir_all(o.run.join("runsc"))?;
+    if let Some(d) = &o.session_log {
+        std::fs::create_dir_all(d)?;
+    }
+    // What a daemon that was killed left behind; its processes went with
+    // their cgroups already. (runsc/null-netns is a mount of gVisor's that
+    // all sandboxes share; it stays.)
+    let stale = |e: &std::fs::DirEntry, prefix: &str| e.file_name().to_string_lossy().starts_with(prefix);
+    for e in std::fs::read_dir(&o.run)?.flatten().filter(|e| stale(e, "session-")) {
+        std::fs::remove_dir_all(e.path())?;
+    }
+    for e in std::fs::read_dir(o.run.join("runsc"))?.flatten().filter(|e| stale(e, "gvp-") || stale(e, "runsc-gvp-")) {
+        std::fs::remove_file(e.path())?;
+    }
+    let _ = std::fs::remove_file(&o.listen);
+    let listener = UnixListener::bind(&o.listen)?;
+    // qrexec-agent connects as root; nobody else has business here
+    std::fs::set_permissions(&o.listen, std::fs::Permissions::from_mode(0o600))?;
+    let shared: &'static Shared = Box::leak(Box::new(Shared { o, pool: Mutex::default(), changed: Condvar::new() }));
+    std::thread::spawn(|| shared.fill());
+    eprintln!("gvpoold: listening; {} waiting session(s), {} at most, {} MiB each", shared.o.pool, shared.o.max, shared.o.session_mib);
+    for proxy in listener.incoming() {
+        let proxy = proxy?;
+        std::thread::spawn(move || match link::serve(shared, proxy) {
+            Ok(()) => {}
+            Err(e) => eprintln!("gvpoold: proxy: {e}"),
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sessions;
+
+    #[test]
+    fn sessions_fit_into_memory() {
+        assert_eq!(sessions(3900, 700, 1500, 0), Ok(2));
+        assert_eq!(sessions(3699, 700, 1500, 0), Ok(1));
+        assert_eq!(sessions(3900, 700, 1500, 1), Ok(1));
+        assert!(sessions(3900, 700, 1500, 3).is_err());
+        assert!(sessions(2000, 700, 1500, 0).is_err());
+        assert!(sessions(500, 700, 1500, 0).is_err());
+    }
+}

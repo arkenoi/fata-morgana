@@ -1,0 +1,95 @@
+# shellcheck shell=dash
+# For the dom0 side of the bench's tests.
+#
+# proxy_start and hand_out do by hand what dom0/gvpool-manager does with
+# qubesd: create the proxy qubes in advance and start qubes-guid for one when
+# a browser is wanted.
+. /bench/lib-e2e.sh
+. /bench/gvp.env
+
+BACKEND=$GUEST_NAME
+BACKEND_LOG=/var/log/xen/console/guest-$BACKEND.log
+POLICY=/var/log/qubes/policy.log
+
+console() { echo "/var/log/xen/console/guest-$1.log"; }
+says() { grep -qE "$2" "$(console "$1")" 2>/dev/null; }
+gone() { ! xl domid "$1" > /dev/null 2>&1; }
+calls() { grep -c "$1" "$POLICY" 2>/dev/null || true; }
+
+# proxy_start NAME: what qubesd does for a PVH qube without a netvm
+proxy_start() {
+    local name=$1 uuid cfg id
+    uuid=$(cat /proc/sys/kernel/random/uuid) cfg=/run/bench/$1.cfg
+    cat > "$cfg" <<C
+name = "$name"
+type = "pvh"
+uuid = "$uuid"
+kernel = "/bench/gvp-proxy.xen"
+cmdline = "-l *:info"
+memory = $GVP_PROXY_MEM
+maxmem = $GVP_PROXY_MEM
+vcpus = 1
+tsc_mode = "native"
+on_poweroff = "destroy"
+on_reboot = "destroy"
+on_crash = "destroy"
+C
+    mark_save "create-$name"
+    xl create -p "$cfg" > "$BLOG/xl-create-$name.log" 2>&1 || { tail -5 "$BLOG/xl-create-$name.log"; return 1; }
+    id=$(xl domid "$name")
+    bt follow "${name#gvp-}" "$(console "$name")" &
+    qubesdb-daemon "$id" "$name" || return 1
+    qubesdb-write -d "$name" /name "$name" /type AppVM /default-user user /qubes-gui-domain-xid 0 /keyboard-layout us++ || return 1
+    xl unpause "$name"
+    QREXEC_STARTUP_TIMEOUT=300 qrexec-daemon -p /usr/bin/qrexec-policy-stub -u "$uuid" -- "$id" "$name" user \
+        2> "$BLOG/qrexec-daemon-$name.log" || { cat "$BLOG/qrexec-daemon-$name.log"; return 1; }
+    mark_save "qrexec-$name"
+}
+
+# hand_out NAME: a browser is wanted; sets window
+hand_out() {
+    local before t0
+    before=$(e2e_browser_windows | cut -d' ' -f1)
+    t0=$(e2e_now)
+    GUEST_NAME=$1 e2e_guid_start "$(xl domid "$1")"
+    window=""
+    new_window() {
+        window=$(e2e_browser_windows | cut -d' ' -f1 | grep -vxF "${before:-none}" | tail -1)
+        [ -n "$window" ]
+    }
+    wait_until "$GVP_WAIT" new_window || return 1
+    e2e_result "window.$1" "$(awk -v a="$t0" -v b="$(e2e_now)" 'BEGIN { printf "%.1f", b - a }') s"
+    qtb-xprobe watch -w "$window" -t "$GVP_WAIT" -c 8
+}
+name_of() { xdotool getwindowname "$1"; }
+named() { name_of "$1" | grep -q "$2"; }
+size_of() { e2e_browser_windows | sed -n "s/^$1 [-0-9]* [-0-9]* //p"; }
+sized() { [ "$(size_of "$1")" = "$2" ]; }
+
+# both proxies up and connected, one session waiting, nothing visible yet
+get_ready() {
+    wait_until 60 test -e "$BACKEND_LOG"
+    proxy_start gvp-proxy-1; check proxy-1-starts $?
+    proxy_start gvp-proxy-2; check proxy-2-starts $?
+    wait_until "$GVP_WAIT" says gvp-proxy-1 'ready: '; check proxy-1-connected $?
+    wait_until "$GVP_WAIT" says gvp-proxy-2 'ready: '; check proxy-2-connected $?
+    wait_until "$GVP_READY" says "$BACKEND" 'session 1 ready'; check session-1-waits $? || return 1
+    [ "$(calls qtb.SocksMux)" = 0 ]; check no-tor-while-waiting $? "$(calls qtb.SocksMux) calls"
+    [ -z "$(e2e_browser_windows)" ]; check no-window-while-waiting $?
+    xl list | tee "$BLOG/xl-list-waiting.txt"
+}
+
+# after the last window was closed
+all_over() {
+    wait_until "$GVP_WAIT" gone "$BACKEND"; check backend-ends-after-last-browser $?
+    # A proxy that was in use ended with its browser; the tests check that.
+    # One that was waiting need not notice; gvpool-manager ends it then.
+    for p in gvp-proxy-1 gvp-proxy-2; do
+        if ! gone "$p"; then e2e_result left-over "$p"; xl destroy "$p"; fi
+    done
+    [ -z "$(e2e_browser_windows)" ]; check no-window-left $?
+    ! grep deny "$POLICY"; check nothing-refused $?
+    cp "$POLICY" "$BLOG/"
+    e2e_result fails "$fails"
+    [ "$fails" = 0 ]
+}

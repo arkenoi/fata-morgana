@@ -1,0 +1,69 @@
+//! Stands in for the browser's network side in the pattern scenario: starts
+//! the program given as arguments, then loads pages through the session's
+//! SOCKS socket. The tor stand-in notes each request, so the last one tells
+//! dom0 how it went: /ok-BYTES or /failed-REQUEST-BYTES. Then it asks for
+//! /eat, and when that is answered takes all the memory it can get.
+use std::io::{Read, Result, Write};
+use std::os::unix::net::UnixStream;
+use std::process::Command;
+use std::time::Duration;
+
+const SOCKS: &str = "/run/qtb/socks/socks.sock";
+const GATE: &str = "/run/qtb/activated";
+
+fn get(path: &str) -> Result<usize> {
+    let host = format!("probe{}.onion", "a".repeat(51));
+    let mut s = UnixStream::connect(SOCKS)?;
+    s.set_read_timeout((path != "/eat").then_some(Duration::from_secs(30)))?;
+    s.write_all(b"\x05\x01\x02")?;
+    let mut two = [0; 2];
+    s.read_exact(&mut two)?;
+    s.write_all(b"\x01\x05probe\x01x")?;
+    s.read_exact(&mut two)?;
+    let mut request = vec![5, 1, 0, 3, host.len() as u8];
+    request.extend_from_slice(host.as_bytes());
+    request.extend_from_slice(&[0, 80]);
+    s.write_all(&request)?;
+    s.read_exact(&mut [0; 10])?;
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n").as_bytes())?;
+    let (mut n, mut buf) = (0, [0; 65536]);
+    loop {
+        match s.read(&mut buf) {
+            Ok(0) => return Ok(n),
+            Ok(k) => n += k,
+            Err(e) => {
+                eprintln!("probe: {path}: {e} after {n} bytes");
+                return Ok(0);
+            }
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let mut child = Command::new(&args[0]).args(&args[1..]).spawn()?;
+    std::thread::spawn(|| {
+        // Before the handout every connection is dropped.
+        while !std::path::Path::new(GATE).exists() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let mut sum = 0;
+        for i in 0..12 {
+            match get(&if i % 4 == 3 { format!("/big-{i}") } else { format!("/small-{i}") }) {
+                Ok(n) if n > 0 => sum += n,
+                _ => return get(&format!("/failed-{i}-{sum}")),
+            }
+        }
+        get(&format!("/ok-{sum}"))?;
+        if get("/eat")? > 0 {
+            let mut all = Vec::new();
+            loop {
+                // black_box: or the compiler leaves the memory out
+                all.push(std::hint::black_box(vec![1u8; 4 << 20]));
+            }
+        }
+        Ok(0)
+    });
+    child.wait()?;
+    Ok(())
+}

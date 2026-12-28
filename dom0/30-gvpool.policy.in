@@ -1,0 +1,18 @@
+# gvpool-managed-file
+# Tor Browsers in the qube gvp-backend, shown by the qubes tagged gvp-proxy.
+# Written by gvpool's install.sh; read before the policies of Qubes itself.
+
+# Each proxy fetches the picture of one browser from the backend.
+gvp.Display           *  @tag:gvp-proxy  @default   allow target=gvp-backend
+# The backend opens one such call when a browser is handed out: its way to tor.
+qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@
+
+# Pasting out of a browser asks, as with any other qube.
+qubes.ClipboardPaste  *  @tag:gvp-proxy  @anyvm     ask
+
+# Nothing else, and nothing for others to start or read here.
+*                     *  @tag:gvp-proxy  @anyvm     deny notify=no
+*                     *  @tag:gvp-proxy  @adminvm   deny notify=no
+*                     *  gvp-backend     @anyvm     deny notify=no
+*                     *  gvp-backend     @adminvm   deny notify=no
+gvp.Display           *  @anyvm          @anyvm     deny

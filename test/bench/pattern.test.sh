@@ -1,0 +1,77 @@
+# shellcheck shell=dash
+# Runs in dom0 when the backend qube is up. In place of the browser, sessions
+# run qtb-pattern, whose picture is known: dom0 compares what its screen shows
+# with it. The picture counts key and button presses.
+. /bench/gvp-lib.sh
+# pattern WINDOW KEYS,BUTTONS: the right picture within 60 s?
+pattern() { wait_until 60 qtb-xprobe pattern -w "$1" "$2" > "$BLOG/pattern-last.txt" 2>&1; }
+
+get_ready
+hand_out gvp-proxy-1; check window-1 $?
+w1=$window
+[ -n "$w1" ] || return 1
+e2e_result size.1 "$(size_of "$w1")"
+pattern "$w1" 0,0; check picture-1 $? "$(tail -1 "$BLOG/pattern-last.txt")"
+e2e_shot first
+[ "$(calls qtb.SocksMux)" = 1 ]; check tor-after-handout $? "$(calls qtb.SocksMux) calls"
+
+fetched() { grep -q "GET /ok-\|GET /failed-" "$BLOG/socks.log"; }
+wait_until 120 fetched; grep -q "GET /ok-9[0-9]*" "$BLOG/socks.log"
+check pages-through-tor $? "$(grep "GET /ok-\|GET /failed-" "$BLOG/socks.log" | cut -d' ' -f 3-)"
+
+xdotool windowactivate --sync "$w1"; sleep 1
+e2e_key a; pattern "$w1" 1,0; check key $? "$(tail -1 "$BLOG/pattern-last.txt")"
+# shellcheck disable=SC2046
+set -- $(e2e_browser_windows | grep "^$w1 ")
+e2e_click $(($2 + $4 / 2)) $(($3 + $5 / 2)); pattern "$w1" 1,1; check click $? "$(tail -1 "$BLOG/pattern-last.txt")"
+
+for size in "1100 700" "1500 950" "1203 801"; do
+    # shellcheck disable=SC2086
+    xdotool windowsize "$w1" $size
+    wait_until 60 sized "$w1" "$size" && pattern "$w1" 1,1
+    check "resize-$(echo "$size" | tr ' ' x)" $? "$(size_of "$w1"); $(tail -1 "$BLOG/pattern-last.txt")"
+done
+e2e_shot resized
+
+# a second one beside it, while the first is in use
+wait_until "$GVP_WAIT" says "$BACKEND" 'session 2 ready'; check session-2-waits $?
+[ "$(calls qtb.SocksMux)" = 1 ]; check no-tor-for-session-2 $?
+hand_out gvp-proxy-2; check window-2 $?
+w2=$window
+pattern "$w2" 0,0; check picture-2 $? "$(tail -1 "$BLOG/pattern-last.txt")"
+xdotool windowactivate --sync "$w2"; sleep 1
+e2e_key b; e2e_key b; pattern "$w2" 2,0; check keys-go-to-the-second $? "$(tail -1 "$BLOG/pattern-last.txt")"
+xdotool windowactivate --sync "$w1"; sleep 1
+pattern "$w1" 1,1; check first-got-none $? "$(tail -1 "$BLOG/pattern-last.txt")"
+e2e_shot two
+
+# Nothing in a sandbox is root in the backend qube, or the user of another
+# sandbox. (runsc itself, outside, waits for the end.)
+# shellcheck disable=SC2016
+qrun root 'for s in 1 2; do for p in $(cat /sys/fs/cgroup/gvpool/session-$s/cgroup.procs); do
+    echo "$s $(cat /proc/$p/comm) $(awk "/^Uid/ { print \$2 }" /proc/$p/status)"; done; done | sort | uniq -c' < /dev/null > "$BLOG/users.txt" 2>&1
+awk '$3 != "runsc" { n[$2]++; if ($4 < 1048576 || ($4 in of && of[$4] != $2)) bad = 1; of[$4] = $2 }
+    END { exit bad || !n[1] || !n[2] }' "$BLOG/users.txt"; check own-users-per-sandbox $?
+
+# dom0's GUI daemon is restarted: the window comes back with its picture
+id=$(xl domid gvp-proxy-1)
+GUEST_NAME=gvp-proxy-1 e2e_guid_stop "$id"; check guid-stops $?
+hand_out gvp-proxy-1; check window-1-again $?
+w1=$window
+pattern "$w1" 1,1; check picture-1-again $? "$(tail -1 "$BLOG/pattern-last.txt")"
+[ "$(calls qtb.SocksMux)" = 2 ]; check no-new-tor-connection $? "$(calls qtb.SocksMux) calls"
+
+# A program in the second session takes memory until its limit ends the
+# session, with its window and its proxy, and nothing else.
+qrun root 'cat /sys/fs/cgroup/gvpool/session-*/memory.max /sys/fs/cgroup/gvpool/session-*/memory.current' < /dev/null > "$BLOG/memory.txt" 2>&1
+touch "$BLOG/socks.log.eat"
+wait_until 180 gone gvp-proxy-2; check memory-hog-ends-with-its-proxy $?
+qrun root 'dmesg | grep -i "oom\|killed process"; free -m' < /dev/null > "$BLOG/memory-hog.txt" 2>&1
+grep -q 'constraint=CONSTRAINT_MEMCG.*session-2' "$BLOG/memory-hog.txt"; check memory-limit-did-it $?
+says "$BACKEND" 'session 2 over' && ! says "$BACKEND" 'session 1 over'; check only-that-session $?
+xdotool windowactivate --sync "$w1"; sleep 1
+e2e_key c; pattern "$w1" 2,1; check the-other-goes-on $? "$(tail -1 "$BLOG/pattern-last.txt")"
+
+qtb-xprobe close -w "$w1"
+wait_until "$GVP_WAIT" gone gvp-proxy-1; check proxy-1-ends-with-browser $?
+all_over

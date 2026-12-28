@@ -1,0 +1,21 @@
+[Unit]
+Description=Sandboxed Tor Browsers, waiting to be shown
+# Proxies call as soon as the qrexec agent runs; the socket has to be there.
+After=qubes-db.service
+Before=qubes-qrexec-agent.service
+
+[Service]
+Type=exec
+# only in the backend qube, not in others made from the same template
+ExecCondition=/bin/sh -c '/usr/bin/qubesdb-read -q /vm-config/gvp-pool > /dev/null'
+ExecStart=/usr/lib/gvpool/gvpool-start
+ExecStartPost=/bin/sh -c 'until [ -S /run/gvpool/display.sock ]; do sleep 0.05; done'
+TimeoutStartSec=15
+# one cgroup per session, made by gvpoold
+Delegate=yes
+OOMScoreAdjust=-900
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

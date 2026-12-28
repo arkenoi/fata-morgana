@@ -1,0 +1,102 @@
+--- a/mirage-qubes/lib/msg_chan.ml
++++ b/mirage-qubes/lib/msg_chan.ml
+@@ -23,6 +23,8 @@
+     write_lock : Lwt_mutex.t;
+   }
+ 
++  let peer t = t.domid
++
+   let rec read_exactly t size =
+     let avail = String.length t.buffer in
+     if avail >= size then (
+--- a/mirage-qubes/lib/msg_chan.mli
++++ b/mirage-qubes/lib/msg_chan.mli
+@@ -14,5 +14,8 @@
+   val server : domid:int -> port:Vchan_xen.port -> unit -> t Lwt.t
+   (** Create a server *)
+ 
++  val peer : t -> int
++  (** The domain at the other end *)
++
+   val disconnect : t -> unit Lwt.t
+ end
+--- a/mirage-qubes/lib/rExec.ml
++++ b/mirage-qubes/lib/rExec.ml
+@@ -146,6 +146,8 @@
+     { dstream; stdout_buf = "";
+       stderr_buf = ""; version }
+ 
++  let peer t = QV.peer t.dstream
++
+   let write t data = send ~version:t.version ~ty:`Data_stdin t.dstream data
+ 
+   let writef t fmt =
+@@ -222,20 +224,20 @@
+     Lwt.return (version_of_int peer_version)
+   | `Ok (ty, _) -> Fmt.failwith "Expected msg_hello, got %ld" (int_of_type ty)
+ 
+-let negotiate_version (peer_version : [ version | `Unknown_version of int32 ])
++(* Both ends go on with the lower of the two versions, see qrexec.h. [oldest] is
++   the oldest peer that can be served. *)
++let negotiate_version ~oldest (peer_version : [ version | `Unknown_version of int32 ])
+   : version =
+-  let version =
+-    match peer_version with
+-    | #version as their when int_of_version their = int_of_version our_version -> our_version
+-    | #version as their ->
+-      Fmt.failwith "Unsupported qrexec version %lu" (int_of_version their)
+-    | `Unknown_version x -> Fmt.failwith "Unsupported qrexec version %lu" x
+-  in
++  let theirs = int_of_version peer_version in
++  if theirs < oldest then
++    Fmt.failwith "Unsupported qrexec version %lu" theirs;
+   Log.debug (fun f -> f "remote end wants to use protocol version %lu, \
+                          continuing with version %lu"
+-                (int_of_version peer_version) (int_of_version version));
+-  version
++                theirs (min theirs (int_of_version our_version)));
++  our_version
+ 
++(* On data connections, version 4 is the same as version 3. *)
++let oldest_data_version = 3l
+ 
+ let try_close flow return_code =
+   Flow.close flow return_code >|= function
+@@ -250,7 +252,7 @@
+         (fun () ->
+           recv_hello client >>= fun peer_version ->
+           send_hello client >|= fun () ->
+-          let version = negotiate_version peer_version in
++          let version = negotiate_version ~oldest:oldest_data_version peer_version in
+           Flow.create ~version ~ty client
+         )
+         (fun ex -> QV.disconnect client >>= fun () -> Lwt.reraise ex)
+@@ -329,7 +331,7 @@
+     QV.server ~domid:(Int32.to_int domid) ~port () >>= fun remote ->
+     send_hello remote >>= fun () ->
+     recv_hello remote >>= fun peer_version ->
+-    let version = negotiate_version peer_version in
++    let version = negotiate_version ~oldest:oldest_data_version peer_version in
+     Log.debug (fun f -> f "server connected on port %s, using protocol version %ld" (Vchan.Port.to_string port) (int_of_version version));
+     match Hashtbl.find_opt clients request_id with
+     | Some client ->
+@@ -418,6 +420,6 @@
+   QV.server ~domid ~port:vchan_base_port () >>= fun t ->
+   send_hello t >>= fun () ->
+   recv_hello t >>= fun peer_version ->
+-  let version = negotiate_version peer_version in
++  let version = negotiate_version ~oldest:(int_of_version our_version) peer_version in
+   Log.info (fun f -> f "client connected, using protocol version %ld" (int_of_version version));
+   Lwt.return { t; clients = Hashtbl.create 4; counter = 0; version; }
+--- a/mirage-qubes/lib/rExec.mli
++++ b/mirage-qubes/lib/rExec.mli
+@@ -11,6 +11,9 @@
+ module Client_flow : sig
+   type t
+ 
++  val peer : t -> int
++  (** The domain that runs the service, as dom0 named it *)
++
+   val write : t -> string -> [`Ok of unit | `Eof] Lwt.t
+   (** Write to stdin *)
+ 

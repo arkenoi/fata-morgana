@@ -1,0 +1,14 @@
+#!/bin/sh
+# Starts gvpoold with the settings dom0 gives this qube: its features
+# vm-config.gvp-screen, vm-config.gvp-pool and vm-config.gvp-session-mib.
+# Further options are passed on.
+set -eu
+setting() { qubesdb-read "/vm-config/gvp-$1" 2>/dev/null || echo "$2"; }
+
+screen=$(setting screen "")
+if [ -z "$screen" ]; then
+    echo "gvpool-start: dom0 has not set the feature vm-config.gvp-screen (WIDTHxHEIGHT)" >&2
+    exit 1
+fi
+exec /usr/lib/gvpool/gvpoold --screen "$screen" --pool "$(setting pool 1)" \
+    --session-mib "$(setting session-mib 1500)" --recycle '/usr/bin/systemctl poweroff' "$@"

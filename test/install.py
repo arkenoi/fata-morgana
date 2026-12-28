@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Tests dom0/install.sh and uninstall.sh with the real qvm-* tools against a
+simulated qubesd (fake_qubesd.py), and the policy with the real parser.
+
+PYTHONPATH must lead to qubesadmin (qubes-core-admin-client), xcffib, Xlib
+and qrexec (qubes-core-qrexec).
+"""
+import copy
+import os
+import pathlib
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from fake_qubesd import Qubesd
+
+DOM0 = pathlib.Path(__file__).resolve().parent.parent / "dom0"
+TOOLS = "qvm-check qvm-create qvm-features qvm-kill qvm-ls qvm-prefs qvm-remove qvm-tags".split()
+ARGS = ["--template", "gvp-template", "--tor", "sys-whonix"]
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = pathlib.Path(self.tmp.name)
+        self.calls = []
+        self.q = Qubesd(str(t / "qubesd.sock"), self.calls)
+        self.q.add("gvp-template", klass="TemplateVM")
+        self.q.add("sys-whonix", klass="AppVM", state="Running")
+        self.q.kernels = lambda: ["6.12.47-1.fc41", *(p.name for p in t.glob("root/var/lib/qubes/vm-kernels/*") if (p / "vmlinuz").exists())]
+        self.q.serve()
+        self.bundle = t / "bundle"
+        shutil.copytree(DOM0, self.bundle)
+        (self.bundle / "vm-kernels/gvp-proxy").mkdir(parents=True)
+        (self.bundle / "vm-kernels/gvp-proxy/vmlinuz").write_bytes(b"kernel")
+        subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=self.bundle, check=True)
+        (t / "bin").mkdir()
+        for tool in TOOLS:
+            self.program(tool, f"#!{sys.executable}\n"
+                         f"import qubesadmin.app, qubesadmin.config\nqubesadmin.config.QUBESD_SOCKET = {str(t / 'qubesd.sock')!r}\n"
+                         f"qubesadmin.Qubes = qubesadmin.app.QubesLocal\n"
+                         f"import sys\nfrom qubesadmin.tools import {tool.replace('-', '_')} as tool\nsys.exit(tool.main())\n")
+        self.program("sudo", '#!/bin/sh\nexec "$@"\n')
+        self.program("pkill", f'#!/bin/sh\necho "$*" >> {t}/pkill\n')
+        self.program("xrandr", "#!/bin/sh\necho 'Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384'\n")
+        self.root = t / "root"
+        self.env = {**os.environ, "PATH": f"{t}/bin:{os.environ['PATH']}", "GVP_DESTDIR": str(self.root)}
+
+    def tearDown(self):
+        self.q.stop_serving()
+        self.tmp.cleanup()
+
+    def program(self, name, text):
+        p = pathlib.Path(self.tmp.name, "bin", name)
+        p.write_text(text, encoding="utf-8")
+        p.chmod(0o755)
+
+    def script(self, name, *args, fails=False, answer=""):
+        r = subprocess.run([self.bundle / name, *args], env=self.env, input=answer, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode != 0, fails, r.stdout + r.stderr)
+        self.assertEqual(fails, bool(r.stderr), r.stderr)
+        return r.stdout + r.stderr
+
+    def changes(self):
+        read = ("Get", "GetAll", "List", "CurrentState", "Index", "CheckWithTemplate")
+        return [c for c in self.calls if c[0].rpartition(".")[2] not in read]
+
+    def value(self, vm, prop):
+        default, _, value = self.q.property(vm, prop)
+        self.assertFalse(default, f"{vm} {prop} is only a default")
+        return str(value)
+
+    def files(self):
+        return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file())
+
+    def test_install_repeat_shrink_remove(self):
+        before = copy.deepcopy(self.q.vms)
+        self.script("install.sh", *ARGS)
+        proxies = [f"gvp-proxy-{i}" for i in (1, 2, 3)]
+        self.assertEqual(set(self.q.vms) - set(before), {"gvp-dvm", "gvp-backend", *proxies})
+        for vm in ("gvp-dvm", "gvp-backend", *proxies):
+            self.assertIn(self.value(vm, "netvm"), ("", "None"))
+            self.assertIn(self.value(vm, "audiovm"), ("", "None"))
+        self.assertEqual(self.value("gvp-dvm", "template_for_dispvms"), "True")
+        backend = self.q.vms["gvp-backend"]
+        self.assertEqual((backend["class"], backend["props"]["template"]), ("DispVM", "gvp-dvm"))
+        self.assertEqual(self.value("gvp-backend", "maxmem"), "0")
+        self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 3 * 1500) * 103 // 100 + 100))
+        self.assertEqual(backend["features"], {"gvpool-managed": "1", "gui": "", "vm-config.gvp-pool": "1", "vm-config.gvp-session-mib": "1500"})
+        for p in proxies:
+            self.assertEqual([self.value(p, x) for x in ("kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus")],
+                             ["gvp-proxy", "", "pvh", "64", "0", "1"])
+            self.assertEqual(self.q.vms[p]["tags"], ["gvp-proxy"])
+            self.assertEqual(self.q.vms[p]["features"]["gui"], "")
+        files = self.files()
+        self.assertEqual(len(files), 6, files)
+        self.assertIn("allow target=sys-whonix", (self.root / "etc/qubes/policy.d/30-gvpool.policy").read_text())
+        self.assertTrue((self.root / "usr/local/bin/gvpool-manager").stat().st_mode & stat.S_IXUSR)
+
+        # the same again changes nothing
+        self.calls.clear()
+        self.assertNotIn("  ", self.script("install.sh", *ARGS).split("Done")[0])
+        self.assertEqual(self.changes(), [])
+
+        # smaller, with everything running; it asks first
+        self.q.run(self.q.start("gvp-backend"))
+        self.q.run(self.q.start("gvp-proxy-3"))
+        self.script("install.sh", *ARGS, "--sessions", "2", answer="n\n", fails=True)
+        self.assertEqual(self.changes(), [])
+        self.script("install.sh", *ARGS, "--sessions", "2", "--yes")
+        self.assertNotIn("gvp-proxy-3", self.q.vms)
+        self.assertEqual(self.q.vms["gvp-backend"]["state"], "Halted")
+        self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 2 * 1500) * 103 // 100 + 100))
+
+        self.script("uninstall.sh")
+        self.assertEqual({n: v["class"] for n, v in self.q.vms.items()}, {n: v["class"] for n, v in before.items()})
+        self.assertEqual(self.files(), [])
+
+    def test_refuses_what_it_did_not_make(self):
+        self.q.add("gvp-proxy-1", klass="AppVM", state="Running")
+        self.q.add("gvp-backend", klass="AppVM", state="Running")
+        self.assertIn("not made by this script", self.script("install.sh", *ARGS, fails=True))
+        self.script("uninstall.sh")
+        self.assertEqual(self.changes(), [])
+        del self.q.vms["gvp-proxy-1"], self.q.vms["gvp-backend"]
+        policy = self.root / "etc/qubes/policy.d/30-gvpool.policy"
+        policy.parent.mkdir(parents=True)
+        policy.write_text("mine")
+        self.assertIn("not made by this script", self.script("install.sh", *ARGS, fails=True))
+        self.assertEqual((self.changes(), policy.read_text()), ([], "mine"))
+        self.script("uninstall.sh")
+        self.assertEqual((self.changes(), policy.read_text()), ([], "mine"))
+
+    def test_bad_arguments(self):
+        for args in ([], ["--template", "nope", "--tor", "sys-whonix"], [*ARGS, "--sessions", "0"], [*ARGS, "--waiting", "9"],
+                     ["--template", "sys-whonix", "--tor", "sys-whonix"], [*ARGS, "--sessions"]):
+            self.script("install.sh", *args, fails=True)
+        (self.bundle / "gvpool-launch").write_text("changed")
+        self.script("install.sh", *ARGS, fails=True)
+        self.assertEqual(self.changes(), [])
+
+
+@unittest.skipIf(os.getuid(), "needs root")
+class BackendTest(unittest.TestCase):
+    def test_install_update_remove(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            backend = DOM0.parent / "backend"
+            bundle, dest = t / "bundle", t / "dest"
+            (bundle / "lib/root/gvp").mkdir(parents=True)
+            shutil.copy(backend / "install.sh", bundle)
+            shutil.copy(backend / "qubes/gvpool.service", bundle)
+            shutil.copytree(backend / "qubes/rpc-config", bundle / "rpc-config")
+            shutil.copy(backend / "qubes/gvpool-start", bundle / "lib")
+
+            def run(*args, code=0):
+                r = subprocess.run(["sh", bundle / "install.sh", *args], env={**os.environ, "DESTDIR": str(dest)}, capture_output=True, text=True)
+                self.assertEqual(r.returncode, code, r.stderr)
+
+            (dest / "usr/bin").mkdir(parents=True)
+            run(code=1)                                 # no qrexec agent
+            (dest / "usr/bin/qrexec-client-vm").touch(0o755)
+            run()
+            (dest / "usr/lib/gvpool/root/old").touch()  # from an earlier version
+            run()
+            self.assertFalse((dest / "usr/lib/gvpool/root/old").exists())
+            self.assertTrue(os.access(dest / "usr/lib/gvpool/gvpool-start", os.X_OK))
+            self.assertEqual(os.readlink(dest / "etc/qubes-rpc/gvp.Display"), "/run/gvpool/display.sock")
+            self.assertEqual((dest / "etc/systemd/system/multi-user.target.wants/gvpool.service").read_text(),
+                             (backend / "qubes/gvpool.service").read_text())
+            run("--remove")
+            self.assertEqual([p.name for p in dest.rglob("*") if not p.is_dir()], ["qrexec-client-vm"])
+
+
+class PolicyTest(unittest.TestCase):
+    def test_policy(self):
+        from qrexec.policy.parser import Request, StringPolicy
+        from qrexec import exc
+        text = (DOM0 / "30-gvpool.policy.in").read_text().replace("@TORVM@", "sys-whonix")
+        policy = StringPolicy(policy={"__main__": text + "\n* * @anyvm @anyvm allow\n* * @anyvm @adminvm allow\n"})
+        def vm(kind, tags=()):
+            return {"tags": list(tags), "type": kind, "default_dispvm": None, "dispvm_allowed": False, "template_for_dispvms": False,
+                    "power_state": "Running", "icon": "x", "guivm": "dom0", "uuid": "0", "internal": False, "is_preload": False, "relayvm": None}
+        info = {"domains": {
+            "dom0": vm("AdminVM"), "sys-whonix": vm("AppVM"), "work": vm("AppVM"), "gvp-backend": vm("DispVM"),
+            "gvp-proxy-1": vm("StandaloneVM", ["gvp-proxy"]), "gvp-proxy-2": vm("StandaloneVM", ["gvp-proxy"])}}
+
+        def ask(source, service, target):
+            try:
+                r = policy.evaluate(Request(service, "+", source, target, system_info=info))
+            except exc.AccessDenied:
+                return "deny"
+            return getattr(r, "target", None) and type(r).__name__ == "AllowResolution" and str(r.target) or type(r).__name__
+
+        self.assertEqual(ask("gvp-proxy-1", "gvp.Display", "@default"), "gvp-backend")
+        self.assertEqual(ask("gvp-backend", "qtb.SocksMux", "@default"), "sys-whonix")
+        self.assertEqual(ask("gvp-proxy-1", "qubes.ClipboardPaste", "work"), "AskResolution")
+        for source in ("gvp-proxy-1", "gvp-backend"):
+            for target in ("@default", "work", "dom0", "@adminvm", "sys-whonix", "gvp-proxy-2", "gvp-backend"):
+                for service in ("qubes.VMShell", "qubes.Filecopy", "admin.vm.List", "qubes.OpenURL", "gvp.Display", "qtb.SocksMux"):
+                    if source == target or (target == "@default" and service in ("gvp.Display", "qtb.SocksMux")):
+                        continue
+                    self.assertEqual(ask(source, service, target), "deny", (source, service, target))
+        self.assertEqual(ask("gvp-proxy-1", "qtb.SocksMux", "@default"), "deny")
+        self.assertEqual(ask("gvp-backend", "gvp.Display", "@default"), "deny")
+        self.assertEqual(ask("work", "gvp.Display", "gvp-backend"), "deny")
+        self.assertEqual(ask("work", "gvp.Display", "@default"), "deny")
+
+
+if __name__ == "__main__":
+    unittest.main()

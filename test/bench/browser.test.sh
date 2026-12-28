@@ -1,0 +1,51 @@
+# shellcheck shell=dash
+# Runs in dom0 when the backend qube is up: Tor Browser through the proxies.
+# Scenario browser: one; browser2: a second one that eats all its memory.
+. /bench/gvp-lib.sh
+SITE=one$(printf '%053d' 0 | tr 0 a).onion
+HOG=hog$(printf '%053d' 0 | tr 0 a).onion
+open_site() {
+    xdotool windowactivate --sync "$1"; sleep 2
+    e2e_key ctrl+l; sleep 3
+    e2e_type "http://$2/"; sleep 1
+    e2e_key Return
+}
+
+get_ready
+hand_out gvp-proxy-1; check window-1 $?
+w1=$window
+[ -n "$w1" ] || { xl dmesg | tail -20; return 1; }
+sleep 5
+e2e_shot start "" ; e2e_result size.1 "$(size_of "$w1")"
+[ "$(calls qtb.SocksMux)" = 1 ]; check tor-after-handout $? "$(calls qtb.SocksMux) calls"
+open_site "$w1" "$SITE"
+wait_until "$GVP_WAIT" named "$w1" 'Page one'; check page-1 $? "$(name_of "$w1")"
+grep -q "$SITE:80 GET" "$BLOG/socks.log"; check page-1-through-tor $?
+sleep 5; e2e_shot page
+
+xdotool windowsize "$w1" 1100 700
+wait_until 60 sized "$w1" '1100 700'; check resize-window $? "$(size_of "$w1")"
+sleep 15; e2e_shot resized
+
+if [ "$GVP_SCENARIO" = browser2 ]; then
+    wait_until "$GVP_READY" says "$BACKEND" 'session 2 ready'; check session-2-waits $?
+    [ "$(calls qtb.SocksMux)" = 1 ]; check no-tor-for-session-2 $?
+    hand_out gvp-proxy-2; check window-2 $?
+    w2=$window
+    sleep 5; e2e_shot two-browsers
+    qrun root 'head -99 /sys/fs/cgroup/gvpool/session-*/memory.current /sys/fs/cgroup/gvpool/session-*/memory.max; free -m' \
+        > "$BLOG/memory-two.txt" 2>&1 < /dev/null
+    # a page that wants all memory there is
+    open_site "$w2" "$HOG"
+    over() { says "$BACKEND" 'session [0-9]* over'; }
+    wait_until "$GVP_WAIT" over; check hog-ends-its-session $?
+    wait_until 60 gone gvp-proxy-2; check proxy-2-ends-with-it $?
+    qrun root 'dmesg | grep -i -A3 "oom\|killed" | tail -20; free -m' > "$BLOG/memory-hog.txt" 2>&1 < /dev/null
+    open_site "$w1" "two${SITE#one}"
+    wait_until "$GVP_WAIT" named "$w1" 'Page two'; check browser-1-unharmed $? "$(name_of "$w1")"
+    sleep 5; e2e_shot after-hog
+fi
+
+qtb-xprobe close -w "$w1"
+wait_until "$GVP_WAIT" gone gvp-proxy-1; check proxy-1-ends-with-browser $?
+all_over

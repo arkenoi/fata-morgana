@@ -1,0 +1,258 @@
+//! One Tor Browser in one gVisor sandbox, from its start to its end.
+
+use crate::cgroup::Group;
+use crate::Opts;
+use proto::{Decoder, Link, Msg};
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{Error, ErrorKind, Read, Result, Write};
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::unix::fs::{chown, OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const USER: u32 = 1000;
+/// Every session has user ids of its own in the backend qube. What breaks out
+/// of a sandbox is an unknown, unprivileged user there, and a different one
+/// from the sessions beside it.
+///
+/// The image's files belong to root, who is nobody inside: a session can read
+/// what everybody may read and write nothing. What the browser needs to write
+/// to is a tmpfs in the sandbox, filled by gvp-inner.
+const IDS: u32 = 65_536;
+const PRIVATE: [(&str, &str); 2] = [("/gvp/private/home", "/home/user"), ("/gvp/private/data", "/opt/tor-browser/Browser/TorBrowser/Data")];
+fn first_id(session: u64) -> u32 {
+    (16 + (session % 4096) as u32) * IDS
+}
+/// Ready to wait: this many intervals in a row with less than this much CPU
+/// time (as measured for qtb, see its guest/init/src/qtb-session.c), but not
+/// later than the last figure after the first paint.
+const QUIET_INTERVAL: Duration = Duration::from_millis(250);
+const QUIET_CPU_US: u64 = 12_500;
+const QUIET_COUNT: u32 = 4;
+const QUIET_CAP: Duration = Duration::from_secs(20);
+
+pub struct Session {
+    pub id: u64,
+    dir: PathBuf,
+    runsc: PathBuf,
+    group: Group,
+    child: Child,
+    pub ctl: UnixStream,
+    pub input: Decoder,
+    pub fb: File,
+    /// our end of the session's connection to tor, until it is handed out
+    tor: Option<OwnedFd>,
+    tor_child: Option<Child>,
+    /// the last message of each kind that describes the window
+    pub window: BTreeMap<u32, Msg>,
+}
+
+fn json(s: &str) -> String {
+    let esc: String = s.chars().flat_map(|c| if matches!(c, '"' | '\\') { vec!['\\', c] } else { vec![c] }).collect();
+    format!("\"{esc}\"")
+}
+
+fn oci_config(o: &Opts, dir: &std::path::Path, first_id: u32) -> String {
+    let fb = dir.join("fb");
+    let mounts: &[(&str, &str, &str, &str)] = &[
+        ("/proc", "proc", "proc", ""),
+        ("/dev", "tmpfs", "tmpfs", r#""nosuid","mode=755""#),
+        ("/dev/pts", "devpts", "devpts", r#""newinstance","ptmxmode=0666","mode=0620""#),
+        ("/dev/shm", "tmpfs", "tmpfs", r#""nosuid","nodev","mode=1777""#),
+        ("/sys", "sysfs", "sysfs", r#""ro""#),
+        ("/run", "tmpfs", "tmpfs", r#""nosuid","nodev","mode=1777""#),
+        ("/tmp", "tmpfs", "tmpfs", r#""nosuid","nodev","mode=1777""#),
+        ("/gvp/fb", "bind", fb.to_str().unwrap_or(""), r#""bind","rw""#),
+    ];
+    let private = PRIVATE.iter().map(|(_, to)| (*to, "tmpfs", "tmpfs", r#""nosuid","nodev","mode=0700","uid=1000","gid=1000""#));
+    let copies: Vec<String> = PRIVATE.iter().map(|(from, to)| json(&format!("{from}:{to}"))).collect();
+    let mounts: Vec<String> = mounts.iter().copied().chain(private)
+        .map(|(d, t, s, opt)| format!(r#"{{"destination":{},"type":{},"source":{},"options":[{opt}]}}"#, json(d), json(t), json(s)))
+        .collect();
+    let ns: Vec<String> = ["pid", "ipc", "uts", "mount", "network", "user"].iter().map(|n| format!(r#"{{"type":"{n}"}}"#)).collect();
+    let ids = format!(r#"{{"containerID":0,"hostID":{first_id},"size":{IDS}}}"#);
+    format!(
+        r#"{{"ociVersion":"1.0.2","hostname":"localhost","root":{{"path":{},"readonly":false}},
+"process":{{"terminal":false,"user":{{"uid":{USER},"gid":{USER}}},"cwd":"/","args":["/gvp/bin/gvp-inner","{}x{}x24",{}],
+"env":["PATH=/usr/bin:/bin"],"noNewPrivileges":true,"capabilities":{{}}}},
+"mounts":[{}],"linux":{{"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}]}}}}"#,
+        json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","), mounts.join(","), ns.join(",")
+    )
+}
+
+impl Session {
+    /// `urgent` tells whether somebody waits for a session.
+    pub fn start(o: &Opts, id: u64, urgent: &dyn Fn() -> bool) -> Result<Session> {
+        let dir = o.run.join(format!("session-{id}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("fb"))?;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o711))?;
+        let ids = first_id(id);
+        fs::set_permissions(dir.join("fb"), fs::Permissions::from_mode(0o700))?;
+        chown(dir.join("fb"), Some(ids + USER), Some(ids + USER))?;
+        fs::write(dir.join("config.json"), oci_config(o, &dir, ids))?;
+
+        let group = o.cgroup.group(&id.to_string(), o.session_mib)?;
+        let (ctl, ctl_in) = UnixStream::pair()?;
+        let (tor, tor_in) = UnixStream::pair()?;
+        let log = || -> Result<Stdio> {
+            Ok(match &o.session_log {
+                Some(d) => fs::OpenOptions::new().append(true).create(true).open(d.join(format!("session-{id}.log")))?.into(),
+                None => Stdio::null(),
+            })
+        };
+        let mut cmd = Command::new(&o.runsc);
+        cmd.arg("--root").arg(o.run.join("runsc"))
+            .args(["--platform=systrap", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", "--host-uds=none", "run", "-pass-fd=3:3", "-pass-fd=4:4", "-bundle"])
+            .arg(&dir).arg(format!("gvp-{id}"))
+            .stdin(Stdio::null()).stdout(log()?).stderr(log()?);
+        let procs = fs::OpenOptions::new().write(true).open(group.dir.join("cgroup.procs"))?;
+        let fds = [ctl_in.as_raw_fd(), tor_in.as_raw_fd(), procs.as_raw_fd()];
+        unsafe {
+            cmd.pre_exec(move || {
+                // Into the cgroup first, so that nothing of the session is
+                // ever outside. Then 3 and 4, by way of numbers that cannot
+                // be in the way.
+                let ok = libc::write(fds[2], c"0".as_ptr().cast(), 1) == 1;
+                let (a, b) = (libc::fcntl(fds[0], libc::F_DUPFD_CLOEXEC, 10), libc::fcntl(fds[1], libc::F_DUPFD_CLOEXEC, 10));
+                if ok && a >= 0 && b >= 0 && libc::dup2(a, 3) == 3 && libc::dup2(b, 4) == 4 {
+                    Ok(())
+                } else {
+                    Err(Error::last_os_error())
+                }
+            });
+        }
+        let child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                group.remove();
+                return Err(Error::new(e.kind(), format!("{}: {e}", o.runsc.display())));
+            }
+        };
+        drop((ctl_in, tor_in, procs));
+        let null = File::open("/dev/null")?;
+        let mut s = Session {
+            id, dir, runsc: o.runsc.clone(), group, child, ctl, input: Decoder::new(Link::SessionToBridge), fb: null,
+            tor: Some(tor.into()), tor_child: None, window: BTreeMap::new(),
+        };
+        match s.prepare(o.start_timeout, urgent) {
+            Ok(()) => Ok(s),
+            Err(e) => {
+                s.end();
+                Err(e)
+            }
+        }
+    }
+
+    fn prepare(&mut self, limit: Duration, urgent: &dyn Fn() -> bool) -> Result<()> {
+        self.wait_until_quiet(limit, urgent)?;
+        // The session could have put a link or a FIFO there.
+        self.fb = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(self.dir.join("fb/Xvfb_screen0"))?;
+        if !self.fb.metadata()?.is_file() {
+            return Err(Error::other("frame buffer is no file"));
+        }
+        self.group.freeze(true)?;
+        self.ctl.set_nonblocking(true)
+    }
+
+    pub fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    pub fn cpu_secs(&self) -> f32 {
+        self.group.cpu().unwrap_or(0) as f32 / 1e6
+    }
+
+    fn wait_until_quiet(&mut self, limit: Duration, urgent: &dyn Fn() -> bool) -> Result<()> {
+        let begin = Instant::now();
+        let (mut painted, mut quiet, mut cpu, mut full_share) = (None::<Instant>, 0, 0, false);
+        loop {
+            // Beside busy browsers the small share could last until the limit.
+            if !full_share && (begin.elapsed() > limit / 3 || urgent()) {
+                self.group.full_share()?;
+                full_share = true;
+            }
+            // Messages are read all the time, or painting would wait for us.
+            let next = Instant::now() + QUIET_INTERVAL;
+            while let Some(left) = next.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) {
+                self.ctl.set_read_timeout(Some(left))?;
+                let mut buf = [0; 16384];
+                match self.ctl.read(&mut buf) {
+                    Ok(0) => return Err(Error::other("session ended while starting")),
+                    Ok(n) => self.input.push(&buf[..n]),
+                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
+                    Err(e) => return Err(e),
+                }
+                while let Some(m) = self.pop()? {
+                    if m.ty == proto::READY {
+                        painted = Some(Instant::now());
+                    }
+                }
+            }
+            let now = self.group.cpu()?;
+            quiet = if painted.is_some() && now - cpu < QUIET_CPU_US { quiet + 1 } else { 0 };
+            cpu = now;
+            if quiet >= QUIET_COUNT || painted.is_some_and(|t| t.elapsed() > QUIET_CAP) {
+                return Ok(());
+            }
+            if begin.elapsed() > limit {
+                return Err(Error::new(ErrorKind::TimedOut, "session does not get ready"));
+            }
+        }
+    }
+
+    /// The next message, remembered if it describes the window.
+    pub fn pop(&mut self) -> Result<Option<Msg>> {
+        let m = self.input.pop().map_err(|e| Error::new(ErrorKind::InvalidData, format!("session sent {e:?}")))?;
+        if let Some(m) = m.as_ref().filter(|m| matches!(m.ty, proto::CONFIGURE | proto::WMNAME | proto::CURSOR)) {
+            self.window.insert(m.ty, m.clone());
+        }
+        Ok(m)
+    }
+
+    /// Lets the session run and opens its way to tor. Before this nothing
+    /// reads the other end of its descriptor 4.
+    pub fn hand_out(&mut self, o: &Opts) -> Result<()> {
+        self.group.full_share()?;
+        self.group.freeze(false)?;
+        if let Some(fd) = self.tor.take() {
+            let mut cmd = Command::new(&o.tor_command[0]);
+            cmd.args(&o.tor_command[1..]).stdin(Stdio::from(fd.try_clone()?)).stdout(Stdio::from(fd));
+            self.tor_child = Some(cmd.spawn()?);
+        }
+        Ok(())
+    }
+
+    /// Kills whatever is left and removes every trace.
+    pub fn end(mut self) {
+        self.group.remove();
+        let _ = self.child.wait();
+        if let Some(mut c) = self.tor_child.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        let _ = Command::new(&self.runsc).arg("--root").arg(self.dir.with_file_name("runsc")).args(["delete", "-force", &format!("gvp-{}", self.id)])
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        if let Err(e) = fs::remove_dir_all(&self.dir) {
+            eprintln!("gvpoold: {}: {e}", self.dir.display());
+        }
+    }
+}
+
+/// Writes what fits; the rest stays in `out`.
+pub fn flush(s: &mut UnixStream, out: &mut Vec<u8>) -> Result<()> {
+    while !out.is_empty() {
+        match s.write(out) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => drop(out.drain(..n)),
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(()),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}

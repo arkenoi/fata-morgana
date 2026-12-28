@@ -1,0 +1,7 @@
+# gvpool-managed-file
+[Desktop Entry]
+Type=Application
+Name=gvpool manager
+Comment=Keeps sandboxed Tor Browsers waiting
+Exec=systemd-cat -t gvpool-manager /usr/local/bin/gvpool-manager
+NoDisplay=true
