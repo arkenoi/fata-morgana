@@ -3,7 +3,9 @@
 Disposable Tor Browsers for Qubes OS R4.3 that are already waiting when you
 click. Browser and tor are in different qubes, as with Whonix, but this is
 built to be fast and convenient, and **it protects you less than Whonix
-does**; "Compared with Whonix" below says where. It has two halves:
+does**; "Compared with Whonix" below says where. The
+[front page](https://github.com/arkenoi/fata-morgana) shows how the parts fit
+together. Here are two of them:
 
 * **gvpool**, in this repository: the browsers, in gVisor sandboxes. One
   backend qube holds all of them and keeps one ready and waiting; every
@@ -50,7 +52,7 @@ You need the bundles `gvpool-backend.tar.gz` and `gvpool-dom0.tar.gz` (see
 | onion sites | **no** | yes |
 | circuit display, `NEWNYM` | yes, with `--tor-control` | no; New Identity still works, by new SOCKS names |
 | circuits of two browsers | never shared: each browser is a client of its own | not shared, because their SOCKS names differ |
-| set up | as its README says; the image has to be built from a version with `qtb.SocksMux`, which release v0.2.0 does not have | as `torvm/README.md` in the project qtb says |
+| set up | as its README says; the image has to be built from a version with `qtb.SocksMux`, which release v0.2.0 does not have | as [`torvm/README.md`](https://github.com/arkenoi/fata-morgana/blob/main/qtb/torvm/README.md) in qtb says |
 | browsers at once | 30, gvpool's own maximum | 2, until the tor qube allows more: see below |
 
 For anonymity that matters take `sys-whonix`. It lets a qube have two
@@ -168,7 +170,8 @@ disposable per browser.
 
     sudo QTB_IMAGE=/path/to/qtb-root.img ./build.sh
 
-`qtb-root.img` comes from qtb's build and contains Tor Browser. The header of
+`qtb-root.img` comes from the build of [qtb](https://github.com/arkenoi/fata-morgana/tree/main/qtb)
+and contains Tor Browser. The header of
 `build.sh` lists what else the machine needs. The result is in
 `~/.cache/gvpool-build/dist`.
 
@@ -188,8 +191,9 @@ disposable per browser.
 | the tor unikernel's service through qrexec, before it has a tor network | `TOR_KERNEL=... test/bench/tor.sh` (2) | the same Xen, without a network |
 
 (1) with `PYTHONPATH` leading to R4.3's `qubes-core-admin-client` and
-`qubes-core-qrexec`, and to `xcffib` and `python-xlib`. (2) needs qtb's bench
-and `test/bench/mk-image.sh`. In place of the browser it shows a still
+`qubes-core-qrexec`, and to `xcffib` and `python-xlib`. (2) needs qtb's bench,
+looked for in `../fata-morgana/qtb` unless `QTB` says otherwise, and
+`test/bench/mk-image.sh`. In place of the browser it shows a still
 picture, which can be compared exactly; `--scenario browser` shows Tor Browser
 and takes a quarter of an hour. `--scenario browser2`, with two of them, has
 not been seen through to its end: the emulator is too slow for it, and once
