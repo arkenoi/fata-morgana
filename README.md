@@ -4,7 +4,9 @@ Disposable Tor Browsers for Qubes OS R4.3 that are already waiting when you
 click. In the menu there is one disposable qube, **`fata-morgana`**, with one
 shortcut, **Tor Browser**. Each click makes a new instance: a window, a qube
 that shows it, a browser that nobody has used, and a tor of its own. Closing
-the window ends all four.
+the window ends all four. The
+[front page](https://github.com/arkenoi/fata-morgana) shows how the parts fit
+together.
 
 Browser and tor are in different qubes, as with Whonix, but this is built to
 be fast and convenient, and **it protects you less than Whonix does**;
@@ -65,7 +67,7 @@ You need the bundles `gvpool-backend.tar.gz` and `gvpool-dom0.tar.gz` (see
 | first page | after a start of tor | at once | at once |
 | onion sites | **no** | **no** | yes |
 | circuit display, `NEWNYM` | yes | yes, with `--tor-control` | no; New Identity still works, by new SOCKS names |
-| set up | nothing: a disposable template `gvp-tor` is made | as its README says; the image has to be built from a version with `qtb.SocksMux`, which release v0.2.0 does not have | as `torvm/README.md` in the project qtb says |
+| set up | nothing: a disposable template `gvp-tor` is made | as its README says; the image has to be built from a version with `qtb.SocksMux`, which release v0.2.0 does not have | as [`torvm/README.md`](https://github.com/arkenoi/fata-morgana/blob/main/qtb/torvm/README.md) in qtb says |
 | browsers at once | 30, gvpool's own maximum | 30 | 2, until the tor qube allows more: see below |
 
 **About the guard.** The guard sees your address. Who runs a few of the
@@ -202,7 +204,8 @@ disposable per browser.
 
     sudo QTB_IMAGE=/path/to/qtb-root.img TOR_KERNEL=/path/to/qubes-tor.xen ./build.sh
 
-`qtb-root.img` comes from qtb's build and contains Tor Browser. `qubes-tor.xen`
+`qtb-root.img` comes from the build of
+[qtb](https://github.com/arkenoi/fata-morgana/tree/main/qtb) and contains Tor Browser. `qubes-tor.xen`
 is the image of qubes-mirage-tor, built from a version with `qtb.SocksMux`; it
 can be left out, and then there is no `--own-tor`. The header of
 `build.sh` lists what else the machine needs. The result is in
@@ -224,8 +227,9 @@ can be left out, and then there is no `--own-tor`. The header of
 | the tor unikernel's service through qrexec, before it has a tor network | `TOR_KERNEL=... test/bench/tor.sh` (2) | the same Xen, without a network |
 
 (1) with `PYTHONPATH` leading to R4.3's `qubes-core-admin-client` and
-`qubes-core-qrexec`, and to `xcffib` and `python-xlib`. (2) needs qtb's bench
-and `test/bench/mk-image.sh`. In place of the browser it shows a still
+`qubes-core-qrexec`, and to `xcffib` and `python-xlib`. (2) needs qtb's bench,
+looked for in `../fata-morgana/qtb` unless `QTB` says otherwise, and
+`test/bench/mk-image.sh`. In place of the browser it shows a still
 picture, which can be compared exactly; `--scenario browser` shows Tor Browser
 and takes a quarter of an hour. `--scenario browser2`, with two of them, has
 not been seen through to its end: the emulator is too slow for it, and once

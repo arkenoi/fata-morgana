@@ -115,6 +115,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((gui["class"], gui["tags"]), ("AppVM", ["gvp-proxy"]))
         self.assertEqual({k: gui["features"].get(k) for k in ("gui", "internal", "appmenus-dispvm", "menu-items", "preload-dispvm-max")},
                          {"gui": "1", "internal": None, "appmenus-dispvm": "1", "menu-items": "tor-browser.desktop", "preload-dispvm-max": "1"})
+        for f in "qrexec", "supported-rpc.qubes.WaitForRunningSystem":      # or qubesd refuses the preload
+            self.assertEqual(gui["features"][f], "1")
         menu = pathlib.Path(self.tmp.name, "menu")
         self.assertEqual(menu.read_text(), "sync gvp-template\n--update --force fata-morgana\n")
         files = self.files()

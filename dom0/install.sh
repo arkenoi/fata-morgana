@@ -206,6 +206,10 @@ unikernel "$GUI" gvp-proxy "$PROXY_MIB"
 set_pref "$GUI" kernelopts ''
 set_pref "$GUI" netvm ''
 set_feature "$GUI" gui 1
+# without these two Qubes refuses preload-dispvm-max; the third is for later releases
+set_feature "$GUI" qrexec 1
+set_feature "$GUI" supported-rpc.qubes.WaitForRunningSystem 1
+set_feature "$GUI" supported-rpc.qubes.WaitForSession 1
 set_feature "$GUI" menu-items tor-browser.desktop
 set_feature "$GUI" appmenus-dispvm 1
 # the policy goes by the tag, and disposables get it from here
