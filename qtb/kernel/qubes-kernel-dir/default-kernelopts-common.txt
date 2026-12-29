@@ -1,0 +1,1 @@
+root=/dev/xvda ro rootfstype=erofs console=hvc0 quiet xen_privcmd.unrestricted xen_gntalloc.limit=1073741824 page_alloc.shuffle=1

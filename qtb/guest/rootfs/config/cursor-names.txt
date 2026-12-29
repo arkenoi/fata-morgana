@@ -1,0 +1,112 @@
+# The pointer names of the GUI agent's table (supported_cursors in vmside.c of
+# qubes-gui-agent-linux 4.4.2): the pointers it can tell dom0 to show.  It
+# goes by the name a program gives its pointer, which the program could only
+# load if the theme has it; for a pointer without a name it loads all of
+# these from the theme and compares the pictures.
+#
+# "absent" marks the names that Adwaita itself does not have (Debian 13,
+# adwaita-icon-theme): old X names no program of the image asks for.
+# tests/image-check.sh wants each of the others in the image, and with
+# $QTB_REFS it compares this list with the agent's source.
+X_cursor
+all-scroll
+arrow
+based_arrow_down absent
+based_arrow_up absent
+boat absent
+bogosity absent
+bottom_left_corner
+bottom_right_corner
+bottom_side
+bottom_tee absent
+box_spiral absent
+cell
+center_ptr absent
+circle absent
+clock absent
+coffee_mug absent
+col-resize
+cross
+cross_reverse
+crosshair
+diamond_cross
+dnd-copy absent
+dnd-link absent
+dnd-move
+dnd-none absent
+dot absent
+dotbox absent
+double_arrow absent
+draft_large absent
+draft_small absent
+draped_box absent
+e-resize
+ew-resize
+exchange absent
+fleur
+gobbler absent
+grabbing
+gumby absent
+h-scroll absent
+hand1
+hand2
+heart absent
+icon absent
+iron_cross absent
+left_ptr
+left_side
+left_tee absent
+leftbutton absent
+ll_angle absent
+lr_angle absent
+man absent
+middlebutton absent
+mouse absent
+n-resize
+ne-resize
+ns-resize
+nw-resize
+pencil absent
+pirate absent
+plus absent
+pointer
+progress
+question_arrow
+right_ptr absent
+right_side
+right_tee absent
+rightbutton absent
+row-resize
+rtl_logo absent
+s-resize
+sailboat absent
+sb_down_arrow absent
+sb_h_double_arrow
+sb_left_arrow absent
+sb_right_arrow absent
+sb_up_arrow absent
+sb_v_double_arrow
+se-resize
+shuttle absent
+sizing absent
+spider absent
+spraycan absent
+star absent
+sw-resize
+target absent
+tcross
+text
+top_left_arrow
+top_left_corner
+top_right_corner
+top_side
+top_tee absent
+trek absent
+ul_angle absent
+umbrella absent
+ur_angle absent
+v-scroll absent
+w-resize
+wait
+watch
+xterm

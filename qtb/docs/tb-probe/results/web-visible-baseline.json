@@ -1,0 +1,297 @@
+{
+ "audio": [
+  44100,
+  "suspended",
+  2,
+  0,
+  0.025
+ ],
+ "devices": "none",
+ "dpr": 2,
+ "el_b": [
+  37,
+  21,
+  "Arimo",
+  "13.3333px"
+ ],
+ "el_h": [
+  1384,
+  36,
+  "serif",
+  "32px"
+ ],
+ "el_i": [
+  180,
+  21,
+  "Arimo",
+  "13.3333px"
+ ],
+ "el_s": [
+  51,
+  21,
+  "Arimo",
+  "13.3333px"
+ ],
+ "emojiBox": [
+  180,
+  85
+ ],
+ "fonts": {
+  "Arial": "1259,105,1259,105",
+  "Arimo": "1259,105,1259,105",
+  "Caladea": "1099,106,1212,105",
+  "Cantarell": "1099,106,1212,105",
+  "Carlito": "1099,106,1212,105",
+  "Courier New": "1099,106,1099,106",
+  "Cousine": "1099,106,1099,106",
+  "DejaVu Sans": "1099,106,1212,105",
+  "DejaVu Sans Mono": "1099,106,1212,105",
+  "DejaVu Serif": "1099,106,1212,105",
+  "FreeSans": "1099,106,1212,105",
+  "Georgia": "1099,106,1212,105",
+  "Helvetica": "1259,105,1259,105",
+  "IPAGothic": "1099,106,1212,105",
+  "Inter": "1099,106,1212,105",
+  "JetBrains Mono": "1099,106,1212,105",
+  "Liberation Mono": "1099,106,1212,105",
+  "Liberation Sans": "1099,106,1212,105",
+  "Liberation Serif": "1099,106,1212,105",
+  "Noto Color Emoji": "1240,106,1374,105",
+  "Noto Naskh Arabic": "1093,130,1220,130",
+  "Noto Sans": "1099,106,1212,105",
+  "Noto Sans CJK JP": "1099,106,1212,105",
+  "Noto Sans JP": "1326,105,1326,105",
+  "Noto Sans Mono": "1099,106,1212,105",
+  "Noto Serif": "1099,106,1212,105",
+  "Noto Serif JP": "1099,106,1212,105",
+  "OpenSymbol": "1099,106,1212,105",
+  "STIX Two Math": "1277,110,1277,110",
+  "Times New Roman": "1212,105,1212,105",
+  "Tinos": "1212,105,1212,105",
+  "Ubuntu": "1099,106,1212,105",
+  "Unifont": "1099,106,1212,105",
+  "Verdana": "1099,106,1212,105",
+  "WenQuanYi Zen Hei": "1099,106,1212,105",
+  "cursive": "1277,110,1277,110",
+  "emoji": "1212,105,1212,105",
+  "fantasy": "1277,110,1277,110",
+  "math": "1277,110,1277,110",
+  "monospace": "1099,106,1099,106",
+  "sans-serif": "1259,105,1259,105",
+  "serif": "1212,105,1212,105",
+  "system-ui": "1259,105,1259,105",
+  "ui-sans-serif": "1212,105,1212,105"
+ },
+ "fontsCheck": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "fonts_late": {
+  "Arial": "1259,105,1259,105",
+  "Arimo": "1259,105,1259,105",
+  "Caladea": "1099,106,1212,105",
+  "Cantarell": "1099,106,1212,105",
+  "Carlito": "1099,106,1212,105",
+  "Courier New": "1099,106,1099,106",
+  "Cousine": "1099,106,1099,106",
+  "DejaVu Sans": "1099,106,1212,105",
+  "DejaVu Sans Mono": "1099,106,1212,105",
+  "DejaVu Serif": "1099,106,1212,105",
+  "FreeSans": "1099,106,1212,105",
+  "Georgia": "1099,106,1212,105",
+  "Helvetica": "1259,105,1259,105",
+  "IPAGothic": "1099,106,1212,105",
+  "Inter": "1099,106,1212,105",
+  "JetBrains Mono": "1099,106,1212,105",
+  "Liberation Mono": "1099,106,1212,105",
+  "Liberation Sans": "1099,106,1212,105",
+  "Liberation Serif": "1099,106,1212,105",
+  "Noto Color Emoji": "1240,106,1374,105",
+  "Noto Naskh Arabic": "1093,130,1220,130",
+  "Noto Sans": "1099,106,1212,105",
+  "Noto Sans CJK JP": "1099,106,1212,105",
+  "Noto Sans JP": "1326,105,1326,105",
+  "Noto Sans Mono": "1099,106,1212,105",
+  "Noto Serif": "1099,106,1212,105",
+  "Noto Serif JP": "1099,106,1212,105",
+  "OpenSymbol": "1099,106,1212,105",
+  "STIX Two Math": "1277,110,1277,110",
+  "Times New Roman": "1212,105,1212,105",
+  "Tinos": "1212,105,1212,105",
+  "Ubuntu": "1099,106,1212,105",
+  "Unifont": "1099,106,1212,105",
+  "Verdana": "1099,106,1212,105",
+  "WenQuanYi Zen Hei": "1099,106,1212,105",
+  "cursive": "1277,110,1277,110",
+  "emoji": "1212,105,1212,105",
+  "fantasy": "1277,110,1277,110",
+  "math": "1277,110,1277,110",
+  "monospace": "1099,106,1099,106",
+  "sans-serif": "1259,105,1259,105",
+  "serif": "1212,105,1212,105",
+  "system-ui": "1259,105,1259,105",
+  "ui-sans-serif": "1212,105,1212,105"
+ },
+ "gl": [
+  "WebGL 1.0",
+  "Mozilla",
+  "Mozilla",
+  2048,
+  28
+ ],
+ "hwc": 4,
+ "inner": [
+  1400,
+  900
+ ],
+ "languages": [
+  "en-US",
+  "en"
+ ],
+ "locale": "en-US",
+ "measure": {
+  "16px Arimo": [
+   145,
+   14.826,
+   3.963
+  ],
+  "16px monospace": [
+   192,
+   14.826,
+   3.963
+  ],
+  "16px sans-serif": [
+   145,
+   14.826,
+   3.963
+  ],
+  "16px serif": [
+   140,
+   14.826,
+   3.963
+  ],
+  "16px system-ui": [
+   145,
+   14.826,
+   3.963
+  ]
+ },
+ "measure_late": {
+  "16px Arimo": [
+   145,
+   14.826,
+   3.963
+  ],
+  "16px monospace": [
+   192,
+   14.826,
+   3.963
+  ],
+  "16px sans-serif": [
+   145,
+   14.826,
+   3.963
+  ],
+  "16px serif": [
+   140,
+   14.826,
+   3.963
+  ],
+  "16px system-ui": [
+   145,
+   14.826,
+   3.963
+  ]
+ },
+ "media": {
+  "audio/flac": "maybe",
+  "audio/mp4; codecs=\"flac\"": "probably",
+  "audio/mp4; codecs=\"mp4a.40.2\"": "probably",
+  "audio/mpeg": "maybe",
+  "audio/ogg; codecs=\"opus\"": "probably",
+  "audio/ogg; codecs=\"vorbis\"": "probably",
+  "audio/wav": "maybe",
+  "video/mp4; codecs=\"av01.0.05M.08\"": "probably",
+  "video/mp4; codecs=\"avc1.42E01E\"": "probably",
+  "video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": "probably",
+  "video/mp4; codecs=\"hev1.1.6.L93.B0\"": "",
+  "video/webm; codecs=\"av01.0.05M.08\"": "probably",
+  "video/webm; codecs=\"vp8\"": "probably",
+  "video/webm; codecs=\"vp9\"": "probably"
+ },
+ "mediaCap": {
+  "av1": [
+   true,
+   true,
+   false
+  ],
+  "h264": [
+   true,
+   true,
+   false
+  ],
+  "vp9": [
+   true,
+   true,
+   false
+  ]
+ },
+ "mq": {
+  "(any-pointer: coarse)": false,
+  "(color-gamut: p3)": false,
+  "(dynamic-range: high)": false,
+  "(forced-colors: active)": false,
+  "(hover: hover)": true,
+  "(inverted-colors: inverted)": false,
+  "(pointer: fine)": true,
+  "(prefers-color-scheme: dark)": false,
+  "(prefers-contrast: more)": false,
+  "(prefers-reduced-motion: reduce)": false
+ },
+ "mse": {
+  "audio/mp4; codecs=\"mp4a.40.2\"": true,
+  "video/mp4; codecs=\"av01.0.05M.08\"": true,
+  "video/mp4; codecs=\"avc1.42E01E\"": true,
+  "video/webm; codecs=\"vp9\"": true
+ },
+ "offlineAudio": [
+  44100,
+  4410
+ ],
+ "outer": [
+  1400,
+  900
+ ],
+ "platform": "Linux x86_64",
+ "screen": [
+  1400,
+  900,
+  1400,
+  900,
+  24
+ ],
+ "scrollbar": 0,
+ "syscol": {
+  "AccentColor": "rgb(0, 96, 223)",
+  "ButtonFace": "rgb(233, 233, 237)",
+  "ButtonText": "rgb(0, 0, 0)",
+  "Canvas": "rgb(255, 255, 255)",
+  "CanvasText": "rgb(0, 0, 0)",
+  "Field": "rgb(255, 255, 255)",
+  "GrayText": "rgb(109, 109, 109)",
+  "Highlight": "rgb(51, 153, 255)",
+  "HighlightText": "rgb(255, 255, 255)",
+  "LinkText": "rgb(0, 0, 238)",
+  "Mark": "rgb(255, 255, 0)",
+  "SelectedItem": "rgb(51, 153, 255)"
+ },
+ "touch": 5,
+ "tz": "Atlantic/Reykjavik",
+ "ua": "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0",
+ "voices": 0,
+ "webgl": true,
+ "webgl2": false,
+ "webgpu": false
+}

@@ -1,0 +1,7 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "ExtensionUpdate": false,
+    "DefaultSerialGuardSetting": 3
+  }
+}

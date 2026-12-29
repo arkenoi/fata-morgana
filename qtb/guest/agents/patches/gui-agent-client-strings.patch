@@ -1,0 +1,193 @@
+gui-agent: do not leak, or log by default, strings an X client chooses
+
+Applies to: qubes-gui-agent-linux main (4.4.2, commit da90c4ff73e9),
+gui-agent/vmside.c
+Status: local to qtb, written so that it can be sent upstream; not submitted.
+
+The agent runs as root and names X atoms in its messages.  XGetAtomName()
+returns an allocated string that none of these messages frees, and an atom
+is up to 64 KiB of text that any X client may choose.  Two of the messages
+are printed at the default log level:
+
+  - "Not supported selection_req target": printed for every
+    SelectionRequest with an unknown target.  Any client can send one to
+    the agent's window with XSendEvent();
+  - "toggle window ... not supported": printed for every _NET_WM_STATE
+    message of that kind, about any window the sending client has mapped.
+
+So an X client can make a root process grow, and fill the file system its
+log is on, at the speed at which it can send events.
+
+This patch
+  - frees the names, in all messages that print one;
+  - prints the two messages above only with -v, like the message that
+    already announces every selection request;
+  - frees the results of XGetWindowProperty() and XGetWMName() on the paths
+    that forgot to.  Xlib allocates a buffer whenever the property exists,
+    also when it is empty, has another type than the one asked for, or when
+    no data was asked for: a _NET_WM_NAME that is not UTF8_STRING, an empty
+    WM_NAME, an empty _XEMBED_INFO, and the query for the size of a
+    selection (process_xevent_property_incr() already frees that one).  If
+    the property does not exist or the call fails the pointer is NULL,
+    which XFree() accepts.
+
+Nothing else changes: what is sent to the GUI daemon and to X clients is
+the same.
+---
+--- a/gui-agent/vmside.c
++++ b/gui-agent/vmside.c
+@@ -737,7 +737,8 @@
+             if (g->log_level > 0)
+                 fprintf(stderr, "get_net_wmname(0x%lx): unexpected property type: 0x%lx\n",
+                         window, type_return);
+-            /* property_data not filled in this case */
++            /* no items, but a buffer nevertheless if the property exists */
++            XFree(property_data);
+             return 0;
+         }
+         if (format_return != 8) {
+@@ -782,8 +783,10 @@
+ 
+     outbuf[0] = 0;
+     if (!XGetWMName(g->display, window, &text_prop_return) ||
+-            !text_prop_return.value || !text_prop_return.nitems)
++            !text_prop_return.value || !text_prop_return.nitems) {
++        XFree(text_prop_return.value);
+         return 0;
++    }
+     if (Xutf8TextPropertyToTextList(g->display,
+                 &text_prop_return, &list,
+                 &count) < 0 || count <= 0
+@@ -1273,10 +1276,11 @@
+             have_text = 1;
+         if (atoms[i] == g->image_png)
+             have_image = 1;
+-        if (g->log_level > 1)
+-            fprintf(stderr, "supported 0x%lx %s\n",
+-                    atoms[i], XGetAtomName(g->display,
+-                        atoms[i]));
++        if (g->log_level > 1) {
++            char *name = XGetAtomName(g->display, atoms[i]);
++            fprintf(stderr, "supported 0x%lx %s\n", atoms[i], name);
++            XFree(name);
++        }
+     }
+     /* text wins when offered, so existing behaviour does not change */
+     if (!have_text && have_image &&
+@@ -1298,14 +1302,17 @@
+     unsigned char *data;
+     g->time = ev->time;
+ 
+-    if (g->log_level > 0)
+-        fprintf(stderr, "selection event, target=%s\n",
+-                XGetAtomName(g->display, ev->target));
++    if (g->log_level > 0) {
++        char *name = XGetAtomName(g->display, ev->target);
++        fprintf(stderr, "selection event, target=%s\n", name);
++        XFree(name);
++    }
+     if (ev->requestor != g->stub_win || ev->property != g->qprop)
+         return;
+     XGetWindowProperty(g->display, ev->requestor, g->qprop, 0, 0, 0,
+             AnyPropertyType, &type, &format, &len,
+             &bytes_left, &data);
++    XFree(data);
+     if (bytes_left <= 0)
+         return;
+     result =
+@@ -1509,9 +1516,11 @@
+         g->clipboard_is_image = false;
+     }
+ 
+-    if (g->log_level > 0)
+-        fprintf(stderr, "selection req event, target=%s\n",
+-                XGetAtomName(g->display, req->target));
++    if (g->log_level > 0) {
++        char *name = XGetAtomName(g->display, req->target);
++        fprintf(stderr, "selection req event, target=%s\n", name);
++        XFree(name);
++    }
+     resp.property = None;
+     if (req->target == g->targets) {
+         if (g->clipboard_is_image) {
+@@ -1566,10 +1575,13 @@
+             resp.property = req->property;
+     }
+ 
+-    if (resp.property == None)
++    if (resp.property == None && g->log_level > 0) {
++        char *name = XGetAtomName(g->display, req->target);
+         fprintf(stderr,
+                 "Not supported selection_req target 0x%lx %s\n",
+-                req->target, XGetAtomName(g->display, req->target));
++                req->target, name);
++        XFree(name);
++    }
+     resp.type = SelectionNotify;
+     resp.display = req->display;
+     resp.requestor = req->requestor;
+@@ -1604,9 +1616,12 @@
+     }
+     wd = l->data;
+ 
+-    if (g->log_level > 1)
++    if (g->log_level > 1) {
++        char *name = XGetAtomName(g->display, ev->atom);
+         fprintf(stderr, "handle property %s for window 0x%lx\n",
+-                XGetAtomName(g->display, ev->atom), ev->window);
++                name, ev->window);
++        XFree(name);
++    }
+     if (ev->atom == XA_WM_NAME)
+         send_wmname(g, window);
+     else if (ev->atom == g->net_wm_name)
+@@ -1637,16 +1652,19 @@
+             else
+                 XUnmapWindow(g->display, window);
+         }
+-        if (ret == Success && nitems > 0)
++        if (ret == Success)
+             XFree(data);
+     }
+ }
+ 
+ static void process_xevent_message(Ghandles * g, XClientMessageEvent * ev)
+ {
+-    if (g->log_level > 1)
++    if (g->log_level > 1) {
++        char *name = XGetAtomName(g->display, ev->message_type);
+         fprintf(stderr, "handle message %s to window 0x%lx\n",
+-                XGetAtomName(g->display, ev->message_type), ev->window);
++                name, ev->window);
++        XFree(name);
++    }
+     if (ev->message_type == g->tray_opcode) {
+         XClientMessageEvent resp;
+         Window w;
+@@ -1690,8 +1708,7 @@
+                     mapwindow = ((unsigned long*)data)[1] & XEMBED_MAPPED;
+                     /* TODO: handle version */
+                 }
+-                if (ret == Success && nitems > 0)
+-                    XFree(data);
++                XFree(data);
+ 
+                 ret = XGetWindowAttributes(g->display, w, &attr);
+                 if (ret != 1) {
+@@ -1798,9 +1815,13 @@
+             msg.flags_set |= flags_from_atom(g, ev->data.l[1]);
+             msg.flags_set |= flags_from_atom(g, ev->data.l[2]);
+         } else if (ev->data.l[0] == 2) { /* toggle property */
+-            fprintf(stderr, "toggle window 0x%lx property %s not supported, "
+-                    "please report it with the application name\n", ev->window,
+-                    XGetAtomName(g->display, ev->data.l[1]));
++            if (g->log_level > 0) {
++                char *name = XGetAtomName(g->display, ev->data.l[1]);
++                fprintf(stderr, "toggle window 0x%lx property %s not supported, "
++                        "please report it with the application name\n", ev->window,
++                        name);
++                XFree(name);
++            }
+         } else {
+             fprintf(stderr, "invalid window state command (%ld) for window 0x%lx"
+                     "report with application name\n", ev->data.l[0], ev->window);

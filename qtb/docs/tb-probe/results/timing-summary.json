@@ -1,0 +1,3926 @@
+{
+ "_conditions": "native in a 4-vCPU container (Xeon 2.1 GHz), Xvfb 1920x1080x24, no WM, shared host with other load (see other_cpu_load_cores_during_startup), not QEMU; times in seconds from fork/exec, cpu in CPU-seconds of the browser cgroup, memory in kB",
+ "rows": {
+  "cmd-tcp": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.798,
+    "median": 1.798,
+    "min": 1.798,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 2.851,
+    "median": 2.851,
+    "min": 2.851,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.772,
+    "median": 1.772,
+    "min": 1.772,
+    "n": 1
+   },
+   "cpu_total_at_idle": {
+    "max": 3.614,
+    "median": 3.614,
+    "min": 3.614,
+    "n": 1
+   },
+   "memcg_max_usage_kb": {
+    "max": 387704,
+    "median": 387704,
+    "min": 387704,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 6,
+    "median": 6,
+    "min": 6,
+    "n": 1
+   },
+   "nprocs_at_idle": {
+    "max": 11,
+    "median": 11,
+    "min": 11,
+    "n": 1
+   },
+   "nthreads_at_idle": {
+    "max": 217,
+    "median": 217,
+    "min": 217,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.84,
+    "median": 2.84,
+    "min": 2.84,
+    "n": 1
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 302604,
+    "median": 302604,
+    "min": 302604,
+    "n": 1
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173865,
+    "median": 173865,
+    "min": 173865,
+    "n": 1
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 7947,
+    "median": 7947,
+    "min": 7947,
+    "n": 1
+   },
+   "pss_total_kb_at_idle": {
+    "max": 484426,
+    "median": 484426,
+    "min": 484426,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 1.6197,
+    "median": 1.62,
+    "min": 1.6197,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 2.4035,
+    "median": 2.404,
+    "min": 2.4035,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 1.588,
+    "median": 1.588,
+    "min": 1.588,
+    "n": 1
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49253,
+    "median": 49253,
+    "min": 49253,
+    "n": 1
+   }
+  },
+  "cmd-unix": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.871,
+    "median": 1.871,
+    "min": 1.871,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 2.807,
+    "median": 2.807,
+    "min": 2.807,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.839,
+    "median": 1.839,
+    "min": 1.839,
+    "n": 1
+   },
+   "cpu_total_at_idle": {
+    "max": 8.75,
+    "median": 8.75,
+    "min": 8.75,
+    "n": 1
+   },
+   "memcg_max_usage_kb": {
+    "max": 422908,
+    "median": 422908,
+    "min": 422908,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 6,
+    "median": 6,
+    "min": 6,
+    "n": 1
+   },
+   "nprocs_at_idle": {
+    "max": 11,
+    "median": 11,
+    "min": 11,
+    "n": 1
+   },
+   "nthreads_at_idle": {
+    "max": 215,
+    "median": 215,
+    "min": 215,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.73,
+    "median": 1.73,
+    "min": 1.73,
+    "n": 1
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 333175,
+    "median": 333175,
+    "min": 333175,
+    "n": 1
+   },
+   "pss_file_kb_at_idle": {
+    "max": 175354,
+    "median": 175354,
+    "min": 175354,
+    "n": 1
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 7949,
+    "median": 7949,
+    "min": 7949,
+    "n": 1
+   },
+   "pss_total_kb_at_idle": {
+    "max": 516487,
+    "median": 516487,
+    "min": 516487,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 1.7394,
+    "median": 1.739,
+    "min": 1.7394,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 2.3402,
+    "median": 2.34,
+    "min": 2.3402,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 1.7033,
+    "median": 1.703,
+    "min": 1.7033,
+    "n": 1
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49407,
+    "median": 49407,
+    "min": 49407,
+    "n": 1
+   }
+  },
+  "l2-dbus-disabled": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.299,
+    "median": 1.187,
+    "min": 1.171,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.716,
+    "median": 1.685,
+    "min": 1.568,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.265,
+    "median": 1.158,
+    "min": 1.14,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.727,
+    "median": 2.537,
+    "min": 2.474,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 254280,
+    "median": 239280,
+    "min": 237680,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 5,
+    "median": 5,
+    "min": 5,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 10,
+    "median": 10,
+    "min": 10,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 191,
+    "median": 189,
+    "min": 188,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.89,
+    "median": 1.26,
+    "min": 0.14,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 206289,
+    "median": 204855,
+    "min": 203710,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173011,
+    "median": 172901,
+    "min": 171954,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 23116,
+    "median": 23048,
+    "min": 22647,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 401883,
+    "median": 400261,
+    "min": 399847,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.0381,
+    "median": 0.937,
+    "min": 0.8788,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.3119,
+    "median": 1.157,
+    "min": 1.0935,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.3228,
+    "median": 1.157,
+    "min": 1.0935,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.0003,
+    "median": 0.902,
+    "min": 0.8463,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49495,
+    "median": 49482,
+    "min": 49468,
+    "n": 5
+   }
+  },
+  "l2-dbus-session": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.205,
+    "median": 1.128,
+    "min": 1.082,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.644,
+    "median": 1.518,
+    "min": 1.469,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.176,
+    "median": 1.096,
+    "min": 1.06,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.474,
+    "median": 2.412,
+    "min": 2.219,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 252316,
+    "median": 238792,
+    "min": 236996,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 5,
+    "median": 5,
+    "min": 5,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 10,
+    "median": 10,
+    "min": 10,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 191,
+    "median": 191,
+    "min": 189,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.91,
+    "median": 1.77,
+    "min": 1.34,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 205812,
+    "median": 204313,
+    "min": 202619,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173013,
+    "median": 172645,
+    "min": 171903,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 23184,
+    "median": 23047,
+    "min": 22784,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 401326,
+    "median": 400054,
+    "min": 398322,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.0281,
+    "median": 0.958,
+    "min": 0.8539,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.3598,
+    "median": 1.18,
+    "min": 1.0867,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.3598,
+    "median": 1.18,
+    "min": 1.0867,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9912,
+    "median": 0.925,
+    "min": 0.8216,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49428,
+    "median": 49332,
+    "min": 49252,
+    "n": 5
+   }
+  },
+  "l2-real": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.262,
+    "median": 1.17,
+    "min": 1.093,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.69,
+    "median": 1.582,
+    "min": 1.43,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.227,
+    "median": 1.14,
+    "min": 1.063,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.67,
+    "median": 2.452,
+    "min": 2.379,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 254084,
+    "median": 241236,
+    "min": 237796,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 193,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.76,
+    "median": 1.43,
+    "min": 0.17,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 207340,
+    "median": 206528,
+    "min": 203199,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 174057,
+    "median": 173241,
+    "min": 172811,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 23117,
+    "median": 23053,
+    "min": 22647,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 403460,
+    "median": 402790,
+    "min": 400307,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 0.9369,
+    "median": 0.904,
+    "min": 0.8584,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.161,
+    "median": 1.136,
+    "min": 1.0518,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.161,
+    "median": 1.136,
+    "min": 1.0518,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9009,
+    "median": 0.871,
+    "min": 0.8253,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49511,
+    "median": 49467,
+    "min": 49427,
+    "n": 5
+   }
+  },
+  "l2-real-noprofile-readonly": {
+   "n": 1,
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.47,
+    "median": 1.47,
+    "min": 1.47,
+    "n": 1
+   }
+  },
+  "l2-stb-readonly": {
+   "n": 1,
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.29,
+    "median": 2.29,
+    "min": 2.29,
+    "n": 1
+   }
+  },
+  "l2-stb-rw": {
+   "cpu_at_first_chrome_paint": {
+    "max": 2.1,
+    "median": 1.209,
+    "min": 1.15,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 3.018,
+    "median": 1.65,
+    "min": 1.457,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 2.075,
+    "median": 1.184,
+    "min": 1.122,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 3.95,
+    "median": 2.399,
+    "min": 2.351,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 358172,
+    "median": 248536,
+    "min": 246800,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 9,
+    "median": 8,
+    "min": 8,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 13,
+    "median": 13,
+    "min": 13,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 193,
+    "min": 192,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.57,
+    "median": 2.42,
+    "min": 2.12,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 281151,
+    "median": 212087,
+    "min": 210329,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 197305,
+    "median": 196243,
+    "min": 189660,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 7941,
+    "median": 7673,
+    "min": 7666,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 478758,
+    "median": 416010,
+    "min": 414063,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.8214,
+    "median": 1.121,
+    "min": 0.9973,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 2.2635,
+    "median": 1.464,
+    "min": 1.2878,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 2.5475,
+    "median": 1.464,
+    "min": 1.2878,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.7857,
+    "median": 1.082,
+    "min": 0.962,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49604,
+    "median": 49416,
+    "min": 49292,
+    "n": 5
+   }
+  },
+  "l2-wrapper": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.243,
+    "median": 1.168,
+    "min": 1.147,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.66,
+    "median": 1.608,
+    "min": 1.555,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.214,
+    "median": 1.136,
+    "min": 1.117,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.612,
+    "median": 2.534,
+    "min": 2.485,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 255652,
+    "median": 240624,
+    "min": 238532,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.35,
+    "median": 1.05,
+    "min": 0.28,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 207564,
+    "median": 205367,
+    "min": 204015,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173523,
+    "median": 173203,
+    "min": 172402,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 23111,
+    "median": 23044,
+    "min": 22713,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 403805,
+    "median": 401046,
+    "min": 400091,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 0.9528,
+    "median": 0.894,
+    "min": 0.8399,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.1891,
+    "median": 1.133,
+    "min": 1.073,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.201,
+    "median": 1.133,
+    "min": 1.073,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9179,
+    "median": 0.859,
+    "min": 0.8053,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49551,
+    "median": 49429,
+    "min": 49350,
+    "n": 5
+   }
+  },
+  "p5-freshA": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.996,
+    "median": 1.996,
+    "min": 1.996,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 3.117,
+    "median": 3.117,
+    "min": 3.117,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.965,
+    "median": 1.965,
+    "min": 1.965,
+    "n": 1
+   },
+   "cpu_total_at_idle": {
+    "max": 4.462,
+    "median": 4.462,
+    "min": 4.462,
+    "n": 1
+   },
+   "memcg_max_usage_kb": {
+    "max": 361816,
+    "median": 361816,
+    "min": 361816,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 8,
+    "median": 8,
+    "min": 8,
+    "n": 1
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 1
+   },
+   "nthreads_at_idle": {
+    "max": 181,
+    "median": 181,
+    "min": 181,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.91,
+    "median": 2.91,
+    "min": 2.91,
+    "n": 1
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 276383,
+    "median": 276383,
+    "min": 276383,
+    "n": 1
+   },
+   "pss_file_kb_at_idle": {
+    "max": 182976,
+    "median": 182976,
+    "min": 182976,
+    "n": 1
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8300,
+    "median": 8300,
+    "min": 8300,
+    "n": 1
+   },
+   "pss_total_kb_at_idle": {
+    "max": 467667,
+    "median": 467667,
+    "min": 467667,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 1.9833,
+    "median": 1.983,
+    "min": 1.9833,
+    "n": 1
+   },
+   "t_first_content_paint": {
+    "max": 2.4969,
+    "median": 2.497,
+    "min": 2.4969,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 2.8068,
+    "median": 2.807,
+    "min": 2.8068,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 1.9476,
+    "median": 1.948,
+    "min": 1.9476,
+    "n": 1
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49479,
+    "median": 49479,
+    "min": 49479,
+    "n": 1
+   }
+  },
+  "p5-freshB": {
+   "cpu_at_first_chrome_paint": {
+    "max": 2.278,
+    "median": 2.278,
+    "min": 2.278,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 3.521,
+    "median": 3.521,
+    "min": 3.521,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 2.24,
+    "median": 2.24,
+    "min": 2.24,
+    "n": 1
+   },
+   "cpu_total_at_idle": {
+    "max": 4.778,
+    "median": 4.778,
+    "min": 4.778,
+    "n": 1
+   },
+   "memcg_max_usage_kb": {
+    "max": 362900,
+    "median": 362900,
+    "min": 362900,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 8,
+    "median": 8,
+    "min": 8,
+    "n": 1
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 1
+   },
+   "nthreads_at_idle": {
+    "max": 182,
+    "median": 182,
+    "min": 182,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.11,
+    "median": 3.11,
+    "min": 3.11,
+    "n": 1
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 277487,
+    "median": 277487,
+    "min": 277487,
+    "n": 1
+   },
+   "pss_file_kb_at_idle": {
+    "max": 111457,
+    "median": 111457,
+    "min": 111457,
+    "n": 1
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8300,
+    "median": 8300,
+    "min": 8300,
+    "n": 1
+   },
+   "pss_total_kb_at_idle": {
+    "max": 397253,
+    "median": 397253,
+    "min": 397253,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 2.5736,
+    "median": 2.574,
+    "min": 2.5736,
+    "n": 1
+   },
+   "t_first_content_paint": {
+    "max": 3.2498,
+    "median": 3.25,
+    "min": 3.2498,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 3.5765,
+    "median": 3.576,
+    "min": 3.5765,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 2.5212,
+    "median": 2.521,
+    "min": 2.5212,
+    "n": 1
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 41549,
+    "median": 41549,
+    "min": 41549,
+    "n": 1
+   }
+  },
+  "p5-freshC": {
+   "cpu_at_first_chrome_paint": {
+    "max": 2.22,
+    "median": 2.22,
+    "min": 2.22,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 3.35,
+    "median": 3.35,
+    "min": 3.35,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 2.176,
+    "median": 2.176,
+    "min": 2.176,
+    "n": 1
+   },
+   "cpu_total_at_idle": {
+    "max": 4.596,
+    "median": 4.596,
+    "min": 4.596,
+    "n": 1
+   },
+   "memcg_max_usage_kb": {
+    "max": 361428,
+    "median": 361428,
+    "min": 361428,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 8,
+    "median": 8,
+    "min": 8,
+    "n": 1
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 1
+   },
+   "nthreads_at_idle": {
+    "max": 180,
+    "median": 180,
+    "min": 180,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.4,
+    "median": 3.4,
+    "min": 3.4,
+    "n": 1
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 277216,
+    "median": 277216,
+    "min": 277216,
+    "n": 1
+   },
+   "pss_file_kb_at_idle": {
+    "max": 111476,
+    "median": 111476,
+    "min": 111476,
+    "n": 1
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8299,
+    "median": 8299,
+    "min": 8299,
+    "n": 1
+   },
+   "pss_total_kb_at_idle": {
+    "max": 397000,
+    "median": 397000,
+    "min": 397000,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 2.9372,
+    "median": 2.937,
+    "min": 2.9372,
+    "n": 1
+   },
+   "t_first_content_paint": {
+    "max": 3.6746,
+    "median": 3.675,
+    "min": 3.6746,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 4.1276,
+    "median": 4.128,
+    "min": 4.1276,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 2.8651,
+    "median": 2.865,
+    "min": 2.8651,
+    "n": 1
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 41421,
+    "median": 41421,
+    "min": 41421,
+    "n": 1
+   }
+  },
+  "p5-seed-copy": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.254,
+    "median": 1.154,
+    "min": 1.077,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.674,
+    "median": 1.599,
+    "min": 1.531,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.223,
+    "median": 1.12,
+    "min": 1.048,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.434,
+    "median": 2.408,
+    "min": 2.261,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 254100,
+    "median": 253744,
+    "min": 252224,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 193,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.69,
+    "median": 2.11,
+    "min": 1.18,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 207310,
+    "median": 205483,
+    "min": 202824,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 172783,
+    "median": 172594,
+    "min": 171718,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 25295,
+    "median": 24906,
+    "min": 24771,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 404595,
+    "median": 402857,
+    "min": 399847,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.0051,
+    "median": 0.982,
+    "min": 0.8844,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.3458,
+    "median": 1.272,
+    "min": 1.1227,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.3566,
+    "median": 1.272,
+    "min": 1.1227,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9692,
+    "median": 0.938,
+    "min": 0.8493,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49449,
+    "median": 49362,
+    "min": 49319,
+    "n": 5
+   }
+  },
+  "p5-seed-copy-home": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.114,
+    "median": 1.059,
+    "min": 1.014,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.652,
+    "median": 1.453,
+    "min": 1.345,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.083,
+    "median": 1.033,
+    "min": 0.987,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.305,
+    "median": 2.22,
+    "min": 2.03,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 251868,
+    "median": 250520,
+    "min": 248688,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 191,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.66,
+    "median": 2.16,
+    "min": 1.65,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 206731,
+    "median": 204840,
+    "min": 204372,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173190,
+    "median": 172414,
+    "min": 172332,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 24898,
+    "median": 24837,
+    "min": 24775,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 403848,
+    "median": 402666,
+    "min": 402100,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.009,
+    "median": 0.904,
+    "min": 0.7989,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.3687,
+    "median": 1.159,
+    "min": 1.0463,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.38,
+    "median": 1.181,
+    "min": 1.0591,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9693,
+    "median": 0.872,
+    "min": 0.7657,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49530,
+    "median": 49444,
+    "min": 49343,
+    "n": 5
+   }
+  },
+  "p5-seed-copy-nomtime": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.231,
+    "median": 1.162,
+    "min": 1.018,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.676,
+    "median": 1.508,
+    "min": 1.39,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.202,
+    "median": 1.131,
+    "min": 0.995,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.696,
+    "median": 2.677,
+    "min": 2.391,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 267152,
+    "median": 265424,
+    "min": 264024,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 192,
+    "min": 192,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.54,
+    "median": 2.4,
+    "min": 2.11,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 215759,
+    "median": 215504,
+    "min": 212703,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 174471,
+    "median": 173883,
+    "min": 172753,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 25295,
+    "median": 25232,
+    "min": 24899,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 414563,
+    "median": 414345,
+    "min": 411645,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.1042,
+    "median": 0.946,
+    "min": 0.9354,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.4055,
+    "median": 1.245,
+    "min": 1.1907,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.4055,
+    "median": 1.245,
+    "min": 1.1907,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.0646,
+    "median": 0.91,
+    "min": 0.9015,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49393,
+    "median": 49355,
+    "min": 49309,
+    "n": 5
+   }
+  },
+  "p5-seed-install-newmtime": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.872,
+    "median": 1.517,
+    "min": 1.389,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 2.494,
+    "median": 2.038,
+    "min": 1.852,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.838,
+    "median": 1.491,
+    "min": 1.357,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 3.851,
+    "median": 3.134,
+    "min": 3.012,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 302840,
+    "median": 301728,
+    "min": 300852,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 193,
+    "min": 192,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.02,
+    "median": 1.71,
+    "min": 1.27,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 238831,
+    "median": 238261,
+    "min": 236563,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 185623,
+    "median": 184516,
+    "min": 184139,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8563,
+    "median": 8555,
+    "min": 8499,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 432389,
+    "median": 431789,
+    "min": 429267,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.5436,
+    "median": 1.405,
+    "min": 1.1334,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.9105,
+    "median": 1.8,
+    "min": 1.4073,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.9105,
+    "median": 1.8,
+    "min": 1.4073,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.5044,
+    "median": 1.373,
+    "min": 1.0999,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49409,
+    "median": 49311,
+    "min": 49180,
+    "n": 5
+   }
+  },
+  "p5-seed-otherpath": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.533,
+    "median": 1.471,
+    "min": 1.413,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.957,
+    "median": 1.875,
+    "min": 1.85,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.507,
+    "median": 1.442,
+    "min": 1.382,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 3.121,
+    "median": 2.993,
+    "min": 2.935,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 302740,
+    "median": 300920,
+    "min": 297512,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 193,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.15,
+    "median": 2.09,
+    "min": 1.12,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 239376,
+    "median": 237612,
+    "min": 236540,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 179888,
+    "median": 179395,
+    "min": 178990,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8628,
+    "median": 8564,
+    "min": 8504,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 427649,
+    "median": 425640,
+    "min": 424697,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.3539,
+    "median": 1.237,
+    "min": 1.1508,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.6476,
+    "median": 1.524,
+    "min": 1.4117,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.6476,
+    "median": 1.536,
+    "min": 1.4117,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.3258,
+    "median": 1.205,
+    "min": 1.1188,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49531,
+    "median": 49392,
+    "min": 49319,
+    "n": 5
+   }
+  },
+  "p5-seed-samepath": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.229,
+    "median": 1.065,
+    "min": 0.966,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.613,
+    "median": 1.488,
+    "min": 1.356,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.199,
+    "median": 1.038,
+    "min": 0.941,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.553,
+    "median": 2.253,
+    "min": 2.173,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 251860,
+    "median": 251424,
+    "min": 249636,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.16,
+    "median": 2.12,
+    "min": 0.51,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 205196,
+    "median": 204179,
+    "min": 203499,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 172718,
+    "median": 172035,
+    "min": 171643,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 25166,
+    "median": 24835,
+    "min": 24772,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 402225,
+    "median": 401151,
+    "min": 400641,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 0.9016,
+    "median": 0.874,
+    "min": 0.7629,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.1661,
+    "median": 1.111,
+    "min": 1.0005,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.1661,
+    "median": 1.111,
+    "min": 1.0113,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.8662,
+    "median": 0.845,
+    "min": 0.7301,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49418,
+    "median": 49390,
+    "min": 49300,
+    "n": 5
+   }
+  },
+  "p5-seed-squashfs": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.948,
+    "median": 1.46,
+    "min": 1.34,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 2.402,
+    "median": 1.918,
+    "min": 1.724,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.922,
+    "median": 1.431,
+    "min": 1.311,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 3.663,
+    "median": 2.937,
+    "min": 2.778,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 562020,
+    "median": 300224,
+    "min": 299472,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 195,
+    "median": 193,
+    "min": 192,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.94,
+    "median": 2.79,
+    "min": 2.52,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 239542,
+    "median": 237900,
+    "min": 235574,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 181170,
+    "median": 180210,
+    "min": 179797,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8608,
+    "median": 8572,
+    "min": 8523,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 427953,
+    "median": 426736,
+    "min": 424402,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.9231,
+    "median": 1.403,
+    "min": 1.2659,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 2.3378,
+    "median": 1.764,
+    "min": 1.6194,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 2.3487,
+    "median": 1.778,
+    "min": 1.6194,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.881,
+    "median": 1.352,
+    "min": 1.2195,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49290,
+    "median": 49194,
+    "min": 49157,
+    "n": 5
+   }
+  },
+  "p5-squashfs-later": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.46,
+    "median": 1.076,
+    "min": 1.033,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.899,
+    "median": 1.616,
+    "min": 1.458,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.436,
+    "median": 1.05,
+    "min": 1.007,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.983,
+    "median": 2.274,
+    "min": 2.191,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 300660,
+    "median": 239864,
+    "min": 239284,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.85,
+    "median": 2.83,
+    "min": 2.63,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 235132,
+    "median": 205512,
+    "min": 204400,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 178100,
+    "median": 174064,
+    "min": 170538,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 24512,
+    "median": 23216,
+    "min": 8498,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 421740,
+    "median": 402328,
+    "min": 399861,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.3879,
+    "median": 1.056,
+    "min": 0.9829,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.6876,
+    "median": 1.393,
+    "min": 1.3186,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.6876,
+    "median": 1.393,
+    "min": 1.3186,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.3555,
+    "median": 1.024,
+    "min": 0.9498,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49285,
+    "median": 49269,
+    "min": 49150,
+    "n": 5
+   }
+  },
+  "p8-fresh": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.983,
+    "median": 1.82,
+    "min": 1.542,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 2.905,
+    "median": 2.745,
+    "min": 2.503,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.952,
+    "median": 1.787,
+    "min": 1.514,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 3.767,
+    "median": 3.659,
+    "min": 3.317,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 363296,
+    "median": 362788,
+    "min": 360084,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 8,
+    "median": 8,
+    "min": 8,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 195,
+    "median": 194,
+    "min": 193,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.04,
+    "median": 2.95,
+    "min": 2.61,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 276981,
+    "median": 275397,
+    "min": 273292,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 182374,
+    "median": 181995,
+    "min": 181324,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8904,
+    "median": 8840,
+    "min": 8812,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 467212,
+    "median": 466616,
+    "min": 463593,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.9296,
+    "median": 1.819,
+    "min": 1.481,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 2.3929,
+    "median": 2.245,
+    "min": 1.8684,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 2.6788,
+    "median": 2.599,
+    "min": 2.3148,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.8909,
+    "median": 1.782,
+    "min": 1.446,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49492,
+    "median": 49390,
+    "min": 49339,
+    "n": 5
+   }
+  },
+  "p8-later": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.023,
+    "median": 0.994,
+    "min": 0.961,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.454,
+    "median": 1.374,
+    "min": 1.319,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 0.999,
+    "median": 0.961,
+    "min": 0.942,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.214,
+    "median": 2.129,
+    "min": 2.05,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 239112,
+    "median": 237624,
+    "min": 235776,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.12,
+    "median": 3.02,
+    "min": 2.38,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 205283,
+    "median": 205120,
+    "min": 202971,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173219,
+    "median": 172717,
+    "min": 171867,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 22646,
+    "median": 22646,
+    "min": 22583,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 401082,
+    "median": 399985,
+    "min": 397792,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.1011,
+    "median": 1.012,
+    "min": 0.9606,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.3916,
+    "median": 1.365,
+    "min": 1.2594,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.3916,
+    "median": 1.365,
+    "min": 1.2594,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.0778,
+    "median": 0.968,
+    "min": 0.9206,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49240,
+    "median": 49216,
+    "min": 49153,
+    "n": 5
+   }
+  },
+  "p8-make-seed2": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.035,
+    "median": 1.035,
+    "min": 1.035,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 1.504,
+    "median": 1.504,
+    "min": 1.504,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.007,
+    "median": 1.007,
+    "min": 1.007,
+    "n": 1
+   },
+   "cpu_total_at_idle": {
+    "max": 2.278,
+    "median": 2.278,
+    "min": 2.278,
+    "n": 1
+   },
+   "memcg_max_usage_kb": {
+    "max": 249584,
+    "median": 249584,
+    "min": 249584,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 1
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 1
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 193,
+    "min": 193,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.92,
+    "median": 2.92,
+    "min": 2.92,
+    "n": 1
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 202371,
+    "median": 202371,
+    "min": 202371,
+    "n": 1
+   },
+   "pss_file_kb_at_idle": {
+    "max": 172260,
+    "median": 172260,
+    "min": 172260,
+    "n": 1
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 24959,
+    "median": 24959,
+    "min": 24959,
+    "n": 1
+   },
+   "pss_total_kb_at_idle": {
+    "max": 399601,
+    "median": 399601,
+    "min": 399601,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 1.1021,
+    "median": 1.102,
+    "min": 1.1021,
+    "n": 1
+   },
+   "t_first_content_paint": {
+    "max": 1.4166,
+    "median": 1.417,
+    "min": 1.4166,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 1.4511,
+    "median": 1.451,
+    "min": 1.4511,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 1.0703,
+    "median": 1.07,
+    "min": 1.0703,
+    "n": 1
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49205,
+    "median": 49205,
+    "min": 49205,
+    "n": 1
+   }
+  },
+  "p8-newmtime-samepath": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.156,
+    "median": 1.118,
+    "min": 1.063,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.621,
+    "median": 1.52,
+    "min": 1.502,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.129,
+    "median": 1.086,
+    "min": 1.034,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.64,
+    "median": 2.395,
+    "min": 2.31,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 237948,
+    "median": 237020,
+    "min": 235140,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.08,
+    "median": 2.12,
+    "min": 0.15,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 206689,
+    "median": 204263,
+    "min": 201984,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 179226,
+    "median": 178828,
+    "min": 178087,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 23132,
+    "median": 23072,
+    "min": 23068,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 408592,
+    "median": 406544,
+    "min": 403144,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.0196,
+    "median": 0.94,
+    "min": 0.8214,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.3741,
+    "median": 1.219,
+    "min": 1.0066,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.3741,
+    "median": 1.219,
+    "min": 1.0066,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9839,
+    "median": 0.909,
+    "min": 0.7871,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49526,
+    "median": 49292,
+    "min": 49208,
+    "n": 5
+   }
+  },
+  "p8-seed1": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.072,
+    "median": 1.018,
+    "min": 0.936,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.509,
+    "median": 1.424,
+    "min": 1.207,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.046,
+    "median": 0.989,
+    "min": 0.912,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.375,
+    "median": 2.194,
+    "min": 2.075,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 249652,
+    "median": 249104,
+    "min": 247960,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 192,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.75,
+    "median": 2.75,
+    "min": 1.88,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 206655,
+    "median": 203040,
+    "min": 201955,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173698,
+    "median": 172260,
+    "min": 171960,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 24895,
+    "median": 24828,
+    "min": 24770,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 403696,
+    "median": 400589,
+    "min": 399059,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.042,
+    "median": 0.872,
+    "min": 0.8488,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.4714,
+    "median": 1.13,
+    "min": 1.0484,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.4714,
+    "median": 1.13,
+    "min": 1.0484,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9819,
+    "median": 0.835,
+    "min": 0.815,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49383,
+    "median": 49189,
+    "min": 49173,
+    "n": 5
+   }
+  },
+  "p8-seed2": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.13,
+    "median": 1.096,
+    "min": 1.004,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.528,
+    "median": 1.449,
+    "min": 1.396,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.101,
+    "median": 1.067,
+    "min": 0.97,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.314,
+    "median": 2.287,
+    "min": 2.145,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 237688,
+    "median": 237300,
+    "min": 236920,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.03,
+    "median": 2.82,
+    "min": 2.56,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 204499,
+    "median": 203687,
+    "min": 202695,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 173355,
+    "median": 172801,
+    "min": 172454,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 23401,
+    "median": 23192,
+    "min": 23069,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 400416,
+    "median": 399553,
+    "min": 398904,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.132,
+    "median": 1.028,
+    "min": 1.0175,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.4147,
+    "median": 1.339,
+    "min": 1.3252,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.4147,
+    "median": 1.339,
+    "min": 1.3252,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.0956,
+    "median": 0.991,
+    "min": 0.9635,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49232,
+    "median": 49214,
+    "min": 49179,
+    "n": 5
+   }
+  },
+  "p9-buildid-alt": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.36,
+    "median": 1.198,
+    "min": 1.133,
+    "n": 3
+   },
+   "cpu_total_at_idle": {
+    "max": 2.743,
+    "median": 2.623,
+    "min": 2.526,
+    "n": 3
+   },
+   "n": 3,
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.55,
+    "median": 1.45,
+    "min": 0.15,
+    "n": 3
+   },
+   "pss_total_kb_at_idle": {
+    "max": 410624,
+    "median": 409356,
+    "min": 408605,
+    "n": 3
+   },
+   "t_first_chrome_paint": {
+    "max": 1.0178,
+    "median": 0.917,
+    "min": 0.8679,
+    "n": 3
+   },
+   "t_first_content_paint": {
+    "max": 1.2669,
+    "median": 1.152,
+    "min": 1.1326,
+    "n": 3
+   },
+   "t_window_mapped": {
+    "max": 0.978,
+    "median": 0.882,
+    "min": 0.8226,
+    "n": 3
+   }
+  },
+  "p9-buildid-alt2": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.333,
+    "median": 1.303,
+    "min": 1.162,
+    "n": 3
+   },
+   "cpu_total_at_idle": {
+    "max": 2.795,
+    "median": 2.718,
+    "min": 2.635,
+    "n": 3
+   },
+   "n": 3,
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.62,
+    "median": 1.23,
+    "min": 0.24,
+    "n": 3
+   },
+   "pss_total_kb_at_idle": {
+    "max": 410168,
+    "median": 409784,
+    "min": 404606,
+    "n": 3
+   },
+   "t_first_chrome_paint": {
+    "max": 1.1365,
+    "median": 1.023,
+    "min": 0.8648,
+    "n": 3
+   },
+   "t_first_content_paint": {
+    "max": 1.5007,
+    "median": 1.283,
+    "min": 1.1171,
+    "n": 3
+   },
+   "t_window_mapped": {
+    "max": 1.0965,
+    "median": 0.981,
+    "min": 0.8293,
+    "n": 3
+   }
+  },
+  "r0-strict": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.103,
+    "median": 1.103,
+    "min": 1.103,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 2.852,
+    "median": 2.852,
+    "min": 2.852,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.077,
+    "median": 1.077,
+    "min": 1.077,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 0.33,
+    "median": 0.33,
+    "min": 0.33,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 0.8079,
+    "median": 0.808,
+    "min": 0.8079,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 4.9391,
+    "median": 4.939,
+    "min": 4.9391,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 0.7804,
+    "median": 0.78,
+    "min": 0.7804,
+    "n": 1
+   }
+  },
+  "r7-R0": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.562,
+    "median": 1.336,
+    "min": 1.229,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 2.057,
+    "median": 1.78,
+    "min": 1.659,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.525,
+    "median": 1.304,
+    "min": 1.198,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 3.034,
+    "median": 2.773,
+    "min": 2.55,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 267216,
+    "median": 254076,
+    "min": 253052,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 5,
+    "median": 5,
+    "min": 5,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 10,
+    "median": 10,
+    "min": 10,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 191,
+    "median": 190,
+    "min": 189,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.77,
+    "median": 1.22,
+    "min": 0.15,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 211340,
+    "median": 206265,
+    "min": 204736,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 197935,
+    "median": 197641,
+    "min": 197411,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 22717,
+    "median": 22652,
+    "min": 22646,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 431936,
+    "median": 426601,
+    "min": 424940,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.2072,
+    "median": 1.053,
+    "min": 0.9301,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.4449,
+    "median": 1.336,
+    "min": 1.1356,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.4555,
+    "median": 1.336,
+    "min": 1.1356,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.1688,
+    "median": 1.017,
+    "min": 0.8962,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 72755,
+    "median": 72706,
+    "min": 72559,
+    "n": 5
+   }
+  },
+  "r7-RminA": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.305,
+    "median": 1.147,
+    "min": 1.089,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.787,
+    "median": 1.548,
+    "min": 1.486,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.274,
+    "median": 1.117,
+    "min": 1.063,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.733,
+    "median": 2.406,
+    "min": 2.366,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 255508,
+    "median": 252216,
+    "min": 248644,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 5,
+    "median": 5,
+    "min": 5,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 10,
+    "median": 10,
+    "min": 10,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 190,
+    "median": 189,
+    "min": 188,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.03,
+    "median": 1.26,
+    "min": 0.17,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 206976,
+    "median": 206072,
+    "min": 201477,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 195191,
+    "median": 194367,
+    "min": 193852,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 22709,
+    "median": 22708,
+    "min": 22640,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 424028,
+    "median": 423158,
+    "min": 419319,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 0.9753,
+    "median": 0.911,
+    "min": 0.8235,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.1943,
+    "median": 1.159,
+    "min": 1.0321,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.2063,
+    "median": 1.16,
+    "min": 1.0321,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 0.9401,
+    "median": 0.879,
+    "min": 0.7899,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 72519,
+    "median": 72301,
+    "min": 72141,
+    "n": 5
+   }
+  },
+  "r7-RminB": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.315,
+    "median": 1.13,
+    "min": 1.048,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.794,
+    "median": 1.534,
+    "min": 1.501,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.276,
+    "median": 1.094,
+    "min": 1.014,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.814,
+    "median": 2.515,
+    "min": 2.369,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 238496,
+    "median": 237480,
+    "min": 236404,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 5,
+    "median": 5,
+    "min": 5,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 10,
+    "median": 10,
+    "min": 10,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 189,
+    "median": 189,
+    "min": 187,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.99,
+    "median": 1.19,
+    "min": 0.15,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 194207,
+    "median": 193264,
+    "min": 190452,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 142568,
+    "median": 141591,
+    "min": 141533,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 22705,
+    "median": 22639,
+    "min": 22638,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 359489,
+    "median": 357525,
+    "min": 354650,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.1215,
+    "median": 0.896,
+    "min": 0.8284,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.4158,
+    "median": 1.125,
+    "min": 1.0629,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.4158,
+    "median": 1.125,
+    "min": 1.0629,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.0751,
+    "median": 0.862,
+    "min": 0.7935,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 72352,
+    "median": 72280,
+    "min": 72186,
+    "n": 5
+   }
+  },
+  "t4-cold-fresh": {
+   "cpu_at_first_chrome_paint": {
+    "max": 2.649,
+    "median": 2.531,
+    "min": 2.418,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 3.786,
+    "median": 3.68,
+    "min": 3.552,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 2.608,
+    "median": 2.469,
+    "min": 2.375,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 4.898,
+    "median": 4.679,
+    "min": 4.603,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 616384,
+    "median": 614856,
+    "min": 613536,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 8,
+    "median": 8,
+    "min": 8,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 195,
+    "median": 193,
+    "min": 193,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.24,
+    "median": 1.14,
+    "min": 1.12,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 280868,
+    "median": 276685,
+    "min": 273815,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 169945,
+    "median": 169509,
+    "min": 169178,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8904,
+    "median": 8828,
+    "min": 8776,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 459215,
+    "median": 455022,
+    "min": 452314,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 5.047,
+    "median": 2.535,
+    "min": 2.4516,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 5.6842,
+    "median": 2.983,
+    "min": 2.9174,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 6.0575,
+    "median": 3.326,
+    "min": 3.2353,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 4.9394,
+    "median": 2.478,
+    "min": 2.3952,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 47838,
+    "median": 47777,
+    "min": 47753,
+    "n": 5
+   }
+  },
+  "t4-cold-later": {
+   "cpu_at_first_chrome_paint": {
+    "max": 2.069,
+    "median": 1.522,
+    "min": 1.424,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 2.541,
+    "median": 2.08,
+    "min": 1.897,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 2.012,
+    "median": 1.483,
+    "min": 1.389,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 3.478,
+    "median": 2.966,
+    "min": 2.825,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 490792,
+    "median": 484556,
+    "min": 375364,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 192,
+    "min": 192,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.93,
+    "median": 1.4,
+    "min": 0.32,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 206780,
+    "median": 204075,
+    "min": 200499,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 161776,
+    "median": 160141,
+    "min": 157921,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 22373,
+    "median": 22311,
+    "min": 22287,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 388763,
+    "median": 386728,
+    "min": 380717,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 4.615,
+    "median": 2.047,
+    "min": 1.4992,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 5.0257,
+    "median": 2.543,
+    "min": 1.7591,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 5.0257,
+    "median": 2.564,
+    "min": 1.7714,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 4.4694,
+    "median": 1.99,
+    "min": 1.4531,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 47642,
+    "median": 47431,
+    "min": 46064,
+    "n": 5
+   }
+  },
+  "t4-coldtargeted-later": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.457,
+    "median": 1.408,
+    "min": 1.365,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.997,
+    "median": 1.895,
+    "min": 1.8,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.415,
+    "median": 1.368,
+    "min": 1.327,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.98,
+    "median": 2.846,
+    "min": 2.69,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 406036,
+    "median": 405028,
+    "min": 402036,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.16,
+    "median": 1.09,
+    "min": 0.93,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 207177,
+    "median": 205235,
+    "min": 202843,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 161259,
+    "median": 160574,
+    "min": 160260,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 22382,
+    "median": 22373,
+    "min": 22310,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 389830,
+    "median": 388174,
+    "min": 385598,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.4388,
+    "median": 1.402,
+    "min": 1.3721,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.7797,
+    "median": 1.703,
+    "min": 1.6698,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.7797,
+    "median": 1.703,
+    "min": 1.6698,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.3891,
+    "median": 1.343,
+    "min": 1.3168,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 47727,
+    "median": 47650,
+    "min": 47580,
+    "n": 5
+   }
+  },
+  "t4-coldtargeted2-later": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.441,
+    "median": 1.356,
+    "min": 1.301,
+    "n": 5
+   },
+   "cpu_at_settled": {
+    "max": 1.843,
+    "median": 1.824,
+    "min": 1.707,
+    "n": 5
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.402,
+    "median": 1.324,
+    "min": 1.261,
+    "n": 5
+   },
+   "cpu_total_at_idle": {
+    "max": 2.723,
+    "median": 2.578,
+    "min": 2.498,
+    "n": 5
+   },
+   "memcg_max_usage_kb": {
+    "max": 492876,
+    "median": 480244,
+    "min": 478836,
+    "n": 5
+   },
+   "n": 5,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 5
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 5
+   },
+   "nthreads_at_idle": {
+    "max": 193,
+    "median": 192,
+    "min": 191,
+    "n": 5
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.93,
+    "median": 2.92,
+    "min": 2.89,
+    "n": 5
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 206364,
+    "median": 203716,
+    "min": 202608,
+    "n": 5
+   },
+   "pss_file_kb_at_idle": {
+    "max": 162638,
+    "median": 162353,
+    "min": 162092,
+    "n": 5
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 23123,
+    "median": 23052,
+    "min": 22646,
+    "n": 5
+   },
+   "pss_total_kb_at_idle": {
+    "max": 391776,
+    "median": 389010,
+    "min": 387823,
+    "n": 5
+   },
+   "t_first_chrome_paint": {
+    "max": 1.6903,
+    "median": 1.584,
+    "min": 1.4859,
+    "n": 5
+   },
+   "t_first_content_paint": {
+    "max": 1.987,
+    "median": 1.887,
+    "min": 1.864,
+    "n": 5
+   },
+   "t_settled": {
+    "max": 1.987,
+    "median": 1.901,
+    "min": 1.864,
+    "n": 5
+   },
+   "t_window_mapped": {
+    "max": 1.6356,
+    "median": 1.536,
+    "min": 1.431,
+    "n": 5
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 49430,
+    "median": 49407,
+    "min": 49332,
+    "n": 5
+   }
+  },
+  "t4-seed": {
+   "cpu_at_first_chrome_paint": {
+    "max": 2.433,
+    "median": 2.433,
+    "min": 2.433,
+    "n": 1
+   },
+   "cpu_at_settled": {
+    "max": 3.788,
+    "median": 3.788,
+    "min": 3.788,
+    "n": 1
+   },
+   "cpu_at_window_mapped": {
+    "max": 2.376,
+    "median": 2.376,
+    "min": 2.376,
+    "n": 1
+   },
+   "cpu_total_at_idle": {
+    "max": 5.053,
+    "median": 5.053,
+    "min": 5.053,
+    "n": 1
+   },
+   "memcg_max_usage_kb": {
+    "max": 363740,
+    "median": 363740,
+    "min": 363740,
+    "n": 1
+   },
+   "n": 1,
+   "nprocs_at_first_chrome_paint": {
+    "max": 8,
+    "median": 8,
+    "min": 8,
+    "n": 1
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 1
+   },
+   "nthreads_at_idle": {
+    "max": 182,
+    "median": 182,
+    "min": 182,
+    "n": 1
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 1.14,
+    "median": 1.14,
+    "min": 1.14,
+    "n": 1
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 285813,
+    "median": 285813,
+    "min": 285813,
+    "n": 1
+   },
+   "pss_file_kb_at_idle": {
+    "max": 178187,
+    "median": 178187,
+    "min": 178187,
+    "n": 1
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8300,
+    "median": 8300,
+    "min": 8300,
+    "n": 1
+   },
+   "pss_total_kb_at_idle": {
+    "max": 472308,
+    "median": 472308,
+    "min": 472308,
+    "n": 1
+   },
+   "t_first_chrome_paint": {
+    "max": 1.7951,
+    "median": 1.795,
+    "min": 1.7951,
+    "n": 1
+   },
+   "t_first_content_paint": {
+    "max": 2.1924,
+    "median": 2.192,
+    "min": 2.1924,
+    "n": 1
+   },
+   "t_settled": {
+    "max": 2.5831,
+    "median": 2.583,
+    "min": 2.5831,
+    "n": 1
+   },
+   "t_window_mapped": {
+    "max": 1.7566,
+    "median": 1.757,
+    "min": 1.7566,
+    "n": 1
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 47969,
+    "median": 47969,
+    "min": 47969,
+    "n": 1
+   }
+  },
+  "t4-warm-fresh": {
+   "cpu_at_first_chrome_paint": {
+    "max": 2.621,
+    "median": 2.345,
+    "min": 2.183,
+    "n": 7
+   },
+   "cpu_at_settled": {
+    "max": 3.763,
+    "median": 3.563,
+    "min": 3.324,
+    "n": 7
+   },
+   "cpu_at_window_mapped": {
+    "max": 2.568,
+    "median": 2.308,
+    "min": 2.135,
+    "n": 7
+   },
+   "cpu_total_at_idle": {
+    "max": 4.968,
+    "median": 4.658,
+    "min": 4.452,
+    "n": 7
+   },
+   "memcg_max_usage_kb": {
+    "max": 365676,
+    "median": 362712,
+    "min": 362296,
+    "n": 7
+   },
+   "n": 7,
+   "nprocs_at_first_chrome_paint": {
+    "max": 8,
+    "median": 8,
+    "min": 8,
+    "n": 7
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 7
+   },
+   "nthreads_at_idle": {
+    "max": 195,
+    "median": 194,
+    "min": 193,
+    "n": 7
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 3.14,
+    "median": 2.22,
+    "min": 1.14,
+    "n": 7
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 281400,
+    "median": 278101,
+    "min": 276112,
+    "n": 7
+   },
+   "pss_file_kb_at_idle": {
+    "max": 177964,
+    "median": 177786,
+    "min": 177093,
+    "n": 7
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 8904,
+    "median": 8832,
+    "min": 8824,
+    "n": 7
+   },
+   "pss_total_kb_at_idle": {
+    "max": 467830,
+    "median": 464530,
+    "min": 462885,
+    "n": 7
+   },
+   "t_first_chrome_paint": {
+    "max": 3.248,
+    "median": 1.983,
+    "min": 1.5979,
+    "n": 7
+   },
+   "t_first_content_paint": {
+    "max": 3.9318,
+    "median": 2.46,
+    "min": 1.911,
+    "n": 7
+   },
+   "t_settled": {
+    "max": 4.4199,
+    "median": 2.853,
+    "min": 2.3276,
+    "n": 7
+   },
+   "t_window_mapped": {
+    "max": 3.164,
+    "median": 1.942,
+    "min": 1.5612,
+    "n": 7
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 48085,
+    "median": 47955,
+    "min": 47817,
+    "n": 7
+   }
+  },
+  "t4-warm-later": {
+   "cpu_at_first_chrome_paint": {
+    "max": 1.457,
+    "median": 1.353,
+    "min": 1.325,
+    "n": 7
+   },
+   "cpu_at_settled": {
+    "max": 1.95,
+    "median": 1.855,
+    "min": 1.756,
+    "n": 7
+   },
+   "cpu_at_window_mapped": {
+    "max": 1.414,
+    "median": 1.312,
+    "min": 1.293,
+    "n": 7
+   },
+   "cpu_total_at_idle": {
+    "max": 2.982,
+    "median": 2.859,
+    "min": 2.778,
+    "n": 7
+   },
+   "memcg_max_usage_kb": {
+    "max": 249956,
+    "median": 238532,
+    "min": 237768,
+    "n": 7
+   },
+   "n": 7,
+   "nprocs_at_first_chrome_paint": {
+    "max": 7,
+    "median": 7,
+    "min": 7,
+    "n": 7
+   },
+   "nprocs_at_idle": {
+    "max": 12,
+    "median": 12,
+    "min": 12,
+    "n": 7
+   },
+   "nthreads_at_idle": {
+    "max": 194,
+    "median": 193,
+    "min": 191,
+    "n": 7
+   },
+   "other_cpu_load_cores_during_startup": {
+    "max": 2.55,
+    "median": 1.6,
+    "min": 1.54,
+    "n": 7
+   },
+   "pss_anon_kb_at_idle": {
+    "max": 207453,
+    "median": 203723,
+    "min": 202300,
+    "n": 7
+   },
+   "pss_file_kb_at_idle": {
+    "max": 169287,
+    "median": 168762,
+    "min": 167006,
+    "n": 7
+   },
+   "pss_shmem_kb_at_idle": {
+    "max": 24774,
+    "median": 22646,
+    "min": 22584,
+    "n": 7
+   },
+   "pss_total_kb_at_idle": {
+    "max": 398965,
+    "median": 395512,
+    "min": 394180,
+    "n": 7
+   },
+   "t_first_chrome_paint": {
+    "max": 1.2734,
+    "median": 1.111,
+    "min": 1.071,
+    "n": 7
+   },
+   "t_first_content_paint": {
+    "max": 1.6901,
+    "median": 1.386,
+    "min": 1.3544,
+    "n": 7
+   },
+   "t_settled": {
+    "max": 1.6901,
+    "median": 1.389,
+    "min": 1.3544,
+    "n": 7
+   },
+   "t_window_mapped": {
+    "max": 1.2295,
+    "median": 1.073,
+    "min": 1.0253,
+    "n": 7
+   },
+   "xvfb_pss_kb_at_idle": {
+    "max": 47832,
+    "median": 47772,
+    "min": 47685,
+    "n": 7
+   }
+  }
+ }
+}

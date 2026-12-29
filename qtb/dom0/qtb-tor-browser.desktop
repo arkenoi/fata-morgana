@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Tor Browser (disposable)
+GenericName=Web Browser
+Comment=Open Tor Browser in a new disposable qube
+Exec=/usr/local/bin/qtb-launch
+Icon=web-browser
+Terminal=false
+StartupNotify=false
+Categories=Network;WebBrowser;
+X-Qtb-Managed=true

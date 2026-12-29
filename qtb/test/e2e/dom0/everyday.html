@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>qtb everyday page</title></head>
+<body style="background:#00a040;color:#ffffff;font-family:sans-serif;margin:60px">
+<h1 id="state" style="font-size:52px">The script of this page has not run</h1>
+<p style="font-size:26px">To copy: grün, žluťoučký kůň, 日本語</p>
+<textarea id="field" style="width:700px;height:110px;font-size:26px"></textarea>
+<p style="font-size:26px">Green: no script. Blue: the script has run, and reports what is typed above.</p>
+<script>
+const report = path => { new Image().src = path; };
+document.body.style.background = "#0050a0";
+document.getElementById("state").textContent = "The script of this page has run";
+document.getElementById("field").addEventListener("input", e => report("/typed?" + encodeURIComponent(e.target.value)));
+report("/script-ran?" + Date.now());
+</script>
+</body>
+</html>

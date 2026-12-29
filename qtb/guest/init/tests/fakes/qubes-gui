@@ -1,0 +1,53 @@
+#!/bin/sh
+# Stand-in for the Qubes GUI agent: starts an X server (Xvfb) as user qtbx,
+# maintains /run/qubes/gui-agent.status the way the real agent does, and
+# exits with status 1 when the X server dies, or with GUI_STAYS=1 does not
+# notice: the real agent is of the first kind once a GUI daemon has
+# connected, and of the second before that.
+#
+# Like the real agent it writes "started" only after the X server accepts
+# clients (the agent is one itself by then). GUI_STARTED_DELAY stretches the
+# time in between, in which a client can connect but must not yet: the line
+# written with "started" says whether the stand-in browser had been run.
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. /usr/lib/qtb-test/lib.sh
+report_id qubes-gui "$@"
+S=/run/qubes/gui-agent.status
+echo starting > "$S"
+"$T/tprobe" as 990 990 - /usr/bin/Xvfb :0 -screen 0 "${W}x${H}x24" -nolisten tcp -ac -noreset \
+    > /run/qtb/log/Xvfb.log 2>&1 &
+xpid=$!
+i=0
+# The socket exists before the server answers: connect, as the agent does.
+until [ -S /tmp/.X11-unix/X0 ] && "$T/tprobe" xwin -n -l 0 -D :0 > /dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -gt 600 ] && { say "gui no-x-server"; exit 1; }
+    usleep 100000
+done
+say "gui x-accepting"
+[ -n "${GUI_STARTED_DELAY:-}" ] && sleep "$GUI_STARTED_DELAY"
+if [ -e /run/qtb/session/browser-id ]; then ran=1; else ran=0; fi
+say "gui writing-started browser-ran=$ran"
+echo started > "$S"
+tick=0; ready_tick=; connected=
+while kill -0 "$xpid" 2>/dev/null; do
+    usleep 100000; tick=$((tick + 1))
+    [ -z "$ready_tick" ] && [ -e /run/qtb/session/ready ] && ready_tick=$tick
+    [ -n "$ready_tick" ] || continue
+    since=$((tick - ready_tick))
+    if [ -n "${GUI_DIE_AFTER:-}" ] && [ "$since" -ge $((GUI_DIE_AFTER * 10)) ]; then
+        say "gui killing-x"; kill "$xpid"; GUI_DIE_AFTER=
+    fi
+    if [ -z "$connected" ]; then
+        if [ -n "${GUI_CONNECT:-}" ] && [ "$since" -ge $((GUI_CONNECT * 10)) ]; then
+            connected=$tick; say "gui writing-connected"; echo connected > "$S"
+        fi
+    elif [ "${GUI_FLAP:-}" = 1 ] && [ $((tick - connected)) -eq 20 ]; then
+        say "gui writing-started-again"; echo started > "$S"
+    fi
+done
+say "gui x-server-gone agent-stays=${GUI_STAYS:-0}"
+[ "${GUI_STAYS:-}" = 1 ] && exec "$T/tprobe" pause
+# To the agent's own log as well: qtb-init quotes it when it powers off.
+echo "x server gone"
+rm -f "$S"
+exit 1

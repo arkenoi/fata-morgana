@@ -1,0 +1,177 @@
+<!doctype html>
+<!--
+  probe-page.html - what can web content see of the OS underneath Tor Browser?
+
+  Served by socks5_logger.py (canned mode, --page) for a fake .onion host, so no
+  network is involved.  The script collects only values that any web page can
+  read, and reports them with one GET /report?<json> which the SOCKS logger
+  stores.  tbprobe.py experiments then compare this report between a full
+  system and stripped-down systems: any difference is a fingerprint change
+  caused by the OS, not by a browser setting (no preference is touched).
+-->
+<html><head><meta charset="utf-8"><title>tbprobe fingerprint probe</title></head>
+<body style="background:#fff">
+<h1 id="h">tbprobe fingerprint probe</h1>
+<p>The quick brown fox jumps over the lazy dog. 0123456789 &#x4e2d;&#x6587; &#x65e5;&#x672c;&#x8a9e; &#xd55c;&#xad6d;&#xc5b4; &#x639;&#x631;&#x628;&#x649; &#x1F600;</p>
+<button id="b">Test</button> <input id="i" value="text"> <select id="s"><option>one</option></select>
+<script>
+(async () => {
+  new Image().src = "/report?" + encodeURIComponent(JSON.stringify({stage: "script-started"}));
+  const r = {stage: "sync"};
+  const a2 = {stage: "async"};
+  const safe = (name, fn) => { try { r[name] = fn(); } catch (e) { r[name] = "ERR " + e; } };
+  safe("inner", () => [innerWidth, innerHeight]);
+  safe("outer", () => [outerWidth, outerHeight]);
+  safe("screen", () => [screen.width, screen.height, screen.availWidth, screen.availHeight, screen.colorDepth]);
+  safe("dpr", () => devicePixelRatio);
+  safe("languages", () => navigator.languages);
+  safe("tz", () => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  safe("locale", () => Intl.DateTimeFormat().resolvedOptions().locale);
+  safe("ua", () => navigator.userAgent);
+  safe("platform", () => navigator.platform);
+  safe("hwc", () => navigator.hardwareConcurrency);
+  safe("touch", () => navigator.maxTouchPoints);
+
+  // Fonts: rendered size of a test string per family.  A family that is not
+  // available falls back to the default font and gets the fallback's size.
+  const fams = ["Arial", "Helvetica", "Times New Roman", "Courier New", "Verdana", "Georgia",
+    "Arimo", "Tinos", "Cousine", "Noto Sans", "Noto Serif", "Noto Sans Mono", "Noto Sans CJK JP",
+    "Noto Sans JP", "Noto Serif JP", "Noto Color Emoji", "Noto Naskh Arabic", "STIX Two Math",
+    "DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono", "Liberation Sans", "Liberation Serif",
+    "Liberation Mono", "Inter", "Ubuntu", "Cantarell", "FreeSans", "WenQuanYi Zen Hei", "IPAGothic",
+    "Unifont", "JetBrains Mono", "Carlito", "Caladea", "OpenSymbol",
+    "system-ui", "ui-sans-serif", "sans-serif", "serif", "monospace", "cursive", "fantasy", "math", "emoji"];
+  const generic = new Set(["system-ui", "ui-sans-serif", "sans-serif", "serif", "monospace", "cursive", "fantasy", "math", "emoji"]);
+  const span = document.createElement("span");
+  span.textContent = "mmmmmmmmmmlliWW@#10\u4e2d\u6587\u65e5\ud55c";
+  span.style.cssText = "font-size:72px;position:absolute;left:-9999px;top:0;white-space:nowrap";
+  document.body.appendChild(span);
+  const FONT_TEXT = span.textContent;
+  const measureFonts = () => {
+    const out = {};
+    span.textContent = FONT_TEXT;
+    for (const f of fams) {
+      span.style.fontFamily = generic.has(f) ? f : `"${f}", monospace`;
+      const a = [span.offsetWidth, span.offsetHeight];
+      span.style.fontFamily = generic.has(f) ? f : `"${f}", serif`;
+      out[f] = a.concat([span.offsetWidth, span.offsetHeight]).join(",");
+    }
+    return out;
+  };
+  safe("fonts", measureFonts);
+  safe("fontsCheck", () => ["12px Arimo", "12px Inter", "12px 'DejaVu Sans'", "12px 'Noto Sans CJK JP'"]
+       .map(f => document.fonts.check(f)));
+
+  // WebGL
+  try {
+    const g = document.createElement("canvas").getContext("webgl");
+    r.webgl = !!g;
+    if (g) {
+      r.gl = [g.getParameter(g.VERSION), g.getParameter(g.VENDOR), g.getParameter(g.RENDERER),
+              g.getParameter(g.MAX_TEXTURE_SIZE), (g.getSupportedExtensions() || []).length];
+    }
+    r.webgl2 = !!document.createElement("canvas").getContext("webgl2");
+  } catch (e) { r.webgl = "ERR " + e; }
+  safe("webgpu", () => !!navigator.gpu);
+
+  // Media
+  const v = document.createElement("video");
+  r.media = {};
+  for (const t of ['video/mp4; codecs="avc1.42E01E"', 'video/mp4; codecs="avc1.640028, mp4a.40.2"',
+                   'audio/mp4; codecs="mp4a.40.2"', 'video/mp4; codecs="hev1.1.6.L93.B0"',
+                   'video/webm; codecs="vp8"', 'video/webm; codecs="vp9"',
+                   'video/webm; codecs="av01.0.05M.08"', 'video/mp4; codecs="av01.0.05M.08"',
+                   'audio/ogg; codecs="opus"', 'audio/ogg; codecs="vorbis"', "audio/mpeg",
+                   "audio/flac", "audio/wav", 'audio/mp4; codecs="flac"'])
+    r.media[t] = v.canPlayType(t);
+  try {
+    r.mse = {};
+    for (const t of ['video/mp4; codecs="avc1.42E01E"', 'video/webm; codecs="vp9"',
+                     'video/mp4; codecs="av01.0.05M.08"', 'audio/mp4; codecs="mp4a.40.2"'])
+      r.mse[t] = window.MediaSource ? MediaSource.isTypeSupported(t) : "no MSE";
+  } catch (e) { r.mse = "ERR " + e; }
+  // Theme / toolkit leakage
+  r.mq = {};
+  for (const q of ["(prefers-color-scheme: dark)", "(prefers-reduced-motion: reduce)", "(hover: hover)",
+                   "(pointer: fine)", "(any-pointer: coarse)", "(prefers-contrast: more)",
+                   "(forced-colors: active)", "(color-gamut: p3)", "(dynamic-range: high)",
+                   "(inverted-colors: inverted)"])
+    r.mq[q] = matchMedia(q).matches;
+  const d = document.createElement("div");
+  document.body.appendChild(d);
+  r.syscol = {};
+  for (const c of ["Canvas", "CanvasText", "ButtonFace", "ButtonText", "Highlight", "HighlightText",
+                   "AccentColor", "Field", "GrayText", "LinkText", "Mark", "SelectedItem"]) {
+    d.style.color = c;
+    r.syscol[c] = getComputedStyle(d).color;
+  }
+  const o = document.createElement("div");
+  o.style.cssText = "width:100px;height:100px;overflow:scroll;position:absolute;top:-999px";
+  document.body.appendChild(o);
+  r.scrollbar = o.offsetWidth - o.clientWidth;
+  for (const id of ["b", "i", "s", "h"]) {
+    const e = document.getElementById(id), cs = getComputedStyle(e);
+    r["el_" + id] = [e.offsetWidth, e.offsetHeight, cs.fontFamily, cs.fontSize];
+  }
+  // Canvas text metrics (measureText is readable without the canvas permission prompt)
+  const measureCanvas = () => {
+    const c = document.createElement("canvas").getContext("2d");
+    const out = {};
+    for (const f of ["16px sans-serif", "16px serif", "16px monospace", "16px system-ui", "16px Arimo"]) {
+      c.font = f;
+      const m = c.measureText("Hello, world \u4e2d\u6587 \ud83d\ude00");
+      out[f] = [m.width, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent].map(x => Math.round(x * 1000) / 1000);
+    }
+    return out;
+  };
+  safe("measure", measureCanvas);
+  safe("emojiBox", () => { span.style.fontFamily = "sans-serif"; span.textContent = "\ud83d\ude00\ud83c\uddfa\ud83c\uddf3"; return [span.offsetWidth, span.offsetHeight]; });
+
+  document.getElementById("h").textContent = "tbprobe fingerprint probe: sync part reported";
+  document.body.style.background = "#a0e0ff";
+  new Image().src = "/report?" + encodeURIComponent(JSON.stringify(r));
+
+  // Asynchronous / device-backed APIs, each limited to 3 s so a missing audio
+  // backend cannot stall the report.
+  const limit = (p, ms) => Promise.race([p, new Promise(res => setTimeout(() => res("TIMEOUT"), ms))]);
+  try {
+    const a = new AudioContext();
+    a2.audio = [a.sampleRate, a.state, a.destination.maxChannelCount, a.baseLatency, a.outputLatency];
+  } catch (e) { a2.audio = "ERR " + e; }
+  try {
+    const o = new OfflineAudioContext(1, 4410, 44100);
+    a2.offlineAudio = [o.sampleRate, o.length];
+  } catch (e) { a2.offlineAudio = "ERR " + e; }
+  a2.voices = window.speechSynthesis ? speechSynthesis.getVoices().length : "none";
+  try {
+    const dv = navigator.mediaDevices ? await limit(navigator.mediaDevices.enumerateDevices(), 3000) : "none";
+    a2.devices = Array.isArray(dv) ? dv.map(d => d.kind) : dv;
+  } catch (e) { a2.devices = "ERR " + e; }
+  try {
+    const mc = navigator.mediaCapabilities;
+    a2.mediaCap = {};
+    for (const [k, ct] of [["h264", 'video/mp4; codecs="avc1.42E01E"'], ["vp9", 'video/webm; codecs="vp9"'],
+                           ["av1", 'video/mp4; codecs="av01.0.05M.08"']]) {
+      const x = await limit(mc.decodingInfo({type: "file", video: {contentType: ct, width: 1280, height: 720,
+                                              bitrate: 2000000, framerate: 30}}), 3000);
+      a2.mediaCap[k] = x === "TIMEOUT" ? x : [x.supported, x.smooth, x.powerEfficient];
+    }
+  } catch (e) { a2.mediaCap = "ERR " + e; }
+  document.getElementById("h").textContent = "tbprobe fingerprint probe: async part reported";
+  document.body.style.background = "#d0d0ff";
+  new Image().src = "/report?" + encodeURIComponent(JSON.stringify(a2));
+
+  // Late re-measurement.  Gecko resolves fallback fonts (CJK, emoji) lazily, and
+  // the values measured right after a cold start were seen to differ from run
+  // to run on an unchanged system; the "late" values are the ones to compare.
+  try { await limit(document.fonts.ready, 3000); } catch (e) {}
+  await new Promise(res => setTimeout(res, 3500));
+  const r3 = {stage: "late"};
+  try { r3.fonts_late = measureFonts(); } catch (e) { r3.fonts_late = "ERR " + e; }
+  try { r3.measure_late = measureCanvas(); } catch (e) { r3.measure_late = "ERR " + e; }
+  document.getElementById("h").textContent = "tbprobe fingerprint probe: all reported";
+  document.body.style.background = "#a0ffa0";
+  new Image().src = "/report?" + encodeURIComponent(JSON.stringify(r3));
+})();
+</script>
+</body></html>

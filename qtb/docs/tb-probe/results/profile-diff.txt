@@ -1,0 +1,96 @@
+profiles compared: 3
+files present in all: 35, byte-identical: 20 (2.1 of 31.1 MB)
+
+== files not present in every profile
+   1618fc97.sqlite (in profiles [2])
+   1618fc97.sqlite-shm (in profiles [2])
+   1618fc97.sqlite-wal (in profiles [2])
+   55c97295.sqlite (in profiles [0])
+   55c97295.sqlite-shm (in profiles [0])
+   55c97295.sqlite-wal (in profiles [0])
+   d3c2eb3b.sqlite (in profiles [1])
+   d3c2eb3b.sqlite-shm (in profiles [1])
+   d3c2eb3b.sqlite-wal (in profiles [1])
+   storage/default/moz-extension+++642da5e6-d819-41ff-9316-d786ab43d0d1^userContextId=4294967295/.metadata-v2 (in profiles [1])
+   storage/default/moz-extension+++642da5e6-d819-41ff-9316-d786ab43d0d1^userContextId=4294967295/idb/3647222921wleabcEoxlt-eengsairo.sqlite (in profiles [1])
+   storage/default/moz-extension+++642da5e6-d819-41ff-9316-d786ab43d0d1^userContextId=4294967295/idb/3647222921wleabcEoxlt-eengsairo.sqlite-wal (in profiles [1])
+   storage/default/moz-extension+++b300b408-d9ed-44ef-b603-da80b2dcd9b3^userContextId=4294967295/.metadata-v2 (in profiles [0])
+   storage/default/moz-extension+++b300b408-d9ed-44ef-b603-da80b2dcd9b3^userContextId=4294967295/idb/3647222921wleabcEoxlt-eengsairo.sqlite (in profiles [0])
+   storage/default/moz-extension+++b300b408-d9ed-44ef-b603-da80b2dcd9b3^userContextId=4294967295/idb/3647222921wleabcEoxlt-eengsairo.sqlite-wal (in profiles [0])
+   storage/default/moz-extension+++bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3^userContextId=4294967295/.metadata-v2 (in profiles [2])
+   storage/default/moz-extension+++bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3^userContextId=4294967295/idb/3647222921wleabcEoxlt-eengsairo.sqlite (in profiles [2])
+   storage/default/moz-extension+++bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3^userContextId=4294967295/idb/3647222921wleabcEoxlt-eengsairo.sqlite-wal (in profiles [2])
+
+== differing files
+   addonStartup.json.lz4                                   4 of 185 values differ: HEX x1, TIME x1, UUID x2
+        [UUID] /app-profile/addons/{73a6fe31-595d-460b-a920-fcc0f8843232}/rootURI = jar:file:///dev/shm/tbprobe-prof/freshA/exte | jar:file:///dev/shm/tbprobe-prof/freshB/exte | jar:file:///dev/shm/tbprobe-prof/freshC/exte
+        [UUID] /app-profile/addons/{73a6fe31-595d-460b-a920-fcc0f8843232}/startupData/persistentListeners = https://[ff00::]/moz-extension://b300b408-d9 | https://[ff00::]/moz-extension://642da5e6-d8 | https://[ff00::]/moz-extension://bd3cbf96-4c
+        [HEX] /app-profile/path = /dev/shm/tbprobe-prof/freshA/extensions | /dev/shm/tbprobe-prof/freshB/extensions | /dev/shm/tbprobe-prof/freshC/extensions
+   datareporting/glean/db/data.safe.bin                    BINARY differs, sizes [1163, 1163, 1163]
+   extensions.json                                         57 of 521 values differ: OTHER x44, TIME x6, UUID x7
+        [UUID] /addons[0]/path = /dev/shm/tbprobe-prof/freshA/extensions/{73a | /dev/shm/tbprobe-prof/freshB/extensions/{73a | /dev/shm/tbprobe-prof/freshC/extensions/{73a
+        [UUID] /addons[0]/rootURI = jar:file:///dev/shm/tbprobe-prof/freshA/exte | jar:file:///dev/shm/tbprobe-prof/freshB/exte | jar:file:///dev/shm/tbprobe-prof/freshC/exte
+        [UUID] /addons[0]/syncGUID = {75ed7b24-22a4-49a5-9d11-b66b8a03ea09} | {393660ff-e6a7-41b2-bc25-15de4583cc33} | {7b5bdb7c-3313-466c-b200-f70df97f0eaf}
+        [UUID] /addons[1]/syncGUID = {1a169785-839e-4b04-9b20-a1adb2391990} | {82c8b51f-470a-4f6b-813d-ab9a202786cd} | {baf8d681-65bd-4a0f-8775-5db82de6286b}
+        [UUID] /addons[2]/syncGUID = {1c4d0061-378f-4de9-89b4-7d9d05f42ee0} | {d7cd8340-4a19-4b71-918d-61a767af80d4} | {2bbca79f-cfcf-4b5b-b0f8-9775aad1f7d6}
+        [UUID] /addons[3]/syncGUID = {4821338c-3a25-460e-88d2-c9a381a3751e} | {94a4a9c8-fe66-487a-9d1e-c2780ef9d48b} | {cb083466-e664-4744-835b-44eabc99b61d}
+        [UUID] /addons[4]/syncGUID = {39a0a99c-f7e0-4b23-987e-f2888577c2e6} | {1a03dd19-7eff-4141-a100-7a03e3dad3ee} | {55ae4cae-0b1e-4169-a6e2-c1df7ebe5215}
+   favicons.sqlite                                         16 of 130 values differ: NUMBER x16
+        [NUMBER] moz_icons[0].expire_ms = (timestamps)
+        [NUMBER] moz_icons[1].expire_ms = (timestamps)
+        [NUMBER] moz_icons[2].expire_ms = (timestamps)
+        [NUMBER] moz_icons[3].expire_ms = (timestamps)
+        [NUMBER] moz_icons[4].expire_ms = (timestamps)
+        [NUMBER] moz_icons[5].expire_ms = (timestamps)
+        [NUMBER] moz_icons[6].expire_ms = (timestamps)
+        [NUMBER] moz_icons[7].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[0].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[1].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[2].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[3].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[4].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[5].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[6].expire_ms = (timestamps)
+        [NUMBER] moz_icons_to_pages[7].expire_ms = (timestamps)
+   places.sqlite                                           47 of 462 values differ: HEX x17, TIME x30
+        [HEX] moz_bookmarks[10].guid = XDBQLj-ZVZEf | wzhWHx0hSBYI | 2DAURk4xdAk6
+        [HEX] moz_bookmarks[11].guid = hfZsBOdsBhSS | CyjtEZmVnQxI | n8IXEQvXTXJ0
+        [HEX] moz_bookmarks[12].guid = c9nWLALd0Y_t | Hco4mX-KoWfc | 4I1Nm1VjyJM0
+        [HEX] moz_bookmarks[13].guid = uGqkPAHJHQaZ | P8cYXdry2n6U | 7chwGAQ28Xqo
+        [HEX] moz_bookmarks[14].guid = zsqB0zTAU1C0 | mT7D0fuY_V_Z | mToaaJXx5CUT
+        [HEX] moz_bookmarks[6].guid = zCMqTXRfi5jK | Ohmh-WFQO-sc | SplmVsFbA8BW
+        [HEX] moz_bookmarks[7].guid = 3AqHr0i4PccB | -7GOpH1Cm726 | fqGlyA5KVhrL
+        [HEX] moz_bookmarks[8].guid = 7NrxgYyqmr8G | 0hjx4YX13N_M | zgbCR3fyYktv
+        [HEX] moz_bookmarks[9].guid = eWgSAPE8Zvvh | CTa4ZTDNFoKf | slnIxHFqWytg
+        [HEX] moz_places[0].guid = A-ThpF9vnfzW | aQITzbvxlpVr | RLcvMxgFkHYB
+        [HEX] moz_places[1].guid = MVafj953ed1T | 3Bhe6X_dSnDg | gdEp5bHMdrU5
+        [HEX] moz_places[2].guid = XAz95u2aQSfj | SiLi_nDR4x11 | Uq31e-ywKfjF
+        [HEX] moz_places[3].guid = tVWBYZXaOkka | 0p7jHPg4EHWI | nAAHc2l-W_Tr
+        [HEX] moz_places[4].guid = 4k6FVsUn_9G4 | UjxD-JtcSjob | 1i7P3NJCXvB2
+        [HEX] moz_places[5].guid = muTFW4Y_3G2U | FrpLCa1qUMCU | FjYV3QgviTHI
+        [HEX] moz_places[6].guid = mM1HUZ-x3guN | h_YzvkOc9V1I | FZ8EevhHU-vv
+        [HEX] moz_places[7].guid = 0XvIJS1fZdyx | Cpr9iAEdurJ4 | rvivKnj6gjmy
+   prefs.js                                                14 of 105 values differ: HEX x1, OTHER x1, TIME x9, UUID x3
+        [UUID] extensions.webextensions.uuids/default-theme@mozilla.org = 40c7c5ea-bc84-4c76-8659-856968099ebd | 95a216f8-2cd6-4330-92c9-8ce999760eb5 | 2843b1eb-2403-4250-97c0-4be86b9b1afe
+        [UUID] extensions.webextensions.uuids/{73a6fe31-595d-460b-a920-fcc0f8843232} = b300b408-d9ed-44ef-b603-da80b2dcd9b3 | 642da5e6-d819-41ff-9316-d786ab43d0d1 | bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3
+        [OTHER] network.proxy.socks = file:///dev/shm/tbprobe-run/p5-freshA-11991- | file:///dev/shm/tbprobe-run/p5-freshB-20485- | file:///dev/shm/tbprobe-run/p5-freshC-23758-
+        [UUID] nimbus.profileId = 7fc95be4-c28b-4f95-9038-97399bed7007 | b41f46ef-9cfa-46ab-872f-4c896ae8fa1d | 49662d25-090c-4882-965d-05807eca5ff2
+        [HEX] toolkit.profiles.storeID = 55c97295 | d3c2eb3b | 1618fc97
+   startupCache/scriptCache-child.bin                      BINARY differs, sizes [882416, 882416, 882416]
+   startupCache/scriptCache.bin                            BINARY differs, sizes [12561456, 12561456, 12570040]
+   startupCache/startupCache.8.little                      BINARY differs, sizes [3704472, 3704472, 3699540]
+   startupCache/urlCache.bin                               BINARY differs, sizes [8061, 8061, 8061]
+   startupCache/webext.sc.lz4                              BINARY differs, sizes [114474, 114744, 114723]
+   storage.sqlite                                          3 of 22 values differ: TIME x1, UUID x2
+        [UUID] origin[0].group_ = b300b408-d9ed-44ef-b603-da80b2dcd9b3^userCon | 642da5e6-d819-41ff-9316-d786ab43d0d1^userCon | bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3^userCon
+        [UUID] origin[0].origin = moz-extension://b300b408-d9ed-44ef-b603-da80 | moz-extension://642da5e6-d819-41ff-9316-d786 | moz-extension://bd3cbf96-4c72-4ba2-9527-ae31
+   storage/permanent/chrome/.metadata-v2                   BINARY differs, sizes [62, 62, 62]
+   storage/permanent/chrome/idb/3870112724rsegmnoittet-es.sqlite 1 of 15414 values differ: TIME x1
+   times.json                                              2 of 2 values differ: TIME x2
+
+== UUIDs that are not the same in all profiles
+   addonStartup.json.lz4: b300b408-d9ed-44ef-b603-da80b2dcd9b3 | 642da5e6-d819-41ff-9316-d786ab43d0d1 | bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3
+   extensions.json: 1a169785-839e-4b04-9b20-a1adb2391990,1c4d0061-378f-4de9-89b4-7d9d05f42ee0,39a0a99c-f7e0-4b23-987e-f2888577c2e6… | 1a03dd19-7eff-4141-a100-7a03e3dad3ee,393660ff-e6a7-41b2-bc25-15de4583cc33,82c8b51f-470a-4f6b-813d-ab9a202786cd… | 2bbca79f-cfcf-4b5b-b0f8-9775aad1f7d6,55ae4cae-0b1e-4169-a6e2-c1df7ebe5215,7b5bdb7c-3313-466c-b200-f70df97f0eaf…
+   prefs.js: 40c7c5ea-bc84-4c76-8659-856968099ebd,7fc95be4-c28b-4f95-9038-97399bed7007,b300b408-d9ed-44ef-b603-da80b2dcd9b3 | 642da5e6-d819-41ff-9316-d786ab43d0d1,95a216f8-2cd6-4330-92c9-8ce999760eb5,b41f46ef-9cfa-46ab-872f-4c896ae8fa1d | 2843b1eb-2403-4250-97c0-4be86b9b1afe,49662d25-090c-4882-965d-05807eca5ff2,bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3
+   startupCache/webext.sc.lz4: b300b408-d9ed-44ef-b603-da80b2dcd9b3 | 642da5e6-d819-41ff-9316-d786ab43d0d1 | bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3
+   storage.sqlite: b300b408-d9ed-44ef-b603-da80b2dcd9b3 | 642da5e6-d819-41ff-9316-d786ab43d0d1 | bd3cbf96-4c72-4ba2-9527-ae31c1a2d7b3

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stand-in for qtb-socks (runs as qtbnet; its stdout is the daemon log).
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. /usr/lib/qtb-test/lib.sh
+n=$(count_start /run/qtb/socks/.starts)
+report_id qtb-socks "$@"
+if [ -e /run/qtb/activated ]; then gate=open; else gate=closed; fi
+# The real program watches the gate's directory: it must be there already.
+say "socks-start n=$n gate=$gate gate-dir=$(stat -c '%u:%g:%a' /run/qtb 2>&1)"
+if [ "$n" = 1 ] && [ -n "${SOCKS_DIE_AFTER:-}" ]; then
+    sleep "$SOCKS_DIE_AFTER"; exit 3
+fi
+exec "$T/tprobe" pause

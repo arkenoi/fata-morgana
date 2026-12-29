@@ -1,0 +1,14 @@
+#!/bin/sh
+# BENCH STUB - NOT A POLICY ENGINE.  Stands in for /usr/bin/qrexec-policy-exec
+# (the Python policy evaluator from qubes-core-qrexec) and ALLOWS EVERYTHING.
+# qrexec-daemon runs it as:  qrexec-policy-exec -- <source> <target> <service+arg>
+# and parses key=value lines from stdout (see parse_policy_response() in
+# daemon/qrexec-daemon.c and AllowResolution.execute() in qrexec/policy/parser.py).
+[ "$1" = "--" ] && shift
+src="$1"; tgt="$2"; svc="$3"
+echo "policy-stub: allow $src -> $tgt : $svc" >> /var/log/qubes/policy-stub.log
+case "$tgt" in
+    dom0|@adminvm|@default|"") target=dom0 ;;
+    *) target="$tgt" ;;
+esac
+printf 'user=DEFAULT\nresult=allow\ntarget=%s\nautostart=False\nrequested_target=%s\n' "$target" "$tgt"

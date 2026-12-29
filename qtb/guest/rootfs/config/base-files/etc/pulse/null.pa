@@ -1,0 +1,8 @@
+# Start-up script of the sound server (client.conf). The null sink consumes
+# samples at the pace of a sound card, driven by a timer, so that the clock of
+# an AudioContext and the position of a playing element advance in real time.
+# norewinds=1 makes it take them in blocks of 50 ms, like a card, instead of
+# 2 s: AudioContext.resume() then settles after some 20 to 80 ms, otherwise
+# after 1.4 to 2 s (README.md, "Sound").
+load-module module-null-sink sink_name=null norewinds=1
+load-module module-native-protocol-unix

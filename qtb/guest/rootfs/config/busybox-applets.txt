@@ -1,0 +1,24 @@
+# busybox applets that get a symlink in /usr/bin (one name per line).
+#
+# The shell runs every applet without a symlink, so this list only has to
+# name what other programs execute by path: "sh" (Xorg runs xkbcomp through
+# /bin/sh -c, /usr/bin/Xorg is a shell script, the debug shell), "false"
+# (login shell of the service users) and a few tools that are convenient to
+# type in the debug shell of DESIGN.md section 4.
+sh
+false
+cat
+ls
+ps
+kill
+mount
+umount
+dmesg
+sleep
+grep
+id
+env
+date
+free
+df
+uname

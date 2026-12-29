@@ -1,0 +1,9 @@
+# qtb.Socks is not a program but tor's SOCKS listener itself (the service
+# file is a symlink to the unix socket), one qrexec call per connection.
+#
+# The caller's bytes must reach tor unchanged from the first one, so the
+# line "service name + source qube" that qrexec would send first is left out.
+skip-service-descriptor=true
+# tor never half-closes a SOCKS connection: when it ends its side, the
+# connection is over, even if the browser has not closed its side yet.
+exit-on-service-eof=true

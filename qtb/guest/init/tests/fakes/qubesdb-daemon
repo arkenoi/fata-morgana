@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stand-in for qubesdb-daemon: like the real one it leaves a daemon behind and
+# returns when the database is "synchronised".
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. /usr/lib/qtb-test/lib.sh
+report_id qubesdb-daemon "$@"
+# qtb-init waits for this program before it shifts the clock: together with
+# the inspector's "T clock" line this gives the offset.
+say "clock-before $("$T/tprobe" clock)"
+case "${QDB_MODE:-ok}" in
+    hang) exec "$T/tprobe" pause ;;
+    fail) echo "open logfile: Read-only file system"; exit 1 ;;
+esac
+"$T/tprobe" pause &
+exit 0

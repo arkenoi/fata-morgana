@@ -1,0 +1,20 @@
+#!/bin/sh
+# xen-vif-script -- stand-in for Qubes' vif-route-qubes in the bench's dom0
+# (run-xen.sh tcp installs it as /etc/xen/scripts/vif-qtb). TEST ONLY.
+# libxl runs it with "online"/"offline", XENBUS_PATH=backend/vif/<domid>/<n>
+# and vif=<interface>. It gives dom0's end the gateway address the guest
+# expects and a host route to the guest, as a Qubes netvm does, and writes
+# the node netback waits for.
+PATH=/usr/lib/xen-4.17/bin:/usr/sbin:/usr/bin:/sbin:/bin
+GATEWAY=10.137.0.9
+case "$1" in
+online)
+    guest_ip=$(xenstore-read "$XENBUS_PATH/ip" 2> /dev/null)
+    # shellcheck disable=SC2154  # vif is set by libxl
+    ip link set "$vif" up
+    ip addr add "$GATEWAY/32" dev "$vif"
+    [ -n "$guest_ip" ] && ip route add "$guest_ip/32" dev "$vif"
+    xenstore-write "$XENBUS_PATH/hotplug-status" connected
+    ;;
+esac
+exit 0

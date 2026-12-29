@@ -1,0 +1,51 @@
+# Files and directories that go into stage 10-base although no traced run may
+# have read them.  A name with "/" at the end is a directory with everything
+# in it; "*" and "?" work as in the shell.  Each entry must match something
+# in the pool.
+#
+# The traces (steps/30-trace.sh) show what the browser needed in some runs.
+# Where it picks one file of a set, by what a page, a download or the window
+# manager does, a trace has the files that were picked that day, and the
+# others would be missing without a word.  Such sets are listed here, whole.
+#
+# Pointer shapes: a page names them in CSS, GTK and the browser ask for them
+# by about 60 names (most are links), and the GUI agent translates the names
+# of its table for dom0 (supported_cursors in vmside.c of
+# qubes-gui-agent-linux; it compares the theme's pictures if a pointer has
+# no name).  tests/image-check.sh checks that table.
+/usr/share/icons/Adwaita/cursors/
+# Icons of GTK's dialogs: file types in the file chooser, buttons.
+# icon-theme.cache lists all of these, and GTK believes it.
+/usr/share/icons/Adwaita/16x16/
+/usr/share/icons/Adwaita/scalable/
+/usr/share/icons/Adwaita/symbolic/
+# The loader for these SVG images (Recommends of Debian's GTK).
+/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader_svg.so
+# Descriptions of the file types ("Type" in the file chooser); mime.cache,
+# from which the type itself comes, is traced.
+/usr/share/mime/application/
+/usr/share/mime/audio/
+/usr/share/mime/chemical/
+/usr/share/mime/font/
+/usr/share/mime/image/
+/usr/share/mime/inode/
+/usr/share/mime/message/
+/usr/share/mime/model/
+/usr/share/mime/multipart/
+/usr/share/mime/text/
+/usr/share/mime/video/
+/usr/share/mime/x-content/
+/usr/share/mime/x-epoc/
+# File types by extension for what GLib does not know.
+/etc/mime.types
+# GTK's print dialog ("Print using the system dialog"): the module that
+# offers "Print to File", and the one for printers, which finds none.
+/usr/lib/x86_64-linux-gnu/gtk-3.0/3.0.0/printbackends/
+# The silent sound server (config/base-files/etc/pulse/client.conf): the
+# daemon and the two modules null.pa loads, with the library they share.
+/usr/bin/pulseaudio
+/usr/lib/pulse-*/modules/module-null-sink.so
+/usr/lib/pulse-*/modules/module-native-protocol-unix.so
+/usr/lib/pulse-*/modules/libprotocol-native.so
+# The client library, which the browser opens at every start.
+/usr/lib/x86_64-linux-gnu/libpulse.so.0

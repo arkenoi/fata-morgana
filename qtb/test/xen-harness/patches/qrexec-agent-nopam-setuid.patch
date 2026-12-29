@@ -1,0 +1,87 @@
+qrexec-agent: make the PAM-less build honour the requested user
+
+Without HAVE_PAM, upstream do_exec() execs QUBESRPC services directly (as
+root, ignoring the user dom0 selected) and runs plain commands through
+"/bin/su - user -c cmd".  A minimal guest without PAM and without a su binary
+still needs "user:..." calls to run as that user, so do the privilege drop
+and login environment here.  No PAM session, no extra process.
+
+Local bench patch for the qtb project; not submitted upstream.
+---
+--- a/agent/qrexec-agent.c	2026-12-23 20:02:28.779785626 +0000
++++ b/agent/qrexec-agent.c	2026-12-23 20:02:45.678159189 +0000
+@@ -349,13 +349,72 @@
+     pam_end(pamh, PAM_ABORT);
+     exit(QREXEC_EXIT_PROBLEM);
+ #else
++    /*
++     * PAM-less build (qtb bench patch).  Upstream's fallback here runs
++     * QUBESRPC services as whatever user qrexec-agent itself runs as (root),
++     * ignoring the user chosen by dom0, and needs /bin/su for plain commands.
++     * Do what the PAM path does, minus the PAM session: look the user up,
++     * drop privileges, set the login environment and exec - no extra
++     * process, no su binary needed.
++     */
++    struct passwd *pw = getpwnam(user);
++    char env_buf[64];
++    char *arg0;
++    const char *shell_basename;
++
++    if (!(pw && pw->pw_name && pw->pw_name[0] && pw->pw_dir && pw->pw_dir[0])) {
++        LOG(ERROR, "user %s does not exist", user);
++        exit(QREXEC_EXIT_PROBLEM);
++    }
++    if (!pw->pw_shell || !pw->pw_shell[0])
++        pw->pw_shell = (char *)"/bin/sh";
++    if ((unsigned)snprintf(env_buf, sizeof(env_buf), "%d", getppid()) >= sizeof(env_buf) ||
++        setenv("QREXEC_AGENT_PID", env_buf, 1) ||
++        setenv("HOME", pw->pw_dir, 1) ||
++        setenv("SHELL", pw->pw_shell, 1) ||
++        setenv("USER", pw->pw_name, 1) ||
++        setenv("LOGNAME", pw->pw_name, 1)) {
++        PERROR("setenv");
++        exit(QREXEC_EXIT_PROBLEM);
++    }
++    if (geteuid() == 0) {
++        if (initgroups(pw->pw_name, pw->pw_gid)) {
++            PERROR("initgroups");
++            exit(QREXEC_EXIT_PROBLEM);
++        }
++        if (setgid(pw->pw_gid)) {
++            PERROR("setgid");
++            exit(QREXEC_EXIT_PROBLEM);
++        }
++        if (setuid(pw->pw_uid)) {
++            PERROR("setuid");
++            exit(QREXEC_EXIT_PROBLEM);
++        }
++    } else if (pw->pw_uid != geteuid()) {
++        LOG(ERROR, "requested user %s, but qrexec-agent is not root", user);
++        exit(QREXEC_EXIT_PROBLEM);
++    }
++    setsid();
++    /* try to enter home dir, but don't abort if it fails */
++    if (chdir(pw->pw_dir) == -1)
++        warn("chdir(%s)", pw->pw_dir);
++
+     /* call QUBESRPC if requested */
+     if (prog) {
+         /* Set up environment variables for a login session. */
+         exec_qubes_rpc2(prog, cmd, environ, true);
+     }
+-    /* otherwise exec shell */
+-    execl("/bin/su", "su", "-", user, "-c", cmd, NULL);
++    /* otherwise exec the user's shell as a login shell */
++    shell_basename = strrchr(pw->pw_shell, '/');
++    shell_basename = shell_basename ? shell_basename + 1 : pw->pw_shell;
++    arg0 = malloc(strlen(shell_basename) + 2);
++    if (!arg0) {
++        PERROR("malloc");
++        exit(QREXEC_EXIT_PROBLEM);
++    }
++    arg0[0] = '-';
++    strcpy(arg0 + 1, shell_basename);
++    execl(pw->pw_shell, arg0, "-c", cmd, (char *)NULL);
+     PERROR("execl");
+     exit(QREXEC_EXIT_PROBLEM);
+ #endif

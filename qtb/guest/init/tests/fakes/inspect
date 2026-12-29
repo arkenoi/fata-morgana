@@ -1,0 +1,239 @@
+#!/bin/sh
+# The inspector: runs as root next to the stand-in agent, waits until the
+# session reports ready (or failed) and then writes what the tests check to
+# the console as "T ..." lines.
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. /usr/lib/qtb-test/lib.sh
+D=/opt/tor-browser/Browser/TorBrowser/Data
+O=/run/qtb-test.out
+
+i=0
+until [ -e /run/qtb/session/ready ] || [ -e /run/qtb/session/failed ]; do
+    i=$((i + 1)); [ "$i" -gt 1200 ] && { say "inspect gave-up"; exit 1; }
+    usleep 100000
+done
+if [ -e /run/qtb/session/ready ]; then say "inspect ready-file-seen"; else say "inspect failed-file-seen"; fi
+# First, because in the scenario "guidies" the machine stops 3 s from now.
+say "clock $("$T/tprobe" clock)"
+
+while read -r line; do say "mount $line"; done < /proc/mounts
+for p in /run /tmp /dev/shm /tmp/.X11-unix /run/qubes /run/qtb /run/qtb/session /run/qtb/socks \
+         /run/qtb/ovl /run/qtb/log /run/qtb/xorg /run/qtb/qdb /run/qtb/debug /run/qtb/activated \
+         /run/qtb/gui-started /run/qtb/session/ready /dev/xen/evtchn /dev/xen/gntalloc \
+         /dev/xen/gntdev /dev/xen/hypercall /dev/xen/privcmd /dev/xen/xenbus /dev/xen/future-node \
+         "$D" /home/user; do
+    if [ -e "$p" ]; then say "stat $p $(stat -c '%u:%g %a' "$p")"; else say "stat $p absent"; fi
+done
+
+# try NAME UID GID GROUPS COMMAND: run a shell command as that identity and
+# report its status and output.
+try() {
+    name=$1; uid=$2; gid=$3; groups=$4; shift 4
+    "$T/tprobe" as "$uid" "$gid" "$groups" /bin/sh -c "$*" > "$O" 2>&1
+    say "try $name rc=$? out=$(tr '\n' ' ' < "$O")"
+}
+P=$D/Browser/profile.default
+try data-read      1000 1000 - "cat $P/seed"
+try data-create    1000 1000 - "echo new > $P/created && cat $P/created"
+try data-modify    1000 1000 - "echo changed > $P/seed && cat $P/seed"
+try data-remove    1000 1000 - "rm $P/removable && ls $P"
+try home-create    1000 1000 - "echo new > /home/user/created && cat /home/user/created /home/user/seed"
+try ovl-rmdir-mkdir 1000 1000 - "rm -r $D/Browser/Caches/lowerdir && mkdir $D/Browser/Caches/lowerdir && ls -A $D/Browser/Caches/lowerdir | wc -l"
+try ovl-rename-dir 1000 1000 - "mv $D/Browser/Caches/lowerdir2 $D/Browser/Caches/renamed && ls $D/Browser/Caches/renamed"
+# A change of mode only: with metacopy the upper layer gets the size and no
+# data blocks, without it the whole file.
+try ovl-chmod      1000 1000 - "chmod 600 $P/large && stat -c %a:%s $P/large && sha256sum < $P/large | cmp -s - /etc/qtb-test/large.sha256 && echo intact"
+try ovl-chmod-upper 0 0 - "stat -c %s:%b /run/qtb/ovl/data/upper/Browser/profile.default/large"
+try user-opens-gate 1000 1000 - "echo x > /run/qtb/activated"
+try user-makes-marker 1000 1000 - "echo x > /run/qtb/gui-started"
+try user-makes-debug 1000 1000 - "echo x > /run/qtb/debug"
+try user-session-dir 1000 1000 - "echo x > /run/qtb/session/userfile && echo ok"
+# qtb-session has the browser's uid and the console as its stderr.
+session=$(pidof qtb-session)
+try user-session-fds 1000 1000 - "ls /proc/$session/fd"
+try user-takes-console 1000 1000 - "$T/tprobe takefd $session 2"
+# What the browser was started with: stdio, and the connection to the X
+# server the stand-in opened itself.
+browser=$(sed 's/.* pid=\([0-9]*\) .*/\1/' /run/qtb/session/browser-id)
+say "fds browser $(for f in "/proc/$browser/fd"/*; do printf '%s ' "${f##*/}"; done)"
+# Bytes and files that others than root put into their directories, or make
+# a daemon log, must not come out of /run (20 MB asked for each time; /run
+# has 16 MiB). Only in the scenarios that go on to wait for something of
+# their own: the probes take seconds on an emulated machine, and while they
+# run the directories are full, which a hook at activation would not survive.
+case "${AFTER_INSPECT:-end}" in restarts | uplink*)
+    try user-fills-session 1000 1000 - "dd if=/dev/zero of=/run/qtb/session/fill bs=65536 count=306 2> /dev/null; stat -c %s /run/qtb/session/fill"
+    try log-fills 0 0 - "dd if=/dev/zero of=/run/qtb/log/fill bs=65536 count=306 2> /dev/null; stat -c %s /run/qtb/log/fill"
+    try x-fills-xorg 990 990 - "dd if=/dev/zero of=/run/qtb/xorg/fill bs=65536 count=306 2> /dev/null; stat -c %s /run/qtb/xorg/fill"
+    try net-fills-socks 991 991 98,990 "dd if=/dev/zero of=/run/qtb/socks/fill bs=65536 count=306 2> /dev/null; stat -c %s /run/qtb/socks/fill"
+    try run-while-all-full 0 0 - "echo x > /run/qtb/fill-probe && echo run-writable; rm -f /run/qtb/fill-probe /run/qtb/session/fill /run/qtb/log/fill /run/qtb/xorg/fill /run/qtb/socks/fill"
+    # shellcheck disable=SC2016  # the text is a script for the shell under test
+    try user-many-files 1000 1000 - 'i=0; while [ $i -lt 2000 ] && { true > /run/qtb/session/n$i; } 2> /dev/null; do i=$((i + 1)); done; echo $i; rm -f /run/qtb/session/n*' ;;
+esac
+# What two of the hardening sysctls do. A file the browser user has put into
+# a directory like /tmp: root's "create or append" must not write to it. (A
+# plain "append" of the user's own still works.)
+try user-plants 1000 1000 - "echo user > /tmp/planted && echo user >> /tmp/planted && echo ok"
+try root-into-planted 0 0 - "echo root >> /tmp/planted"
+try user-dmesg 1000 1000 - "dmesg | grep -c ."
+try user-run-qubes 1000 1000 - "ls /run/qubes"
+try user-xen       1000 1000 - "cat /dev/xen/privcmd"
+# Who can open which Xen device (open for reading is what the stand-in
+# files allow to ask; the real nodes are opened read-write).
+# shellcheck disable=SC2016  # the text is a script for the shell under test
+xen_open='for n in /dev/xen/*; do cat $n > /dev/null 2>&1 && echo ${n##*/}; done; echo .'
+try user-xen-all   1000 1000 - "$xen_open"
+try x-xen-all      990 990 - "$xen_open"
+try net-xen-all    991 991 98,990 "$xen_open"
+try qubes-xen-all  991 991 98 "$xen_open"
+try x-run-qubes    990 990 - "ls /run/qubes"
+try user-ovl-upper 1000 1000 - "ls /run/qtb/ovl"
+try user-log-dir   1000 1000 - "ls /run/qtb/log"
+try net-run-qubes  991 991 98 "ls /run/qubes > /dev/null && echo ok"
+try net-xen        991 991 98,990 "cat /dev/xen/evtchn > /dev/null && echo ok"
+try user-qdb       1000 1000 - "cat /run/qtb/qdb"
+try ovl-upper-has  0 0 - "ls /run/qtb/ovl/data/upper/Browser/profile.default /run/qtb/ovl/home/upper"
+
+say "hostname $(hostname)"
+# shellcheck disable=SC3045  # busybox ash has ulimit -S/-H
+say "nofile soft=$(ulimit -S -n) hard=$(ulimit -H -n)"
+say "lo flags=$(cat /sys/class/net/lo/flags)"
+say "net addr $(ip -4 addr show 2>&1 | tr '\n' ' ')"
+say "net route $(ip route show 2>&1 | tr '\n' '|')"
+say "net neigh $(ip neigh show 2>&1 | tr '\n' '|')"
+# The logger stub: silent unless debugging, then one kernel log record per line.
+echo from-inspector | /usr/bin/logger -t insp
+say "kmsg $(dmesg 2> /dev/null | grep -c 'qtb-log insp: from-inspector')"
+for f in browser-id hook-x-ready hook-activated; do
+    [ -e "/run/qtb/session/$f" ] && say "id $f $(cat "/run/qtb/session/$f")"
+done
+for f in /run/qtb/log/*.log; do
+    b=$(basename "$f")
+    while read -r line; do say "log $b $line"; done < "$f"
+done
+# Children of PID 1 that stay zombies: seen in two looks 300 ms apart (a
+# child that has just ended is a zombie until its parent gets to run).
+zombies() {
+    for s in /proc/[0-9]*/stat; do
+        read -r st < "$s" 2> /dev/null || continue
+        case "${st##*) }" in "Z 1 "*) echo "${st%% *}" ;; esac
+    done
+}
+# lasting_zombies LABEL
+lasting_zombies() {
+    z1=" $(zombies | tr '\n' ' ')"
+    usleep 300000
+    z=0
+    for pid in $(zombies); do
+        case "$z1" in *" $pid "*) z=$((z + 1)) ;; esac
+    done
+    say "$1 $z"
+}
+lasting_zombies zombies-of-pid1
+say "inspect done"
+
+# end_browser: close the "browser" (tprobe xwin exits with its -x status).
+end_browser() {
+    say "ending browser"
+    kill -USR1 "$browser"
+}
+
+# wait_for DESC SECONDS COMMAND...: poll until the command succeeds
+wait_for() {
+    desc=$1; n=$(($2 * 10)); shift 2
+    until "$@"; do
+        n=$((n - 1)); [ "$n" -le 0 ] && { say "wait-for $desc timeout"; return 1; }
+        usleep 100000
+    done
+    say "wait-for $desc ok"
+}
+
+# uplink_test: call the service the way dom0 does after attaching a new
+# interface, while the interface appears (or not) in the background.
+uplink_test() {
+    # dom0 detached the old interface first
+    ip link del eth0 2> /dev/null
+    ( sleep 1
+      case "$1" in
+          absent) ;;
+          *) ip link add eth0 type veth      # the other end is named veth0
+             [ "$1" = nocarrier ] || ip link set veth0 up ;;
+      esac ) &
+    t0=$(date +%s)
+    /etc/qubes-rpc/qubes.WaitForNetworkUplink
+    rc=$?
+    say "uplink mode=$1 rc=$rc seconds=$(( $(date +%s) - t0 ))"
+    say "uplink addr $(ip -4 addr show dev eth0 2>&1 | tr '\n' ' ')"
+    say "uplink route $(ip route show 2>&1 | tr '\n' '|')"
+    say "uplink neigh $(ip neigh show 2>&1 | tr '\n' '|')"
+}
+
+# Is there another browser than $browser? Then it is $browser from now on.
+new_browser() {
+    new=$(sed 's/.* pid=\([0-9]*\) .*/\1/' /run/qtb/session/browser-id)
+    [ -n "$new" ] && [ "$new" != "$browser" ] && browser=$new
+}
+
+two_starts() { [ "$(cat /run/qtb-test.agent-starts)" = 2 ] && [ "$(cat /run/qtb/socks/.starts)" = 2 ]; }
+
+# AFTER_INSPECT: how the scenario goes on.
+#   end (default)     close the browser
+#   none              nothing: the scenario ends by itself
+#   activation        wait for the gate, watch it over a GUI daemon disconnect
+#   restarts          wait until qrexec-agent and qtb-socks were restarted
+#   relaunch          have the browser restart itself twice, then close it
+#   poweroff-helper   run /sbin/poweroff, as the kernel does for "xl shutdown"
+#   sigterm, sigint   send that signal to PID 1
+#   uplink, uplink-nocarrier, uplink-absent   see uplink_test
+case "${AFTER_INSPECT:-end}" in
+    none) ;;
+    sigterm)
+        say "sigterm-sent"
+        kill -TERM 1 ;;
+    sigint)
+        say "sigint-sent"
+        kill -INT 1 ;;
+    activation)
+        wait_for gate 60 test -e /run/qtb/activated
+        say "gate $(stat -c '%u:%g %a' /run/qtb/activated)"
+        sleep 4
+        say "gate-after-disconnect $(stat -c '%u:%g %a' /run/qtb/activated 2>&1)"
+        say "status-file $(cat /run/qubes/gui-agent.status)"
+        say "id hook-activated $(cat /run/qtb/session/hook-activated 2>&1)"
+        # The snapshot as the hook found it and as it is now; nothing of
+        # its replacement may be left lying around.
+        say "hook-activated-qdb $(tr '\n' ' ' < /run/qtb/session/hook-activated-qdb)"
+        say "qdb-after-activation $(stat -c '%u:%g %a' /run/qtb/qdb) $(tr '\n' ' ' < /run/qtb/qdb)"
+        say "run-qtb-names $(for f in /run/qtb/*; do printf '%s ' "${f##*/}"; done)"
+        lasting_zombies zombies-after-activation
+        end_browser ;;
+    restarts)
+        wait_for restarts 60 two_starts
+        sleep 1
+        while read -r line; do say "log2 qtb-socks.log $line"; done < /run/qtb/log/qtb-socks.log
+        "$T/tprobe" argv0 /sbin/modprobe /sbin/poweroff; say "bad-helper rc=$?"
+        end_browser ;;
+    relaunch)
+        for i in 2 3; do
+            say "relaunch $i"
+            kill -USR1 "$browser"
+            wait_for "browser-$i" 60 new_browser
+            say "id browser-$i $(cat /run/qtb/session/browser-id)"
+            sleep 1
+        done
+        say "relaunch-ready-file $(stat -c '%u:%g %a' /run/qtb/session/ready)"
+        lasting_zombies zombies-after-relaunch
+        end_browser ;;
+    poweroff-helper)
+        # With a GUI daemon in the scenario: after it has connected and
+        # qtb-init has dealt with that.
+        if [ -n "${GUI_CONNECT:-}" ]; then
+            wait_for gate 60 test -e /run/qtb/activated
+            wait_for hook 60 test -e /run/qtb/session/hook-activated
+        fi
+        say "calling /sbin/poweroff"; /sbin/poweroff ;;
+    uplink) uplink_test up; end_browser ;;
+    uplink-nocarrier) uplink_test nocarrier; end_browser ;;
+    uplink-absent) uplink_test absent; end_browser ;;
+    *) end_browser ;;
+esac

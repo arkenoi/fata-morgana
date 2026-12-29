@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  audio-page.html - does sound work, how soon, and at what speed?
+
+  Every click makes a new AudioContext with a running oscillator, waits for
+  resume() to settle, lets it run for ten seconds and reports, as the canned
+  SOCKS stub stores it (GET /report?<json>):
+
+    n          number of the click
+    resume_ms  from the click to the end of resume(), or -1 after 15 s
+    state      the state of the context then
+    rate       seconds of sound per second of real time over the ten seconds
+               (0: the clock stands still; much more than 1: a device that
+               takes samples as fast as it gets them)
+-->
+<html><head><meta charset="utf-8"><title>qtb audio page</title>
+<style>body { height: 100vh; margin: 0; font: 20px sans-serif; }</style></head>
+<body><p id="log">click</p>
+<script>
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const report = r => fetch("/report?" + encodeURIComponent(JSON.stringify(r)), {cache: "no-store"});
+let n = 0;
+addEventListener("click", async () => {
+  const r = {stage: "audio", n: ++n}, start = performance.now();
+  const ac = new AudioContext(), osc = ac.createOscillator();
+  osc.connect(ac.destination);
+  osc.start();
+  const settled = await Promise.race([ac.resume().then(() => true), wait(15000)]);
+  r.resume_ms = settled ? Math.round(performance.now() - start) : -1;
+  r.state = ac.state;
+  const wall = performance.now(), sound = ac.currentTime;
+  await wait(10000);
+  r.rate = Math.round(1e6 * (ac.currentTime - sound) / (performance.now() - wall)) / 1000;
+  await ac.close();
+  document.getElementById("log").textContent += " " + JSON.stringify(r);
+  report(r);
+});
+report({stage: "loaded"});
+</script></body></html>

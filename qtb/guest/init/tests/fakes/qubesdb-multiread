@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stand-in for qubesdb-multiread: canned keys in the real output format.
+exec /usr/lib/qtb-test/tprobe cat /etc/qtb-test/qdb.txt

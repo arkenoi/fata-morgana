@@ -1,0 +1,30 @@
+# What a page finds different in the lean variant: the values of the probe
+# page (tools/probe-page.html) that may differ from a stock browser in
+# tests/probe-parity.sh, as glob patterns.  Each must match a difference,
+# except those with "?" in front.  Any other difference fails the test.
+
+# no Mesa: no WebGL, no parameters, an error instead
+webgl.webgl
+webgl.webgl.*
+
+# no FFmpeg: no H.264, whoever asks
+codecs.video/mp4; codecs="avc*
+codecs.video/x-matroska; codecs="avc1.*
+codecs2.video/mp4; codecs="avc*
+codecs2.video/x-matroska; codecs="avc1.*
+media.mc.h264*
+gesture.video.video/mp4
+
+# and no AAC, and in MP4 no FLAC, MP3 and Opus; asked early, the browser may
+# still claim them
+?codecs.audio/aac
+?codecs.audio/mp4; codecs="mp4a.*
+?codecs.audio/mp4; codecs="flac"
+?codecs.audio/mp4; codecs="mp3"
+?codecs.audio/mp4; codecs="opus"
+?media.mc.aac*
+codecs2.audio/aac
+codecs2.audio/mp4; codecs="mp4a.*
+codecs2.audio/mp4; codecs="flac"
+codecs2.audio/mp4; codecs="mp3"
+codecs2.audio/mp4; codecs="opus"

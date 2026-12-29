@@ -1,0 +1,5 @@
+# BEGIN qtb
+# Lets tor create its SOCKS listener for qtb browser qubes; the stock
+# profile names every socket in /run/tor that tor may create.
+/{,var/}run/tor/qtb-socks.sock w,
+# END qtb

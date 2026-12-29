@@ -1,0 +1,432 @@
+#!/usr/bin/python3 -IS
+# qtb-managed-file: installed by qtb install.sh, removed by uninstall.sh
+"""qtb-launch: open one Tor Browser disposable on Qubes OS R4.3.
+
+Runs in dom0 as the desktop user. It asks qubesd for a disposable of the qtb
+disposable template and makes sure it is started:
+
+  1. admin.vm.CreateDisposable on the disposable template. With a preloaded
+     disposable in the pool, qubesd unpauses it and marks it used before it
+     answers; that is what makes dom0's GUI daemon launcher attach, so the
+     already running browser appears. With an empty pool qubesd creates a new,
+     halted disposable.
+  2. admin.vm.Start on the returned name. A no-op for the unpaused preload, a
+     full boot for a new disposable. This script cannot know which case it is
+     without asking, and asking costs as much as starting.
+
+Nothing is executed inside the guest from here: the guest starts the browser
+by itself and powers off when the browser exits, which removes the disposable.
+
+Afterwards, when both requests have been answered and the window is on its way,
+the script reads the date of the browser from the disposable template (feature
+qtb-image-date, set by install.sh). The browser does not update itself; when it
+is more than 30 days old, a notification says so and what to do. This never
+delays or fails a launch.
+
+usage: qtb-launch [--time] [--dvm NAME] [--socket PATH] [--timeout SECONDS]
+                  [--no-notify]
+
+  --time        print a timestamp for each step to stderr, in the format of the
+                guest's milestone lines:
+                    qtb <CLOCK_MONOTONIC seconds> launch <event> [key=value]
+                and ask qubesd whether the disposable came from the pool
+                (one extra call, after the one that makes the window appear)
+  --dvm NAME    disposable template (default: qtb-dvm)
+  --socket PATH qubesd socket (default: $QTB_QUBESD_SOCK, else
+                /var/run/qubesd.sock); for tests
+  --timeout S   give up when qubesd has not answered one request after S
+                seconds (default 180: a request that has to wait for a
+                starting preload may legitimately take over a minute)
+  --no-notify   no desktop notifications (slow start, errors, old browser)
+
+exit status: 0 started; 1 qubesd reported an error; 2 usage; 3 cannot reach
+qubesd; 4 no or malformed answer, or timeout.
+
+Start-up cost is why this file looks the way it does. Measured with CPython
+3.13 (see README.md): "-S" (no site module, the script needs no site-packages)
+saves about 4.5 ms, "-I" keeps the user's environment and working directory
+out of sys.path, and the C module _socket is used directly because importing
+socket.py (selectors, enum, ...) alone costs about 10 ms. os and argparse are
+not imported on the normal path for the same reason.
+"""
+
+import sys
+import time
+
+try:
+    import _socket as socket_impl
+except ImportError:  # not CPython: fall back to the documented module
+    import socket as socket_impl
+
+import posix  # os.environ without importing os (2 ms)
+
+DEFAULT_SOCKET = "/var/run/qubesd.sock"
+DEFAULT_DVM = "qtb-dvm"
+DEFAULT_TIMEOUT = 180.0
+# A pool hit is answered within tens of milliseconds. Past this point the user
+# is told that a disposable is being booted, so that they do not click again.
+SLOW_AFTER = 0.7
+# When that point passes between two requests, the next answer gets this long
+# before the user is told: the second request of a pool hit is answered at once.
+SLOW_GRACE = 0.05
+# The longest answer expected is a qube name or an error message. The limit
+# keeps a peer that never stops sending from filling dom0's memory.
+ANSWER_LIMIT = 1 << 20
+# So much of an error text is shown. More would not be read, and the kernel
+# refuses to start notify-send with an argument of more than 128 KiB.
+TEXT_LIMIT = 1000
+
+# The browser in the image is as old as the image: Tor Browser has a new
+# version about every four weeks (install.sh uses the same number).
+IMAGE_MAX_DAYS = 30
+# How long the question for the date may keep this process alive.
+AGE_TIMEOUT = 5.0
+
+EXIT_QUBESD_ERROR = 1
+EXIT_USAGE = 2
+EXIT_CONNECT = 3
+EXIT_PROTOCOL = 4
+
+
+class LaunchError(Exception):
+    """A failure with the exit status that reports it."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class QubesdError(LaunchError):
+    """qubesd answered with an exception."""
+
+    def __init__(self, exc_type, message):
+        super().__init__(EXIT_QUBESD_ERROR, "{}: {}".format(exc_type, message))
+        self.exc_type = exc_type
+
+
+class Launcher:
+    """One launch: options, timing output and the two Admin API calls."""
+
+    def __init__(self, options):
+        self.options = options
+        self.notified_slow = False
+        self.started = time.monotonic()
+
+    def stamp(self, event, **fields):
+        """Write one milestone line when --time was given."""
+        if not self.options["time"]:
+            return
+        line = "qtb {:.6f} launch {}".format(
+            time.clock_gettime(time.CLOCK_MONOTONIC), event
+        )
+        for key, value in fields.items():
+            line += " {}={}".format(key, value)
+        sys.stderr.write(line + "\n")
+
+    def notify(self, body, urgent=False, milliseconds=5000):
+        """Best-effort desktop notification; never fails the launch."""
+        if self.options["no_notify"]:
+            return
+        import os  # deliberately late: only paid on the slow and error paths
+
+        argv = ["notify-send", "--app-name=qtb", "--icon=web-browser"]
+        if urgent:
+            argv.append("--urgency=critical")
+        else:
+            argv.append("--expire-time={}".format(milliseconds))
+        # notify-send decodes backslash sequences in the body, and the
+        # notification daemon reads the result as markup.
+        for char, escaped in (("\\", "\\\\"), ("&", "&amp;"), ("<", "&lt;"), (">", "&gt;")):
+            body = body.replace(char, escaped)
+        # As bytes: a locale that cannot express a character of the text must
+        # not turn into an exception here.
+        argv += ["Tor Browser", body.encode("utf-8", "replace")]
+        try:
+            os.posix_spawnp(argv[0], argv, os.environ)
+        except OSError:
+            pass
+
+    def call(self, method, dest, arg=""):
+        """Send one Admin API request and return the data of the answer."""
+        try:
+            sock = socket_impl.socket(socket_impl.AF_UNIX, socket_impl.SOCK_STREAM)
+        except OSError as err:
+            raise LaunchError(EXIT_CONNECT, "cannot create a socket: {}".format(err))
+        try:
+            return self._exchange(sock, method, dest, arg)
+        finally:
+            sock.close()
+
+    def _exchange(self, sock, method, dest, arg):
+        path = self.options["socket"]
+        # Before connecting: on a blocking socket connect() waits without end
+        # while the listen queue of a stuck qubesd is full; with a timeout the
+        # kernel refuses at once (EAGAIN).
+        sock.settimeout(self.options["timeout"])
+        try:
+            sock.connect(path)
+        except OSError as err:
+            raise LaunchError(
+                EXIT_CONNECT,
+                "cannot connect to qubesd at {}: {}\n"
+                "Is qubesd running (systemctl status qubesd), and is this "
+                "user in group 'qubes'?".format(path, err.strerror or err),
+            )
+        # Same header as qubesadmin (app.py:874): source dom0, destination by
+        # name. qubesd acts when it sees end of stream, hence the shutdown.
+        request = "{}+{} dom0 name {}\0".format(method, arg, dest).encode("ascii")
+        try:
+            sock.sendall(request)
+            sock.shutdown(socket_impl.SHUT_WR)
+        except OSError as err:
+            raise LaunchError(
+                EXIT_PROTOCOL, "sending {} failed: {}".format(method, err)
+            )
+        self.stamp("request", method=method, dest=dest)
+        answer = self._read_answer(sock, method)
+        self.stamp("reply", method=method, bytes=len(answer))
+        return parse_answer(method, answer)
+
+    def _read_answer(self, sock, method):
+        deadline = time.monotonic() + self.options["timeout"]
+        chunks = []
+        size = 0
+        while True:
+            now = time.monotonic()
+            slow_at = self.started + SLOW_AFTER
+            wait = deadline - now
+            if wait <= 0:
+                raise LaunchError(
+                    EXIT_PROTOCOL,
+                    "qubesd did not answer {} within {:g} s".format(
+                        method, self.options["timeout"]
+                    ),
+                )
+            if not self.notified_slow:
+                wait = min(wait, max(slow_at - now, SLOW_GRACE))
+            sock.settimeout(wait)
+            try:
+                chunk = sock.recv(65536)
+            except TimeoutError:
+                if not self.notified_slow and time.monotonic() >= slow_at:
+                    self.notified_slow = True
+                    self.stamp("slow")
+                    self.notify(
+                        "No preloaded browser was ready. Starting a new "
+                        "disposable, this takes a few seconds."
+                    )
+                continue
+            except OSError as err:
+                raise LaunchError(
+                    EXIT_PROTOCOL, "reading the answer to {} failed: {}".format(method, err)
+                )
+            if not chunk:
+                return b"".join(chunks)
+            size += len(chunk)
+            if size > ANSWER_LIMIT:
+                raise LaunchError(
+                    EXIT_PROTOCOL,
+                    "the answer to {} is longer than {} bytes".format(method, ANSWER_LIMIT),
+                )
+            chunks.append(chunk)
+
+    def run(self):
+        dvm = self.options["dvm"]
+        self.stamp("start", dvm=dvm)
+        name = self.call("admin.vm.CreateDisposable", dvm).decode("ascii", "replace")
+        if not disposable_name(name):
+            raise LaunchError(
+                EXIT_PROTOCOL,
+                "qubesd returned {!r}, which is not the name of a disposable "
+                "(disp<number>); nothing was started".format(name[:TEXT_LIMIT]),
+            )
+        self.stamp("disposable", name=name)
+        if self.options["time"]:
+            # Only a measurement: its failure must not keep the disposable
+            # from being started.
+            try:
+                state = self.call("admin.vm.CurrentState", name).decode("ascii", "replace")
+                pool = "hit" if "power_state=Halted" not in state.split(" ") else "miss"
+            except LaunchError:
+                pool = "unknown"
+            self.stamp("pool", result=pool)
+        try:
+            self.call("admin.vm.Start", name)
+        except QubesdError as err:
+            # Older qubesd raised this for a qube that is already running;
+            # qubesadmin ignores it too (app.py:918).
+            if err.exc_type != "QubesVMNotHaltedError":
+                raise LaunchError(
+                    EXIT_QUBESD_ERROR,
+                    "starting {} failed: {}".format(name, err),
+                )
+        self.stamp("started", name=name)
+        return name
+
+    def remind_of_age(self):
+        """Tell the user when the browser is old. For after the launch: the
+        disposable is started, so nothing here can delay or fail it. Without
+        a date (an installation older than this feature, a qubesd that does
+        not answer) it does nothing."""
+        if self.options["no_notify"]:
+            return
+        self.options = dict(self.options, time=False, timeout=AGE_TIMEOUT)
+        self.notified_slow = True  # not a start: nothing to announce
+        try:
+            text = self.call("admin.vm.feature.Get", self.options["dvm"], "qtb-image-date")
+        except LaunchError:
+            return
+        import datetime  # late for its cost, as os above
+
+        try:
+            built = datetime.date.fromisoformat(text.decode("ascii"))
+        except ValueError:
+            return
+        days = (datetime.date.today() - built).days
+        if days > IMAGE_MAX_DAYS:
+            self.notify(
+                "This Tor Browser is {} days old ({}). It does not update "
+                "itself, so it may have known security holes. Build a new "
+                "image and run install.sh with it: docs/install.md, "
+                "section 8.".format(days, built),
+                milliseconds=15000,
+            )
+
+
+def valid_qube_name(name):
+    """Refuse anything that could not be put into a request header."""
+    return (
+        0 < len(name) <= 31
+        and name.isascii()
+        and name[0].isalpha()
+        and name.replace("-", "").replace("_", "").isalnum()
+    )
+
+
+def disposable_name(name):
+    """Whether *name* is one qubesd gives a disposable: "disp" and its dispid,
+    a number below qubes.config.max_dispid (10000 in release4.3; a few digits
+    more are accepted in case that grows). The name goes into admin.vm.Start,
+    which must never be sent for another qube, whatever the socket answered."""
+    number = name[4:]
+    return (
+        name[:4] == "disp"
+        and 0 < len(number) <= 8
+        and number.isascii()
+        and number.isdigit()
+    )
+
+
+def printable(text):
+    """*text* from qubesd for the user's terminal: one line of characters that
+    show themselves. An error can quote what a qube has supplied, and an
+    escape sequence or a newline in it could make up what the user reads."""
+    shown = text[:TEXT_LIMIT] + ("..." if len(text) > TEXT_LIMIT else "")
+    return "".join(
+        char if char.isprintable() else " " if char.isspace() else "?" for char in shown
+    )
+
+
+def parse_answer(method, answer):
+    """Decode qubesd's answer (qubes/api/__init__.py: send_response,
+    send_exception); raise for anything but success."""
+    if not answer:
+        raise LaunchError(
+            EXIT_PROTOCOL,
+            "qubesd closed the connection without answering {}.\n"
+            "It does that when it refuses or cannot parse a request; see "
+            "'journalctl -u qubesd -n 20'.".format(method),
+        )
+    if answer[:2] == b"0\0":
+        return answer[2:]
+    if answer[:2] == b"2\0":
+        fields = answer[2:].split(b"\0")
+        if len(fields) < 3:
+            raise LaunchError(EXIT_PROTOCOL, "truncated error answer to " + method)
+        exc_type = printable(fields[0].decode("ascii", "replace"))
+        # fields[1] is a traceback (only with qubesd --debug), fields[2] the
+        # text of the exception, complete as qubesd formatted it. The text is
+        # not used as a format string, as qubesadmin does with the fields
+        # after it: a "%" sequence in it could make this process build a
+        # string of any size. Further fields, which release4.3 does not send,
+        # are appended.
+        message = b" ".join(f for f in fields[2:] if f).decode("utf-8", "replace")
+        raise QubesdError(exc_type, printable(message))
+    raise LaunchError(
+        EXIT_PROTOCOL,
+        "unexpected answer to {} (starts with {!r})".format(method, answer[:16]),
+    )
+
+
+def usage_error(message):
+    sys.stderr.write("qtb-launch: {}\n(see qtb-launch --help)\n".format(message))
+    return EXIT_USAGE
+
+
+def parse_args(argv):
+    """Hand-written to keep argparse (4.5 ms) off the click path.
+    Returns the options, or an exit status."""
+    environment_socket = posix.environ.get(b"QTB_QUBESD_SOCK")
+    options = {
+        "time": False,
+        "no_notify": False,
+        "dvm": DEFAULT_DVM,
+        # A path need not be UTF-8; this is how sys.argv is decoded as well.
+        "socket": (
+            environment_socket.decode("utf-8", "surrogateescape")
+            if environment_socket
+            else DEFAULT_SOCKET
+        ),
+        "timeout": DEFAULT_TIMEOUT,
+    }
+    valued = {"--dvm": "dvm", "--socket": "socket", "--timeout": "timeout"}
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        index += 1
+        if arg in ("-h", "--help"):
+            sys.stdout.write(__doc__)
+            return 0
+        if arg == "--time":
+            options["time"] = True
+        elif arg == "--no-notify":
+            options["no_notify"] = True
+        elif arg in valued:
+            if index >= len(argv):
+                return usage_error("{} needs a value".format(arg))
+            options[valued[arg]] = argv[index]
+            index += 1
+        else:
+            return usage_error("unknown argument {!r}".format(arg))
+    if not valid_qube_name(options["dvm"]):
+        return usage_error("not a valid qube name: {!r}".format(options["dvm"]))
+    try:
+        options["timeout"] = float(options["timeout"])
+    except ValueError:
+        return usage_error("--timeout needs a number of seconds")
+    if not 0 < options["timeout"] <= 86400:
+        return usage_error("--timeout must be between 0 and 86400 seconds")
+    return options
+
+
+def main():
+    options = parse_args(sys.argv[1:])
+    if isinstance(options, int):
+        return options
+    launcher = Launcher(options)
+    try:
+        launcher.run()
+    except LaunchError as err:
+        sys.stderr.write("qtb-launch: {}\n".format(err))
+        launcher.stamp("failed", status=err.status)
+        launcher.notify(
+            "Could not start: {}".format(str(err).split("\n", 1)[0]), urgent=True
+        )
+        return err.status
+    launcher.stamp("done")
+    launcher.remind_of_age()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

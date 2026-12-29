@@ -1,0 +1,4 @@
+#!/bin/sh
+# guest qrexec service used by the bench self-test (dom0 -> guest RPC call).
+echo "guest-test.GuestEcho: service=$QREXEC_SERVICE_FULL_NAME from=$QREXEC_REMOTE_DOMAIN arg=${1:-} uid=$(id -u) user=$(id -un)"
+exec cat

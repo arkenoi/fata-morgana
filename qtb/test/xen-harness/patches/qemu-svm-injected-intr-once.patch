@@ -1,0 +1,30 @@
+target/i386/tcg: deliver an interrupt injected by VMRUN only once
+
+Local patch for the Xen-under-QEMU-TCG bench (not upstream; written against
+QEMU 9.2.4, the code is the same in 8.2.2).
+
+For an injected external interrupt helper_vmrun() sets cs->exception_index to
+the vector, delivers the interrupt itself, and goes on without resetting the
+index. If the virtual CPU is then asked to leave its execution loop (a TLB
+flush for another CPU, a timer, the round-robin of a single TCG thread) before
+its next VM exit or exception, cpu_handle_interrupt() finds an index that is
+not -1 and leaves it alone, and cpu_handle_exception() delivers the vector a
+second time, without looking at the interrupt flag.
+
+Effect on a Linux guest under Xen: the event channel interrupt arrives again
+within the first instructions of its own handler, before SWAPGS. The second
+entry comes from kernel mode, does not switch GS, and the kernel dies of
+recursive faults: "BUG: ENTRY_TRAMPOLINE stack guard page was hit", "Kernel
+panic - not syncing: Fatal exception in interrupt".
+
+--- a/target/i386/tcg/sysemu/svm_helper.c
++++ b/target/i386/tcg/sysemu/svm_helper.c
+@@ -431,6 +431,8 @@
+             qemu_log_mask(CPU_LOG_TB_IN_ASM, "INTR");
+             /* XXX: is it always correct? */
+             do_interrupt_x86_hardirq(env, vector, 1);
++            /* Delivered: it must not be found again by cpu_handle_exception(). */
++            cs->exception_index = -1;
+             break;
+         case SVM_EVTINJ_TYPE_NMI:
+             cs->exception_index = EXCP02_NMI;

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Hook run by qtb-init on activation: record how it was started and what the
+# qubesdb snapshot said at that moment.
+/usr/lib/qtb-test/tprobe id > /run/qtb/session/hook-activated
+cat /run/qtb/qdb > /run/qtb/session/hook-activated-qdb 2>&1

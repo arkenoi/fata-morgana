@@ -1,0 +1,3 @@
+# Controls of tests/update-check.sh: hide the policy file that disables
+# browser and add-on updates, so that the browser behaves as upstream.
+/opt/tor-browser/Browser/distribution/policies.json

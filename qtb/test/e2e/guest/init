@@ -1,0 +1,147 @@
+#!/bin/sh
+# PID 1 of the GUI bench guest (test/e2e): the smallest userspace in which the
+# Qubes GUI agent can show an X client to a GUI daemon in dom0.
+#
+# It follows the start order of DESIGN.md section 3 as far as the GUI path is
+# concerned (qrexec-agent, qubesdb-daemon, qubes-gui with W/H, then a session
+# that waits for the X socket) and writes the same log lines to the console:
+#     qtb <CLOCK_MONOTONIC> <component> <event> [key=value ...]
+# The "browser" is tools/qtb-pattern plus an xmessage window with text.
+#
+# Kernel command line switches (all optional):
+#     qtb.xorg-user=NAME   run Xorg as NAME instead of qtbx
+#     qtb.no-clients       start no X clients
+#     qtb.early-clients    start the clients as soon as the X socket exists
+#                          instead of waiting for the agent (shows the race
+#                          described in README.md: such a window can stay
+#                          invisible for good)
+#     qtb.debug            15 s after the start, print the daemons' logs and the
+#                          state of /dev/xen and /run to the console
+#     qtb.trace-vchan      run the GUI agent under vchan-trace.so, which logs
+#                          the protocol handshake to /run/qtb/gui-agent.log
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+# The kernel mounts devtmpfs itself (CONFIG_DEVTMPFS_MOUNT); this is for
+# kernels that do not.
+[ -c /dev/null ] || mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+mount -t tmpfs tmpfs /run
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+mount -t tmpfs -o mode=0755,uid=1000,gid=1000 tmpfs /home/user
+mount -t xenfs xenfs /proc/xen 2>/dev/null
+
+qlog() { echo "qtb $(bt now) $*" > /dev/console; }
+qlog init start "kernel=$(uname -r)"
+
+# The root file system is read-only; /var/log, /var/run and /var/lib/xkb are
+# links into /run.
+mkdir -p /run/qubes /run/log/qubes /run/xkb /run/qtb /run/qtb-test /tmp/.X11-unix
+chmod 1777 /tmp/.X11-unix /run/xkb /run/qtb-test
+chgrp qubes /run/qubes
+chmod 0775 /run/qubes
+# No udev: apply qubes-linux-utils' udev-qubes-misc.rules by hand.  Xorg
+# (user qtbx, group qubes) shares window contents through /dev/xen/gntalloc.
+for d in evtchn gntdev gntalloc privcmd xenbus hypercall; do
+    [ -e /dev/xen/$d ] && chgrp qubes /dev/xen/$d && chmod 0660 /dev/xen/$d
+done
+
+cmdline=" $(cat /proc/cmdline) "
+case "$cmdline" in
+*" qtb.xorg-user="*) QTB_XORG_USER=${cmdline##* qtb.xorg-user=}; export QTB_XORG_USER="${QTB_XORG_USER%% *}" ;;
+esac
+
+/usr/lib/qubes/qrexec-agent > /run/qtb/qrexec-agent.log 2>&1 &
+qlog init qrexec-agent-started
+
+if qubesdb-daemon 0; then
+    qlog init qubesdb-synced
+else
+    qlog init qubesdb-FAILED
+    cat /var/log/qubes/qubesdb.dom0.log > /dev/console 2>&1
+fi
+name=$(qubesdb-read /name 2>/dev/null) && hostname "$name"
+xid=$(qubesdb-read /qubes-gui-domain-xid 2>/dev/null) || xid=0
+screen=$(qubesdb-read /vm-config/qtb-screen 2>/dev/null) || screen=1920x1080
+
+# Sample the clocks from now on; the pause tests read the file back.
+qtb-clock tick 250 /run/qtb-test/clock.log &
+
+preload=""
+case "$cmdline" in *" qtb.trace-vchan "*) preload=/usr/lib/vchan-trace.so ;; esac
+# The prefix is empty unless tracing was asked for.
+# shellcheck disable=SC2086
+W="${screen%x*}" H="${screen#*x}" DISPLAY=:0 ${preload:+env LD_PRELOAD=$preload} \
+    /usr/bin/qubes-gui -d "$xid" > /run/qtb/gui-agent.log 2>&1 &
+qlog init gui-agent-started "xid=$xid" "screen=$screen"
+
+case "$cmdline" in
+*" qtb.debug "*)
+    (
+        sleep 15
+        for f in /run/qtb/qrexec-agent.log /run/qtb/gui-agent.log /var/log/qubes/*; do
+            echo "==== $f"; cat "$f"
+        done
+        echo "==== state"; ls -la /dev/xen /run/qubes /proc/xen; ps; dmesg | tail -25
+    ) > /dev/console 2>&1 &
+    ;;
+esac
+
+# Stand-in for qtb-session: wait for the X server AND for the agent, start
+# the clients as the unprivileged user, report when the first one has painted.
+#
+# The X socket alone is not enough.  The agent learns about windows only
+# from the CreateNotify/MapNotify events it selects on the root window when
+# it has connected to the X server, and it writes "started" to its status
+# file after that.  A window created earlier is unknown to it and is never
+# sent to a GUI daemon.  The release4.3 agent has no status file (and no X
+# server before a daemon connects); there the sign is its own helper window,
+# the first child the root window gets, which it creates just before it
+# selects the events - plus a moment for that last step.
+agent_ready() {
+    case "$cmdline" in *" qtb.early-clients "*) return 0 ;; esac
+    if [ "$(cat /etc/qtb-e2e-variant)" = r43 ]; then
+        DISPLAY=:0 xwininfo -root -children 2>/dev/null | grep -q '^ *0x' || return 1
+        usleep 500000
+        return 0
+    fi
+    grep -q -E '^(started|connected)' /run/qubes/gui-agent.status 2>/dev/null
+}
+session() {
+    while [ ! -S /tmp/.X11-unix/X0 ]; do usleep 20000; done
+    qlog session x-socket
+    until agent_ready; do usleep 20000; done
+    qlog session x-ready
+    case "$cmdline" in *" qtb.no-clients "*) return ;; esac
+    qlog session browser-exec
+    su user -s /bin/sh -c 'DISPLAY=:0 exec qtb-pattern -g 800x600+100+80 -t qtb-pattern -l /run/qtb-test/pattern.log' &
+    su user -s /bin/sh -c 'DISPLAY=:0 exec xmessage -geometry +1000+120 -title qtb-text "qtb e2e text window
+The quick brown fox jumps over the lazy dog
+0123456789 +-*/ <> [] {}"' > /run/qtb-test/xmessage.log 2>&1 &
+    while ! grep -q ' mapped ' /run/qtb-test/pattern.log 2>/dev/null; do usleep 20000; done
+    qlog session window-mapped
+    while ! grep -q ' painted' /run/qtb-test/pattern.log 2>/dev/null; do usleep 20000; done
+    qlog session ready
+}
+session &
+
+# Main loop: report every change of the agent's status file and open the
+# activation gate when a GUI daemon has connected (DESIGN.md section 6).
+last=""
+while :; do
+    status=""
+    [ -r /run/qubes/gui-agent.status ] && read -r status < /run/qubes/gui-agent.status
+    if [ "$status" != "$last" ]; then
+        qlog init gui-agent-status "state=${status:-none}"
+        if [ "$status" = connected ] && [ ! -e /run/qtb/activated ]; then
+            : > /run/qtb/activated
+            qlog init activated
+        fi
+        last="$status"
+    fi
+    usleep 50000
+done

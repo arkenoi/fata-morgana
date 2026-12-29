@@ -1,0 +1,299 @@
+#!/bin/sh
+# qtb-tor-setup: makes tor open the SOCKS listener for qtb browser qubes,
+# or undoes that.
+#
+#   qtb-tor-setup enable|disable|status [directory with the qtb files]
+#
+# It only edits files; reloading tor is left to install.sh. It is safe to
+# run any number of times, and it is what runs before every start of tor
+# (qtb-tor-setup.service, or the boot hook in a qube whose root file system
+# is reset at boot, an AppVM such as sys-whonix): whatever a package upgrade
+# or a boot did to the two files, tor starts with both changes or with none.
+#
+# enable does three things, in this order, and stops at the first that
+# fails, so that tor is never told about a socket it may not create. tor
+# exits when it cannot open a listener on reload. At start it goes on without
+# a unix socket if it was started as root, and exits at the next reload,
+# which on Whonix follows at once:
+#   1. AppArmor: the rule for the socket is added to the local additions of
+#      tor's profile, and the profile is loaded again.
+#   2. The torrc snippet is put where tor's configuration includes it.
+#   3. tor checks the whole configuration. If tor refuses it with the
+#      listener and accepts it without (for example because of "SocksPort
+#      0"), step 2 is undone. If tor refuses it either way, the listener is
+#      not the reason and stays: that is the normal case in a Whonix
+#      template, and early in the boot of a Whonix gateway, where a part of
+#      tor's configuration is only generated right before tor starts.
+#
+# For tests: QTB_ROOT names a directory to use instead of /, and
+# QTB_TOR_VERIFY a program to run in place of tor for step 3.
+set -eu
+
+# apparmor_parser: a shell that dom0 opened in the qube (qvm-run -u
+# root) need not have the directories for them in its path.
+PATH=${PATH:-/usr/bin:/bin}:/usr/local/sbin:/usr/sbin:/sbin
+export PATH
+
+root=${QTB_ROOT:-}
+action=${1:-}
+src=${2:-$(cd "$(dirname "$0")" && pwd)}
+tor=${QTB_TOR_VERIFY:-tor}
+
+profile=$root/etc/apparmor.d/system_tor
+local_rules=$root/etc/apparmor.d/local/system_tor
+whonix_dir=$root/etc/torrc.d
+torrc=$root/etc/tor/torrc
+plain_snippet=/etc/tor/qtb-socks.torrc
+begin='# BEGIN qtb'
+end='# END qtb'
+
+say() { echo "qtb-tor-setup: $*"; }
+
+# The file a possibly symbolic link leads to, also inside a test root.
+resolve() {
+    (cd "$(dirname "$1")" && readlink -f "$(basename "$1")")
+}
+
+has_line() { [ -f "$2" ] && grep -qxF -- "$1" "$2"; }
+
+# A block counts only with its begin line and, after that, its end line. One
+# that was cut short while it was written (a full file system, a kill) is not
+# a block: enable writes it again, after remove_block has taken the rest out.
+has_block() {
+    [ -f "$1" ] && awk -v b="$begin" -v e="$end" '
+        $0 == b { inside = 1 }
+        $0 == e && inside { found = 1 }
+        END { exit !found }' "$1"
+}
+
+# The two marked blocks, as they are written and as remove_block looks for
+# them.
+apparmor_block() { cat "$src/apparmor-qtb-tor"; }
+torrc_block() {
+    printf '%s\n%%include %s\n%s\n' "$begin" "$plain_snippet" "$end"
+}
+
+# append_block FILE: appends standard input. A last line without a newline
+# would otherwise be joined with the begin line, and has_block would never
+# find the block again.
+append_block() {
+    if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then
+        echo >>"$1" || return 1
+    fi
+    cat >>"$1"
+}
+
+# remove_block FILE BLOCK: takes every complete block out of FILE. What is
+# left of a block without its end line (the file was edited by hand, or the
+# block was never written completely) cannot be told from the user's lines
+# that follow it, so of that only lines that are exactly qtb's own go.
+remove_block() {
+    has_line "$begin" "$1" || has_line "$end" "$1" || return 0
+    # A begin line holds back what follows; the end line drops what was
+    # held; another begin line or the end of the file lets it through
+    # without qtb's own lines. The "x" keeps the shell from dropping empty
+    # lines at the end, and is missing if awk failed.
+    kept=$(QTB_OWN=$(printf '%s\n%s\n%s' "$begin" "$2" "$end") \
+        awk -v b="$begin" -v e="$end" '
+        function release(    i, n, line) {
+            n = split(held, line, "\n")
+            for (i = 1; i < n; i++)
+                if (!(line[i] in own))
+                    print line[i]
+            if (n > 0)
+                print "qtb-tor-setup: incomplete qtb block in " FILENAME \
+                    ": removed only the lines of qtb" | "cat 1>&2"
+            held = ""
+        }
+        BEGIN {
+            n = split(ENVIRON["QTB_OWN"], line, "\n")
+            for (i = 1; i <= n; i++)
+                if (line[i] != "")
+                    own[line[i]] = 1
+        }
+        $0 == b { release(); held = $0 "\n"; inside = 1; next }
+        inside { held = held $0 "\n"; if ($0 == e) { held = ""; inside = 0 }; next }
+        $0 == e { held = $0 "\n"; release(); next }
+        { print }
+        END { release() }' "$1" && echo x) || return 1
+    # Written into the file, not moved over it: it may be a symbolic link's
+    # target, with an owner and a mode of its own.
+    printf '%s' "${kept%x}" >"$1"
+}
+
+apparmor_live() {
+    [ -z "$root" ] && [ -d /sys/kernel/security/apparmor ] &&
+        command -v apparmor_parser >/dev/null 2>&1
+}
+
+apparmor_enable() {
+    if [ ! -f "$profile" ]; then
+        return 0 # tor is not confined by AppArmor on this system
+    fi
+    # Every step is checked by hand: this function is called as the
+    # condition of an "if", where "set -e" does not apply, and going on
+    # without the rule is what must not happen.
+    if [ ! -e "$local_rules" ]; then
+        touch "$local_rules" || return 1
+    fi
+    target=$(resolve "$local_rules") || return 1
+    if ! has_block "$target"; then
+        apparmor_block >/dev/null || return 1
+        remove_block "$target" "$(apparmor_block)" || return 1
+        apparmor_block | append_block "$target" || return 1
+        has_block "$target" || return 1
+        say "added the socket rule to $target"
+    fi
+    if apparmor_live; then
+        # Loads the profile from the files as they are now, whether or not
+        # the system has loaded its profiles yet at this point of the boot.
+        if ! apparmor_parser -r "$profile"; then
+            say "could not load $profile"
+            return 1
+        fi
+    fi
+}
+
+apparmor_disable() {
+    [ -e "$local_rules" ] || return 0
+    target=$(resolve "$local_rules")
+    if has_line "$begin" "$target" || has_line "$end" "$target"; then
+        remove_block "$target" "$(apparmor_block 2>/dev/null || true)"
+        say "removed the socket rule from $target"
+        if apparmor_live; then
+            apparmor_parser -r "$profile" || say "could not load $profile"
+        fi
+    fi
+}
+
+# Whonix-Gateway includes /etc/torrc.d/*.conf; elsewhere the snippet gets
+# its own %include line at the end of /etc/tor/torrc.
+#
+# The listeners tor has already must stay. A "SocksPort" line in torrc adds to
+# the other ones in torrc, but replaces those of the package's defaults file,
+# which is where Debian's 127.0.0.1:9050 and /run/tor/socks come from. A
+# "+SocksPort" line adds to everything before it, defaults included, and must
+# therefore be the last one: a plain line after it would no longer replace
+# the defaults, and tor exits when that opens the same port twice. On Whonix
+# it has to be the plain form. There the defaults are replaced anyway, by the
+# files that come after ours.
+#
+# Where nothing at all sets a SocksPort, tor opens its built-in one, 9050 on
+# 127.0.0.1. Any line of ours ends that, so the port is then named as well.
+whonix_layout() {
+    [ -d "$whonix_dir" ] &&
+        grep -qs '^%include /etc/torrc.d/' "$root"/etc/tor/torrc*
+}
+
+torrc_enable() {
+    # Checked by hand, like apparmor_enable: called as "torrc_enable ||".
+    if whonix_layout; then
+        install -m 0644 "$src/40_qtb.conf" "$whonix_dir/40_qtb.conf" ||
+            return 1
+        say "installed $whonix_dir/40_qtb.conf"
+        return 0
+    fi
+    if [ ! -f "$torrc" ]; then
+        say "there is no $torrc: is tor installed?"
+        return 1
+    fi
+    # The file first: tor refuses a configuration that includes a file
+    # which does not exist.
+    snippet=$(sed 's/^SocksPort /+SocksPort /' "$src/40_qtb.conf") || return 1
+    printf '%s\n' "$snippet" >"$root$plain_snippet" || return 1
+    chmod 0644 "$root$plain_snippet" || return 1
+    # Lines that were added to torrc since: the block goes behind them.
+    if [ "$(tail -n 3 "$torrc")" != "$(torrc_block)" ]; then
+        remove_block "$(resolve "$torrc")" "$(torrc_block)" || return 1
+        torrc_block | append_block "$torrc" || return 1
+        say "added the %include of $plain_snippet to $torrc"
+    fi
+    if can_verify && [ "$(tor_with --dump-config short 2>/dev/null |
+        grep -c '^SocksPort ')" = 1 ]; then
+        printf '+SocksPort 9050\n' >>"$root$plain_snippet" || return 1
+    fi
+}
+
+torrc_disable() {
+    # The %include first, then the file it names (see torrc_enable).
+    if [ -f "$torrc" ]; then
+        remove_block "$(resolve "$torrc")" "$(torrc_block)"
+    fi
+    rm -f "$whonix_dir/40_qtb.conf" "$root$plain_snippet"
+}
+
+torrc_enabled() {
+    [ -f "$whonix_dir/40_qtb.conf" ] || has_block "$torrc"
+}
+
+# tor with the whole configuration, read the way its systemd unit has it
+# read: Debian and Whonix with /usr/share/tor/tor-service-defaults-torrc
+# (tor@default.service), Fedora with /usr/share/tor/defaults-torrc
+# (tor.service). The arguments say what tor is to do with it.
+tor_with() {
+    for defaults in /usr/share/tor/tor-service-defaults-torrc \
+        /usr/share/tor/defaults-torrc; do
+        if [ -f "$root$defaults" ]; then
+            "$tor" --defaults-torrc "$defaults" -f /etc/tor/torrc \
+                --RunAsDaemon 0 "$@"
+            return
+        fi
+    done
+    "$tor" -f /etc/tor/torrc --RunAsDaemon 0 "$@"
+}
+
+# tor's own check. Status 0: accepted, 1: refused.
+tor_verify() { tor_with --verify-config --hush; }
+
+# Whether the check can be made: not in a test root, where the paths in
+# torrc do not resolve (unless the test brings its own program), and not
+# without tor.
+can_verify() {
+    [ -n "${QTB_TOR_VERIFY:-}" ] ||
+        { [ -z "$root" ] && command -v tor >/dev/null 2>&1; }
+}
+
+case "$action" in
+enable)
+    if ! apparmor_enable; then
+        torrc_disable
+        say "AppArmor is not ready for the socket: listener NOT enabled"
+        exit 1
+    fi
+    torrc_enable || exit 1
+    if can_verify && ! tor_verify; then
+        torrc_disable
+        if tor_verify >/dev/null 2>&1; then
+            say "tor refuses the configuration with the qtb listener in it" \
+                "(see above) and accepts it without: listener NOT enabled"
+            exit 1
+        fi
+        torrc_enable || exit 1
+        say "tor refuses its configuration with and without the qtb" \
+            "listener (see above), so the listener could not be checked;" \
+            "it stays enabled and is checked again before tor starts"
+    fi
+    say "listener enabled"
+    ;;
+disable)
+    torrc_disable
+    apparmor_disable
+    say "listener disabled"
+    ;;
+status)
+    if torrc_enabled; then
+        say "torrc: enabled"
+    else
+        say "torrc: not enabled"
+        exit 1
+    fi
+    if [ -f "$profile" ] && ! has_block "$(resolve "$local_rules")"; then
+        say "AppArmor: the socket rule is missing"
+        exit 1
+    fi
+    ;;
+*)
+    echo "usage: qtb-tor-setup enable|disable|status [directory]" >&2
+    exit 2
+    ;;
+esac

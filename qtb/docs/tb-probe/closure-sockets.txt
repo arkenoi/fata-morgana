@@ -1,0 +1,7 @@
+    8 unix-abstract:/tmp/.X11-unix/X140 ok
+    1 unix:/dev/shm/tbprobe-run/c1-strace-fresh-30685-1/s/socks.sock ok
+    1 unix:/dev/shm/tbprobe-run/c2-strace-later-7268-1/s/socks.sock ok
+   14 unix:/run/dbus/system_bus_socket FAILED ENOENT
+    1 unix:/tmp/dbus-41g6pCcJDM ok
+    1 unix:/tmp/dbus-Cky0e6VnFF ok
+   12 unix:/var/run/nscd/socket FAILED ENOENT

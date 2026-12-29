@@ -1,0 +1,85 @@
+baselines: 4; keys that differ between identical baseline starts: ['fonts.Arial', 'fonts.Arimo', 'fonts.Caladea', 'fonts.Cantarell', 'fonts.Carlito', 'fonts.Courier New', 'fonts.Cousine', 'fonts.DejaVu Sans', 'fonts.DejaVu Sans Mono', 'fonts.DejaVu Serif', 'fonts.FreeSans', 'fonts.Georgia', 'fonts.Helvetica', 'fonts.IPAGothic', 'fonts.Inter', 'fonts.JetBrains Mono', 'fonts.Liberation Mono', 'fonts.Liberation Sans', 'fonts.Liberation Serif', 'fonts.Noto Color Emoji', 'fonts.Noto Naskh Arabic', 'fonts.Noto Sans', 'fonts.Noto Sans CJK JP', 'fonts.Noto Sans JP', 'fonts.Noto Sans Mono', 'fonts.Noto Serif', 'fonts.Noto Serif JP', 'fonts.OpenSymbol', 'fonts.STIX Two Math', 'fonts.Times New Roman', 'fonts.Tinos', 'fonts.Ubuntu', 'fonts.Unifont', 'fonts.Verdana', 'fonts.WenQuanYi Zen Hei', 'fonts.cursive', 'fonts.emoji', 'fonts.fantasy', 'fonts.math', 'fonts.monospace', 'fonts.sans-serif', 'fonts.serif', 'fonts.system-ui', 'fonts.ui-sans-serif', 'measure.16px Arimo', 'measure.16px monospace', 'measure.16px sans-serif', 'measure.16px serif']
+baseline stderr: ['libEGL warning: DRI3 error: Could not get DRI3 device', 'libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering']
+variant                  started t_paint px_diff  web-visible values never seen in a baseline
+minA                     yes     0.9984  61860    none
+      ! ** (Tor Browser:N): WARNING **: 20:55:41.N: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport ?disabled? for address ?disabled:?
+      ! : 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! Fontconfig error: Cannot load default config file: No such file: (null)
+minB                     yes     0.7929  61860    gl, media, mediaCap, mse, webgl
+      ! ** (Tor Browser:N): WARNING **: 20:55:57.N: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport ?disabled? for address ?disabled:?
+      ! : 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! Fontconfig error: Cannot load default config file: No such file: (null)
+      ~ gl: [["WebGL 1.0", "Mozilla", "Mozilla", 2048, 28]] -> null
+      ~ media.video/mp4; codecs="avc1.42E01E": ["probably"] -> ""
+      ~ media.video/mp4; codecs="avc1.640028, mp4a.40.2": ["probably"] -> ""
+      ~ mediaCap.h264: [[true, true, false]] -> [false, false, false]
+no-alsa-data             yes     1.351   0        none
+no-atk-bridge            NO      None    1375790  (no report)
+      ! Couldn't load XPCOM.
+      ! XPCOMGlueLoad error for file /opt/tbprobe/dist/tor-browser/Browser/libmozgtk.so:
+      ! libatk-bridge-2.0.so.0: cannot open shared object file: No such file or directory
+no-dbus-at-all           yes     1.2378  0        none
+      ! ** (Tor Browser:N): WARNING **: 20:47:07.N: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport ?disabled? for address ?disabled:?
+      ! : 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! [Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport “disabled” for address “disabled:”
+no-dbus-binaries         yes     1.3022  0        none
+      ! ** (Tor Browser:N): WARNING **: 20:46:36.N: Failed to create DBus proxy for org.a11y.Bus: Failed to execute child process ?dbus-launch? (No such file or directory)
+      ! : 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! [Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Failed to execute child process “dbus-launch” (No such file or directory)
+no-ffmpeg                yes     2.0321  0        media, mediaCap, mse
+      ~ media.video/mp4; codecs="avc1.42E01E": ["probably"] -> ""
+      ~ media.video/mp4; codecs="avc1.640028, mp4a.40.2": ["probably"] -> ""
+      ~ mediaCap.h264: [[true, true, false]] -> [false, false, false]
+      ~ mse.video/mp4; codecs="avc1.42E01E": [true] -> false
+no-fontconfig-conf       yes     1.1272  5784     none
+      ! Fontconfig error: Cannot load default config file: No such file: (null)
+no-fonts-no-conf         yes     1.193   5784     none
+      ! Fontconfig error: Cannot load default config file: No such file: (null)
+no-gdk-pixbuf-loaders    yes     1.526   0        none
+no-gio-modules           yes     1.2128  0        none
+no-gl                    yes     1.3804  0        gl, media, mediaCap, mse, webgl
+      ~ gl: [["WebGL 1.0", "Mozilla", "Mozilla", 2048, 28]] -> null
+      ~ media.video/mp4; codecs="avc1.42E01E": ["probably"] -> ""
+      ~ media.video/mp4; codecs="avc1.640028, mp4a.40.2": ["probably"] -> ""
+      ~ mediaCap.h264: [[true, true, false]] -> [false, false, false]
+no-gsettings-schemas     yes     1.1632  0        none
+no-gtk-modules           yes     1.2006  59684    none
+no-icon-themes           yes     1.2285  0        none
+no-ld-cache              yes     1.1938  0        none
+no-libasound             NO      None    1375790  (no report)
+      ! Couldn't load XPCOM.
+      ! XPCOMGlueLoad error for file /opt/tbprobe/dist/tor-browser/Browser/libxul.so:
+      ! libasound.so.2: cannot open shared object file: No such file or directory
+no-libdbus               NO      None    1375790  (no report)
+      ! Couldn't load XPCOM.
+      ! XPCOMGlueLoad error for file /opt/tbprobe/dist/tor-browser/Browser/libmozgtk.so:
+      ! libdbus-1.so.3: cannot open shared object file: No such file or directory
+no-locale-data           yes     1.3723  0        none
+no-locale-data-LANG      yes     1.0329  0        none
+      ! 	Using the fallback 'C' locale.
+      ! 	Using the fallback 'C' locale.: 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! (Tor Browser:N): Gtk-WARNING **: 20:50:09.N: Locale not supported by C library.
+no-localtime             yes     1.3144  0        none
+no-machine-id            yes     1.2226  0        none
+      ! ** (Tor Browser:N): WARNING **: 20:46:51.N: Failed to create DBus proxy for org.a11y.Bus: Cannot spawn a message bus without a machine-id: Unable to load /var/lib/dbus/ma
+      ! : 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! [Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Cannot spawn a message bus without a machine-id: Unable to load /var/lib/dbus/machine-id or
+no-mime                  yes     1.0813  0        none
+no-os-release            yes     1.1978  0        none
+no-passwd-file           yes     0.9885  0        none
+      ! ** (Tor Browser:N): WARNING **: 20:53:34.N: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line ?dbus-launch --autolaunch=86bc6de5ee66085fd19c8d780e
+      ! : 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! [Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line “dbus-launch --autolaunch=86bc6de5ee66085fd19c8d780ef28d86 --bi
+no-procfs                NO      None    1375790  (no report)
+      ! Couldn't find the application directory.
+no-pulse                 yes     1.2573  0        none
+no-resolver-conf         yes     1.2837  0        none
+no-sysfs                 yes     0.9018  0        none
+no-system-fonts          yes     1.4573  0        none
+no-xdg                   yes     0.9605  0        none
+passwd-without-user      yes     0.9713  0        none
+      ! ** (Tor Browser:N): WARNING **: 20:53:19.N: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line ?dbus-launch --autolaunch=86bc6de5ee66085fd19c8d780e
+      ! : 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N
+      ! [Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line “dbus-launch --autolaunch=86bc6de5ee66085fd19c8d780ef28d86 --bi
+plain-chroot             yes     1.0083  0        none
+      ! [N] Sandbox: CanCreateUserNamespace() clone() failure: EPERM

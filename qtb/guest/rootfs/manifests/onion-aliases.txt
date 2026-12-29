@@ -1,0 +1,10 @@
+# SecureDrop's onion alias rules in the profile seed of the build described in
+# README.md, "Onion aliases": files as fetched from
+# https://securedrop.org/https-everywhere-2021/ and the file made from them
+# (tools/onion_aliases.py).
+rule-set 1789068733 2026-09-10T19:32:13Z 45 names
+sha256 7b0886edc4f78aa8c578528378dda901da9f1665e90e0b1471616f122ca5329c  default.rulesets.1789068733.gz
+sha256 9ac0e973bb0e1a0e7ce12e4be270da765cb3633d29167c6cd7e706ee546e8646  latest-rulesets-timestamp
+sha256 ae0ae320c25723a19ecf2044830812dcaab12fd13c3113f6656d2d5e3793274f  rulesets-signature.1789068733.sha256
+sha256 2deec318c5617020d38b48e3577a54f2e22a607cc42caf7172fc9bb699f27e8a  onion-aliases.json
+module-sha256 b4329b4d9b36283e434d23f0844cf14109a357326a1e4a8bb0ad41093f96901e  OnionAliasStore.sys.mjs (Tor Browser 16.0.4)

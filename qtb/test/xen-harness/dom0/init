@@ -1,0 +1,43 @@
+#!/bin/sh
+# PID 1 of the bench dom0 (busybox sh).  Brings up the Xen toolstack daemons
+# the way Ubuntu's /etc/init.d/xen does, then hands over to /bench/main.sh.
+export PATH=/usr/lib/xen-4.17/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mount -t xenfs xenfs /proc/xen
+mkdir -p /run/xen /run/xenstored /run/lock /run/qubes /run/bench \
+         /var/log/xen/console /var/log/qubes /var/log/bench
+hostname dom0
+# keep kernel chatter off the console once we are up (errors still shown)
+echo 4 > /proc/sys/kernel/printk
+
+bt mark dom0-init
+echo "dom0: kernel $(uname -r), xen caps: $(cat /sys/hypervisor/properties/capabilities 2>/dev/null)"
+
+# xenstored daemonises itself and returns once its socket is listening.
+xenstored --pid-file /run/xenstore.pid || echo "dom0: xenstored failed rc=$?"
+i=0
+while ! xenstore-read /tool/xenstored/domid >/dev/null 2>&1 && ! xenstore-ls / >/dev/null 2>&1; do
+    i=$((i + 1)); [ $i -gt 200 ] && { echo "dom0: xenstored not answering"; break; }
+    usleep 50000
+done
+xen-init-dom0 || echo "dom0: xen-init-dom0 failed rc=$?"
+xenconsoled --pid-file=/run/xenconsoled.pid --log=guest --log-dir=/var/log/xen/console \
+    || echo "dom0: xenconsoled failed rc=$?"
+bt mark dom0-ready
+
+/bench/main.sh
+rc=$?
+echo "@@BENCH-DONE rc=$rc"
+sync
+# Xen powers the (emulated) machine off; qemu-run.py also kills QEMU after
+# seeing the marker above, in case ACPI poweroff does not work.
+poweroff -f
+sleep 30

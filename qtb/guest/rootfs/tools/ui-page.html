@@ -1,0 +1,66 @@
+<!doctype html>
+<!--
+  ui-page.html - a page with something of everything a user does with a page
+  that makes the browser open a dialog or a file of the system under it.
+  tools/ui-exercise.sh loads it from the canned SOCKS stub and presses the
+  access keys (Alt+Shift+letter).  The files it offers are made here, so that
+  no server is needed.
+-->
+<html><head><meta charset="utf-8"><title>qtb ui page</title>
+<style>
+body { margin: 0; font: 16px sans-serif; }
+#cursors { display: grid; grid-template-columns: repeat(9, 100px); }
+#cursors div { width: 98px; height: 38px; border: 1px solid #888; font-size: 11px; overflow: hidden; }
+textarea { width: 300px; height: 60px; }
+</style></head><body>
+<div id="cursors"></div>
+<p>
+<button accesskey="t" onclick="save('note.txt', 'text/plain', 'a text file\n')">text</button>
+<button accesskey="h" onclick="save('page.html', 'text/html', '&lt;p>saved page')">html</button>
+<button accesskey="g" onclick="picture()">png</button>
+<button accesskey="z" onclick="save('archive.zip', 'application/zip', 'PK\x05\x06' + '\0'.repeat(18))">zip</button>
+<button accesskey="b" onclick="save('data.bin', 'application/octet-stream', '\0\1\2')">binary</button>
+<button accesskey="v" onclick="save('paper.pdf', 'application/pdf', pdf())">pdf</button>
+<input type="file" accesskey="f">
+<input type="color" accesskey="c" value="#336699">
+<input type="date" accesskey="d">
+<select accesskey="s"><option>one<option>two<option>three</select>
+<button accesskey="a" onclick="alert('alert'); confirm('confirm'); prompt('prompt', 'text')">dialogs</button>
+<button accesskey="n" onclick="Notification.requestPermission()">notification</button>
+<button accesskey="m" onclick="gum()">microphone</button>
+<button accesskey="o" onclick="document.documentElement.requestFullscreen()">fullscreen</button>
+<button accesskey="w" onclick="opened = open('about:blank', '', 'width=400,height=300')">window</button>
+</p>
+<textarea accesskey="e" spellcheck="true">wrold, a mispelled word: </textarea>
+<video controls width="320" height="180"></video>
+<script>
+const CURSORS = "default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing all-scroll col-resize row-resize n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize ns-resize nesw-resize nwse-resize zoom-in zoom-out".split(" ");
+for (const c of CURSORS) {
+  const d = document.createElement("div");
+  d.style.cursor = c; d.textContent = c;
+  document.getElementById("cursors").append(d);
+}
+function save(name, type, data) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], {type}));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+}
+function picture() {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  c.toBlob(b => save("picture.png", "image/png", b));
+}
+// One page with one line of text; the viewer rebuilds the missing xref table.
+// The browser opens a PDF it is given in its viewer, in a new tab.
+function pdf() {
+  const text = "BT /F1 24 Tf 40 100 Td (qtb test page) Tj ET";
+  return new Blob(["%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n" +
+    "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
+    "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R" +
+    "/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj\n" +
+    "4 0 obj<</Length " + text.length + ">>stream\n" + text + "\nendstream endobj\n" +
+    "trailer<</Root 1 0 R>>\n%%EOF\n"], {type: "application/pdf"});
+}
+async function gum() {
+  try { await navigator.mediaDevices.getUserMedia({audio: true, video: true}); } catch (e) { document.title = "gum: " + e.name; }
+}
+</script></body></html>

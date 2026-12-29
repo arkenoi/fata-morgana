@@ -1,0 +1,5445 @@
+{
+ "baseline_report": {
+  "audio": [
+   44100,
+   "suspended",
+   2,
+   0,
+   0.025
+  ],
+  "devices": "none",
+  "dpr": 2,
+  "el_b": [
+   37,
+   21,
+   "Arimo",
+   "13.3333px"
+  ],
+  "el_h": [
+   1384,
+   36,
+   "serif",
+   "32px"
+  ],
+  "el_i": [
+   180,
+   21,
+   "Arimo",
+   "13.3333px"
+  ],
+  "el_s": [
+   51,
+   21,
+   "Arimo",
+   "13.3333px"
+  ],
+  "emojiBox": [
+   180,
+   85
+  ],
+  "fonts": {
+   "Arial": "1259,105,1259,105",
+   "Arimo": "1259,105,1259,105",
+   "Caladea": "1099,106,1212,105",
+   "Cantarell": "1099,106,1212,105",
+   "Carlito": "1099,106,1212,105",
+   "Courier New": "1099,106,1099,106",
+   "Cousine": "1099,106,1099,106",
+   "DejaVu Sans": "1099,106,1212,105",
+   "DejaVu Sans Mono": "1099,106,1212,105",
+   "DejaVu Serif": "1099,106,1212,105",
+   "FreeSans": "1099,106,1212,105",
+   "Georgia": "1099,106,1212,105",
+   "Helvetica": "1259,105,1259,105",
+   "IPAGothic": "1099,106,1212,105",
+   "Inter": "1099,106,1212,105",
+   "JetBrains Mono": "1099,106,1212,105",
+   "Liberation Mono": "1099,106,1212,105",
+   "Liberation Sans": "1099,106,1212,105",
+   "Liberation Serif": "1099,106,1212,105",
+   "Noto Color Emoji": "1240,106,1374,105",
+   "Noto Naskh Arabic": "1093,130,1220,130",
+   "Noto Sans": "1099,106,1212,105",
+   "Noto Sans CJK JP": "1099,106,1212,105",
+   "Noto Sans JP": "1326,105,1326,105",
+   "Noto Sans Mono": "1099,106,1212,105",
+   "Noto Serif": "1099,106,1212,105",
+   "Noto Serif JP": "1099,106,1212,105",
+   "OpenSymbol": "1099,106,1212,105",
+   "STIX Two Math": "1277,110,1277,110",
+   "Times New Roman": "1212,105,1212,105",
+   "Tinos": "1212,105,1212,105",
+   "Ubuntu": "1099,106,1212,105",
+   "Unifont": "1099,106,1212,105",
+   "Verdana": "1099,106,1212,105",
+   "WenQuanYi Zen Hei": "1099,106,1212,105",
+   "cursive": "1277,110,1277,110",
+   "emoji": "1212,105,1212,105",
+   "fantasy": "1277,110,1277,110",
+   "math": "1277,110,1277,110",
+   "monospace": "1099,106,1099,106",
+   "sans-serif": "1259,105,1259,105",
+   "serif": "1212,105,1212,105",
+   "system-ui": "1259,105,1259,105",
+   "ui-sans-serif": "1212,105,1212,105"
+  },
+  "fontsCheck": [
+   true,
+   true,
+   true,
+   true
+  ],
+  "fonts_late": {
+   "Arial": "1259,105,1259,105",
+   "Arimo": "1259,105,1259,105",
+   "Caladea": "1099,106,1212,105",
+   "Cantarell": "1099,106,1212,105",
+   "Carlito": "1099,106,1212,105",
+   "Courier New": "1099,106,1099,106",
+   "Cousine": "1099,106,1099,106",
+   "DejaVu Sans": "1099,106,1212,105",
+   "DejaVu Sans Mono": "1099,106,1212,105",
+   "DejaVu Serif": "1099,106,1212,105",
+   "FreeSans": "1099,106,1212,105",
+   "Georgia": "1099,106,1212,105",
+   "Helvetica": "1259,105,1259,105",
+   "IPAGothic": "1099,106,1212,105",
+   "Inter": "1099,106,1212,105",
+   "JetBrains Mono": "1099,106,1212,105",
+   "Liberation Mono": "1099,106,1212,105",
+   "Liberation Sans": "1099,106,1212,105",
+   "Liberation Serif": "1099,106,1212,105",
+   "Noto Color Emoji": "1240,106,1374,105",
+   "Noto Naskh Arabic": "1093,130,1220,130",
+   "Noto Sans": "1099,106,1212,105",
+   "Noto Sans CJK JP": "1099,106,1212,105",
+   "Noto Sans JP": "1326,105,1326,105",
+   "Noto Sans Mono": "1099,106,1212,105",
+   "Noto Serif": "1099,106,1212,105",
+   "Noto Serif JP": "1099,106,1212,105",
+   "OpenSymbol": "1099,106,1212,105",
+   "STIX Two Math": "1277,110,1277,110",
+   "Times New Roman": "1212,105,1212,105",
+   "Tinos": "1212,105,1212,105",
+   "Ubuntu": "1099,106,1212,105",
+   "Unifont": "1099,106,1212,105",
+   "Verdana": "1099,106,1212,105",
+   "WenQuanYi Zen Hei": "1099,106,1212,105",
+   "cursive": "1277,110,1277,110",
+   "emoji": "1212,105,1212,105",
+   "fantasy": "1277,110,1277,110",
+   "math": "1277,110,1277,110",
+   "monospace": "1099,106,1099,106",
+   "sans-serif": "1259,105,1259,105",
+   "serif": "1212,105,1212,105",
+   "system-ui": "1259,105,1259,105",
+   "ui-sans-serif": "1212,105,1212,105"
+  },
+  "gl": [
+   "WebGL 1.0",
+   "Mozilla",
+   "Mozilla",
+   2048,
+   28
+  ],
+  "hwc": 4,
+  "inner": [
+   1400,
+   900
+  ],
+  "languages": [
+   "en-US",
+   "en"
+  ],
+  "locale": "en-US",
+  "measure": {
+   "16px Arimo": [
+    145,
+    14.826,
+    3.963
+   ],
+   "16px monospace": [
+    192,
+    14.826,
+    3.963
+   ],
+   "16px sans-serif": [
+    145,
+    14.826,
+    3.963
+   ],
+   "16px serif": [
+    140,
+    14.826,
+    3.963
+   ],
+   "16px system-ui": [
+    145,
+    14.826,
+    3.963
+   ]
+  },
+  "measure_late": {
+   "16px Arimo": [
+    145,
+    14.826,
+    3.963
+   ],
+   "16px monospace": [
+    192,
+    14.826,
+    3.963
+   ],
+   "16px sans-serif": [
+    145,
+    14.826,
+    3.963
+   ],
+   "16px serif": [
+    140,
+    14.826,
+    3.963
+   ],
+   "16px system-ui": [
+    145,
+    14.826,
+    3.963
+   ]
+  },
+  "media": {
+   "audio/flac": "maybe",
+   "audio/mp4; codecs=\"flac\"": "probably",
+   "audio/mp4; codecs=\"mp4a.40.2\"": "probably",
+   "audio/mpeg": "maybe",
+   "audio/ogg; codecs=\"opus\"": "probably",
+   "audio/ogg; codecs=\"vorbis\"": "probably",
+   "audio/wav": "maybe",
+   "video/mp4; codecs=\"av01.0.05M.08\"": "probably",
+   "video/mp4; codecs=\"avc1.42E01E\"": "probably",
+   "video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": "probably",
+   "video/mp4; codecs=\"hev1.1.6.L93.B0\"": "",
+   "video/webm; codecs=\"av01.0.05M.08\"": "probably",
+   "video/webm; codecs=\"vp8\"": "probably",
+   "video/webm; codecs=\"vp9\"": "probably"
+  },
+  "mediaCap": {
+   "av1": [
+    true,
+    true,
+    false
+   ],
+   "h264": [
+    true,
+    true,
+    false
+   ],
+   "vp9": [
+    true,
+    true,
+    false
+   ]
+  },
+  "mq": {
+   "(any-pointer: coarse)": false,
+   "(color-gamut: p3)": false,
+   "(dynamic-range: high)": false,
+   "(forced-colors: active)": false,
+   "(hover: hover)": true,
+   "(inverted-colors: inverted)": false,
+   "(pointer: fine)": true,
+   "(prefers-color-scheme: dark)": false,
+   "(prefers-contrast: more)": false,
+   "(prefers-reduced-motion: reduce)": false
+  },
+  "mse": {
+   "audio/mp4; codecs=\"mp4a.40.2\"": true,
+   "video/mp4; codecs=\"av01.0.05M.08\"": true,
+   "video/mp4; codecs=\"avc1.42E01E\"": true,
+   "video/webm; codecs=\"vp9\"": true
+  },
+  "offlineAudio": [
+   44100,
+   4410
+  ],
+  "outer": [
+   1400,
+   900
+  ],
+  "platform": "Linux x86_64",
+  "screen": [
+   1400,
+   900,
+   1400,
+   900,
+   24
+  ],
+  "scrollbar": 0,
+  "syscol": {
+   "AccentColor": "rgb(0, 96, 223)",
+   "ButtonFace": "rgb(233, 233, 237)",
+   "ButtonText": "rgb(0, 0, 0)",
+   "Canvas": "rgb(255, 255, 255)",
+   "CanvasText": "rgb(0, 0, 0)",
+   "Field": "rgb(255, 255, 255)",
+   "GrayText": "rgb(109, 109, 109)",
+   "Highlight": "rgb(51, 153, 255)",
+   "HighlightText": "rgb(255, 255, 255)",
+   "LinkText": "rgb(0, 0, 238)",
+   "Mark": "rgb(255, 255, 0)",
+   "SelectedItem": "rgb(51, 153, 255)"
+  },
+  "touch": 5,
+  "tz": "Atlantic/Reykjavik",
+  "ua": "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0",
+  "voices": 0,
+  "webgl": true,
+  "webgl2": false,
+  "webgpu": false
+ },
+ "baseline_stderr": [
+  "libEGL warning: DRI3 error: Could not get DRI3 device",
+  "libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering"
+ ],
+ "baselines": [
+  "r6-baseline",
+  "r6-baseline-2",
+  "r6-baseline-3",
+  "r6-baseline-4"
+ ],
+ "unstable_in_baseline": [
+  "fonts.Arial",
+  "fonts.Arimo",
+  "fonts.Caladea",
+  "fonts.Cantarell",
+  "fonts.Carlito",
+  "fonts.Courier New",
+  "fonts.Cousine",
+  "fonts.DejaVu Sans",
+  "fonts.DejaVu Sans Mono",
+  "fonts.DejaVu Serif",
+  "fonts.FreeSans",
+  "fonts.Georgia",
+  "fonts.Helvetica",
+  "fonts.IPAGothic",
+  "fonts.Inter",
+  "fonts.JetBrains Mono",
+  "fonts.Liberation Mono",
+  "fonts.Liberation Sans",
+  "fonts.Liberation Serif",
+  "fonts.Noto Color Emoji",
+  "fonts.Noto Naskh Arabic",
+  "fonts.Noto Sans",
+  "fonts.Noto Sans CJK JP",
+  "fonts.Noto Sans JP",
+  "fonts.Noto Sans Mono",
+  "fonts.Noto Serif",
+  "fonts.Noto Serif JP",
+  "fonts.OpenSymbol",
+  "fonts.STIX Two Math",
+  "fonts.Times New Roman",
+  "fonts.Tinos",
+  "fonts.Ubuntu",
+  "fonts.Unifont",
+  "fonts.Verdana",
+  "fonts.WenQuanYi Zen Hei",
+  "fonts.cursive",
+  "fonts.emoji",
+  "fonts.fantasy",
+  "fonts.math",
+  "fonts.monospace",
+  "fonts.sans-serif",
+  "fonts.serif",
+  "fonts.system-ui",
+  "fonts.ui-sans-serif",
+  "measure.16px Arimo",
+  "measure.16px monospace",
+  "measure.16px sans-serif",
+  "measure.16px serif"
+ ],
+ "variants": {
+  "minA": {
+   "new_stderr": [
+    "** (Tor Browser:N): WARNING **: 20:55:41.N: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport ?disabled? for address ?disabled:?",
+    ": 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "Fontconfig error: Cannot load default config file: No such file: (null)",
+    "[Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport \u201cdisabled\u201d for address \u201cdisabled:\u201d"
+   ],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 61860,
+   "started": true,
+   "t_first_chrome_paint": 0.9984,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "minB": {
+   "new_stderr": [
+    "** (Tor Browser:N): WARNING **: 20:55:57.N: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport ?disabled? for address ?disabled:?",
+    ": 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "Fontconfig error: Cannot load default config file: No such file: (null)",
+    "[Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport \u201cdisabled\u201d for address \u201cdisabled:\u201d"
+   ],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 61860,
+   "started": true,
+   "t_first_chrome_paint": 0.7929,
+   "web_visible_diff": {
+    "gl": [
+     [
+      [
+       "WebGL 1.0",
+       "Mozilla",
+       "Mozilla",
+       2048,
+       28
+      ]
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      "probably"
+     ],
+     ""
+    ],
+    "media.video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     ""
+    ],
+    "mediaCap.h264": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     [
+      false,
+      false,
+      false
+     ]
+    ],
+    "mse.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      true
+     ],
+     false
+    ],
+    "webgl": [
+     [
+      true
+     ],
+     false
+    ]
+   },
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-alsa-data": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.351,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-atk-bridge": {
+   "new_stderr": [
+    "Couldn't load XPCOM.",
+    "XPCOMGlueLoad error for file /opt/tbprobe/dist/tor-browser/Browser/libmozgtk.so:",
+    "libatk-bridge-2.0.so.0: cannot open shared object file: No such file or directory"
+   ],
+   "probe_stages": [],
+   "px_diff_vs_baseline": 1375790,
+   "started": false,
+   "t_first_chrome_paint": null,
+   "web_visible_diff": {
+    "audio": [
+     [
+      [
+       44100,
+       "suspended",
+       2,
+       0,
+       0.025
+      ]
+     ],
+     null
+    ],
+    "devices": [
+     [
+      "none"
+     ],
+     null
+    ],
+    "dpr": [
+     [
+      2
+     ],
+     null
+    ],
+    "el_b": [
+     [
+      [
+       37,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_h": [
+     [
+      [
+       1384,
+       36,
+       "serif",
+       "32px"
+      ]
+     ],
+     null
+    ],
+    "el_i": [
+     [
+      [
+       180,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_s": [
+     [
+      [
+       51,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "emojiBox": [
+     [
+      [
+       180,
+       85
+      ]
+     ],
+     null
+    ],
+    "fonts.Arial": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Arimo": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Caladea": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Cantarell": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Carlito": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Courier New": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.Cousine": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.FreeSans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Georgia": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Helvetica": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.IPAGothic": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Inter": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.JetBrains Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts.Noto Naskh Arabic": [
+     [
+      "1089,130,1216,130"
+     ],
+     null
+    ],
+    "fonts.Noto Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans CJK JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.OpenSymbol": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.STIX Two Math": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.Times New Roman": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Tinos": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Ubuntu": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Unifont": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Verdana": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.WenQuanYi Zen Hei": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.cursive": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.emoji": [
+     [
+      "1090,81,1090,81"
+     ],
+     null
+    ],
+    "fonts.fantasy": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.math": [
+     [
+      "1199,90,1199,90"
+     ],
+     null
+    ],
+    "fonts.monospace": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.sans-serif": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.system-ui": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.ui-sans-serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fontsCheck": [
+     [
+      [
+       true,
+       true,
+       true,
+       true
+      ]
+     ],
+     null
+    ],
+    "fonts_late.Arial": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Arimo": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Caladea": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Cantarell": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Carlito": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Courier New": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.Cousine": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.FreeSans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Georgia": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Helvetica": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.IPAGothic": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Inter": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.JetBrains Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Naskh Arabic": [
+     [
+      "1093,130,1220,130"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans CJK JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.OpenSymbol": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.STIX Two Math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.Times New Roman": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Tinos": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Ubuntu": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Unifont": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Verdana": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.WenQuanYi Zen Hei": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.cursive": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.emoji": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.fantasy": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.monospace": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.sans-serif": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.system-ui": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.ui-sans-serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "gl": [
+     [
+      [
+       "WebGL 1.0",
+       "Mozilla",
+       "Mozilla",
+       2048,
+       28
+      ]
+     ],
+     null
+    ],
+    "hwc": [
+     [
+      4
+     ],
+     null
+    ],
+    "inner": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "languages": [
+     [
+      [
+       "en-US",
+       "en"
+      ]
+     ],
+     null
+    ],
+    "locale": [
+     [
+      "en-US"
+     ],
+     null
+    ],
+    "measure.16px Arimo": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px monospace": [
+     [
+      [
+       186,
+       14.826,
+       5
+      ]
+     ],
+     null
+    ],
+    "measure.16px sans-serif": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px serif": [
+     [
+      [
+       134,
+       15,
+       4
+      ]
+     ],
+     null
+    ],
+    "measure.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px Arimo": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px monospace": [
+     [
+      [
+       192,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px sans-serif": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px serif": [
+     [
+      [
+       140,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "media.audio/flac": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"flac\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mpeg": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"opus\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"vorbis\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/wav": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"hev1.1.6.L93.B0\"": [
+     [
+      ""
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp8\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp9\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "mediaCap.av1": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.h264": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.vp9": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mq.(any-pointer: coarse)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(color-gamut: p3)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(dynamic-range: high)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(forced-colors: active)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(hover: hover)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(inverted-colors: inverted)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(pointer: fine)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(prefers-color-scheme: dark)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-contrast: more)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-reduced-motion: reduce)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mse.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/webm; codecs=\"vp9\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "offlineAudio": [
+     [
+      [
+       44100,
+       4410
+      ]
+     ],
+     null
+    ],
+    "outer": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "platform": [
+     [
+      "Linux x86_64"
+     ],
+     null
+    ],
+    "screen": [
+     [
+      [
+       1400,
+       900,
+       1400,
+       900,
+       24
+      ]
+     ],
+     null
+    ],
+    "scrollbar": [
+     [
+      0
+     ],
+     null
+    ],
+    "syscol.AccentColor": [
+     [
+      "rgb(0, 96, 223)"
+     ],
+     null
+    ],
+    "syscol.ButtonFace": [
+     [
+      "rgb(233, 233, 237)"
+     ],
+     null
+    ],
+    "syscol.ButtonText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Canvas": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.CanvasText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Field": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.GrayText": [
+     [
+      "rgb(109, 109, 109)"
+     ],
+     null
+    ],
+    "syscol.Highlight": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "syscol.HighlightText": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.LinkText": [
+     [
+      "rgb(0, 0, 238)"
+     ],
+     null
+    ],
+    "syscol.Mark": [
+     [
+      "rgb(255, 255, 0)"
+     ],
+     null
+    ],
+    "syscol.SelectedItem": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "touch": [
+     [
+      5
+     ],
+     null
+    ],
+    "tz": [
+     [
+      "Atlantic/Reykjavik"
+     ],
+     null
+    ],
+    "ua": [
+     [
+      "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0"
+     ],
+     null
+    ],
+    "voices": [
+     [
+      0
+     ],
+     null
+    ],
+    "webgl": [
+     [
+      true
+     ],
+     null
+    ],
+    "webgl2": [
+     [
+      false
+     ],
+     null
+    ],
+    "webgpu": [
+     [
+      false
+     ],
+     null
+    ]
+   },
+   "window_geom_final": null
+  },
+  "no-dbus-at-all": {
+   "new_stderr": [
+    "** (Tor Browser:N): WARNING **: 20:47:07.N: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport ?disabled? for address ?disabled:?",
+    ": 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "[Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Unknown or unsupported transport \u201cdisabled\u201d for address \u201cdisabled:\u201d"
+   ],
+   "probe_stages": [
+    "sync",
+    "script-started",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.2378,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-dbus-binaries": {
+   "new_stderr": [
+    "** (Tor Browser:N): WARNING **: 20:46:36.N: Failed to create DBus proxy for org.a11y.Bus: Failed to execute child process ?dbus-launch? (No such file or directory)",
+    ": 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "[Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Failed to execute child process \u201cdbus-launch\u201d (No such file or directory)"
+   ],
+   "probe_stages": [
+    "sync",
+    "script-started",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.3022,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-ffmpeg": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 2.0321,
+   "web_visible_diff": {
+    "media.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      "probably"
+     ],
+     ""
+    ],
+    "media.video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     ""
+    ],
+    "mediaCap.h264": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     [
+      false,
+      false,
+      false
+     ]
+    ],
+    "mse.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      true
+     ],
+     false
+    ]
+   },
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-fontconfig-conf": {
+   "new_stderr": [
+    "Fontconfig error: Cannot load default config file: No such file: (null)"
+   ],
+   "probe_stages": [
+    "sync",
+    "script-started",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 5784,
+   "started": true,
+   "t_first_chrome_paint": 1.1272,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-fonts-no-conf": {
+   "new_stderr": [
+    "Fontconfig error: Cannot load default config file: No such file: (null)"
+   ],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 5784,
+   "started": true,
+   "t_first_chrome_paint": 1.193,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-gdk-pixbuf-loaders": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "async",
+    "sync",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.526,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-gio-modules": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.2128,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-gl": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.3804,
+   "web_visible_diff": {
+    "gl": [
+     [
+      [
+       "WebGL 1.0",
+       "Mozilla",
+       "Mozilla",
+       2048,
+       28
+      ]
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      "probably"
+     ],
+     ""
+    ],
+    "media.video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     ""
+    ],
+    "mediaCap.h264": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     [
+      false,
+      false,
+      false
+     ]
+    ],
+    "mse.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      true
+     ],
+     false
+    ],
+    "webgl": [
+     [
+      true
+     ],
+     false
+    ]
+   },
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-gsettings-schemas": {
+   "new_stderr": [],
+   "probe_stages": [
+    "sync",
+    "script-started",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.1632,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-gtk-modules": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 59684,
+   "started": true,
+   "t_first_chrome_paint": 1.2006,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-icon-themes": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.2285,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-ld-cache": {
+   "new_stderr": [],
+   "probe_stages": [
+    "sync",
+    "script-started",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.1938,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-libasound": {
+   "new_stderr": [
+    "Couldn't load XPCOM.",
+    "XPCOMGlueLoad error for file /opt/tbprobe/dist/tor-browser/Browser/libxul.so:",
+    "libasound.so.2: cannot open shared object file: No such file or directory"
+   ],
+   "probe_stages": [],
+   "px_diff_vs_baseline": 1375790,
+   "started": false,
+   "t_first_chrome_paint": null,
+   "web_visible_diff": {
+    "audio": [
+     [
+      [
+       44100,
+       "suspended",
+       2,
+       0,
+       0.025
+      ]
+     ],
+     null
+    ],
+    "devices": [
+     [
+      "none"
+     ],
+     null
+    ],
+    "dpr": [
+     [
+      2
+     ],
+     null
+    ],
+    "el_b": [
+     [
+      [
+       37,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_h": [
+     [
+      [
+       1384,
+       36,
+       "serif",
+       "32px"
+      ]
+     ],
+     null
+    ],
+    "el_i": [
+     [
+      [
+       180,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_s": [
+     [
+      [
+       51,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "emojiBox": [
+     [
+      [
+       180,
+       85
+      ]
+     ],
+     null
+    ],
+    "fonts.Arial": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Arimo": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Caladea": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Cantarell": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Carlito": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Courier New": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.Cousine": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.FreeSans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Georgia": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Helvetica": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.IPAGothic": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Inter": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.JetBrains Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts.Noto Naskh Arabic": [
+     [
+      "1089,130,1216,130"
+     ],
+     null
+    ],
+    "fonts.Noto Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans CJK JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.OpenSymbol": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.STIX Two Math": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.Times New Roman": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Tinos": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Ubuntu": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Unifont": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Verdana": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.WenQuanYi Zen Hei": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.cursive": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.emoji": [
+     [
+      "1090,81,1090,81"
+     ],
+     null
+    ],
+    "fonts.fantasy": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.math": [
+     [
+      "1199,90,1199,90"
+     ],
+     null
+    ],
+    "fonts.monospace": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.sans-serif": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.system-ui": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.ui-sans-serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fontsCheck": [
+     [
+      [
+       true,
+       true,
+       true,
+       true
+      ]
+     ],
+     null
+    ],
+    "fonts_late.Arial": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Arimo": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Caladea": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Cantarell": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Carlito": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Courier New": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.Cousine": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.FreeSans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Georgia": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Helvetica": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.IPAGothic": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Inter": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.JetBrains Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Naskh Arabic": [
+     [
+      "1093,130,1220,130"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans CJK JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.OpenSymbol": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.STIX Two Math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.Times New Roman": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Tinos": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Ubuntu": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Unifont": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Verdana": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.WenQuanYi Zen Hei": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.cursive": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.emoji": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.fantasy": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.monospace": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.sans-serif": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.system-ui": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.ui-sans-serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "gl": [
+     [
+      [
+       "WebGL 1.0",
+       "Mozilla",
+       "Mozilla",
+       2048,
+       28
+      ]
+     ],
+     null
+    ],
+    "hwc": [
+     [
+      4
+     ],
+     null
+    ],
+    "inner": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "languages": [
+     [
+      [
+       "en-US",
+       "en"
+      ]
+     ],
+     null
+    ],
+    "locale": [
+     [
+      "en-US"
+     ],
+     null
+    ],
+    "measure.16px Arimo": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px monospace": [
+     [
+      [
+       186,
+       14.826,
+       5
+      ]
+     ],
+     null
+    ],
+    "measure.16px sans-serif": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px serif": [
+     [
+      [
+       134,
+       15,
+       4
+      ]
+     ],
+     null
+    ],
+    "measure.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px Arimo": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px monospace": [
+     [
+      [
+       192,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px sans-serif": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px serif": [
+     [
+      [
+       140,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "media.audio/flac": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"flac\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mpeg": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"opus\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"vorbis\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/wav": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"hev1.1.6.L93.B0\"": [
+     [
+      ""
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp8\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp9\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "mediaCap.av1": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.h264": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.vp9": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mq.(any-pointer: coarse)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(color-gamut: p3)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(dynamic-range: high)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(forced-colors: active)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(hover: hover)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(inverted-colors: inverted)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(pointer: fine)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(prefers-color-scheme: dark)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-contrast: more)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-reduced-motion: reduce)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mse.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/webm; codecs=\"vp9\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "offlineAudio": [
+     [
+      [
+       44100,
+       4410
+      ]
+     ],
+     null
+    ],
+    "outer": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "platform": [
+     [
+      "Linux x86_64"
+     ],
+     null
+    ],
+    "screen": [
+     [
+      [
+       1400,
+       900,
+       1400,
+       900,
+       24
+      ]
+     ],
+     null
+    ],
+    "scrollbar": [
+     [
+      0
+     ],
+     null
+    ],
+    "syscol.AccentColor": [
+     [
+      "rgb(0, 96, 223)"
+     ],
+     null
+    ],
+    "syscol.ButtonFace": [
+     [
+      "rgb(233, 233, 237)"
+     ],
+     null
+    ],
+    "syscol.ButtonText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Canvas": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.CanvasText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Field": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.GrayText": [
+     [
+      "rgb(109, 109, 109)"
+     ],
+     null
+    ],
+    "syscol.Highlight": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "syscol.HighlightText": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.LinkText": [
+     [
+      "rgb(0, 0, 238)"
+     ],
+     null
+    ],
+    "syscol.Mark": [
+     [
+      "rgb(255, 255, 0)"
+     ],
+     null
+    ],
+    "syscol.SelectedItem": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "touch": [
+     [
+      5
+     ],
+     null
+    ],
+    "tz": [
+     [
+      "Atlantic/Reykjavik"
+     ],
+     null
+    ],
+    "ua": [
+     [
+      "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0"
+     ],
+     null
+    ],
+    "voices": [
+     [
+      0
+     ],
+     null
+    ],
+    "webgl": [
+     [
+      true
+     ],
+     null
+    ],
+    "webgl2": [
+     [
+      false
+     ],
+     null
+    ],
+    "webgpu": [
+     [
+      false
+     ],
+     null
+    ]
+   },
+   "window_geom_final": null
+  },
+  "no-libdbus": {
+   "new_stderr": [
+    "Couldn't load XPCOM.",
+    "XPCOMGlueLoad error for file /opt/tbprobe/dist/tor-browser/Browser/libmozgtk.so:",
+    "libdbus-1.so.3: cannot open shared object file: No such file or directory"
+   ],
+   "probe_stages": [],
+   "px_diff_vs_baseline": 1375790,
+   "started": false,
+   "t_first_chrome_paint": null,
+   "web_visible_diff": {
+    "audio": [
+     [
+      [
+       44100,
+       "suspended",
+       2,
+       0,
+       0.025
+      ]
+     ],
+     null
+    ],
+    "devices": [
+     [
+      "none"
+     ],
+     null
+    ],
+    "dpr": [
+     [
+      2
+     ],
+     null
+    ],
+    "el_b": [
+     [
+      [
+       37,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_h": [
+     [
+      [
+       1384,
+       36,
+       "serif",
+       "32px"
+      ]
+     ],
+     null
+    ],
+    "el_i": [
+     [
+      [
+       180,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_s": [
+     [
+      [
+       51,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "emojiBox": [
+     [
+      [
+       180,
+       85
+      ]
+     ],
+     null
+    ],
+    "fonts.Arial": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Arimo": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Caladea": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Cantarell": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Carlito": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Courier New": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.Cousine": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.FreeSans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Georgia": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Helvetica": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.IPAGothic": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Inter": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.JetBrains Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts.Noto Naskh Arabic": [
+     [
+      "1089,130,1216,130"
+     ],
+     null
+    ],
+    "fonts.Noto Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans CJK JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.OpenSymbol": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.STIX Two Math": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.Times New Roman": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Tinos": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Ubuntu": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Unifont": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Verdana": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.WenQuanYi Zen Hei": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.cursive": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.emoji": [
+     [
+      "1090,81,1090,81"
+     ],
+     null
+    ],
+    "fonts.fantasy": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.math": [
+     [
+      "1199,90,1199,90"
+     ],
+     null
+    ],
+    "fonts.monospace": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.sans-serif": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.system-ui": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.ui-sans-serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fontsCheck": [
+     [
+      [
+       true,
+       true,
+       true,
+       true
+      ]
+     ],
+     null
+    ],
+    "fonts_late.Arial": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Arimo": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Caladea": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Cantarell": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Carlito": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Courier New": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.Cousine": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.FreeSans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Georgia": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Helvetica": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.IPAGothic": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Inter": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.JetBrains Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Naskh Arabic": [
+     [
+      "1093,130,1220,130"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans CJK JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.OpenSymbol": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.STIX Two Math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.Times New Roman": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Tinos": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Ubuntu": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Unifont": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Verdana": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.WenQuanYi Zen Hei": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.cursive": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.emoji": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.fantasy": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.monospace": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.sans-serif": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.system-ui": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.ui-sans-serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "gl": [
+     [
+      [
+       "WebGL 1.0",
+       "Mozilla",
+       "Mozilla",
+       2048,
+       28
+      ]
+     ],
+     null
+    ],
+    "hwc": [
+     [
+      4
+     ],
+     null
+    ],
+    "inner": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "languages": [
+     [
+      [
+       "en-US",
+       "en"
+      ]
+     ],
+     null
+    ],
+    "locale": [
+     [
+      "en-US"
+     ],
+     null
+    ],
+    "measure.16px Arimo": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px monospace": [
+     [
+      [
+       186,
+       14.826,
+       5
+      ]
+     ],
+     null
+    ],
+    "measure.16px sans-serif": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px serif": [
+     [
+      [
+       134,
+       15,
+       4
+      ]
+     ],
+     null
+    ],
+    "measure.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px Arimo": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px monospace": [
+     [
+      [
+       192,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px sans-serif": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px serif": [
+     [
+      [
+       140,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "media.audio/flac": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"flac\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mpeg": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"opus\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"vorbis\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/wav": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"hev1.1.6.L93.B0\"": [
+     [
+      ""
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp8\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp9\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "mediaCap.av1": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.h264": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.vp9": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mq.(any-pointer: coarse)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(color-gamut: p3)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(dynamic-range: high)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(forced-colors: active)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(hover: hover)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(inverted-colors: inverted)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(pointer: fine)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(prefers-color-scheme: dark)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-contrast: more)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-reduced-motion: reduce)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mse.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/webm; codecs=\"vp9\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "offlineAudio": [
+     [
+      [
+       44100,
+       4410
+      ]
+     ],
+     null
+    ],
+    "outer": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "platform": [
+     [
+      "Linux x86_64"
+     ],
+     null
+    ],
+    "screen": [
+     [
+      [
+       1400,
+       900,
+       1400,
+       900,
+       24
+      ]
+     ],
+     null
+    ],
+    "scrollbar": [
+     [
+      0
+     ],
+     null
+    ],
+    "syscol.AccentColor": [
+     [
+      "rgb(0, 96, 223)"
+     ],
+     null
+    ],
+    "syscol.ButtonFace": [
+     [
+      "rgb(233, 233, 237)"
+     ],
+     null
+    ],
+    "syscol.ButtonText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Canvas": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.CanvasText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Field": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.GrayText": [
+     [
+      "rgb(109, 109, 109)"
+     ],
+     null
+    ],
+    "syscol.Highlight": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "syscol.HighlightText": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.LinkText": [
+     [
+      "rgb(0, 0, 238)"
+     ],
+     null
+    ],
+    "syscol.Mark": [
+     [
+      "rgb(255, 255, 0)"
+     ],
+     null
+    ],
+    "syscol.SelectedItem": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "touch": [
+     [
+      5
+     ],
+     null
+    ],
+    "tz": [
+     [
+      "Atlantic/Reykjavik"
+     ],
+     null
+    ],
+    "ua": [
+     [
+      "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0"
+     ],
+     null
+    ],
+    "voices": [
+     [
+      0
+     ],
+     null
+    ],
+    "webgl": [
+     [
+      true
+     ],
+     null
+    ],
+    "webgl2": [
+     [
+      false
+     ],
+     null
+    ],
+    "webgpu": [
+     [
+      false
+     ],
+     null
+    ]
+   },
+   "window_geom_final": null
+  },
+  "no-locale-data": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "async",
+    "sync",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.3723,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-locale-data-LANG": {
+   "new_stderr": [
+    "\tUsing the fallback 'C' locale.",
+    "\tUsing the fallback 'C' locale.: 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "(Tor Browser:N): Gtk-WARNING **: 20:50:09.N: Locale not supported by C library.",
+    "[N, Main Thread] WARNING: Locale not supported by C library."
+   ],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.0329,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-localtime": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.3144,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-machine-id": {
+   "new_stderr": [
+    "** (Tor Browser:N): WARNING **: 20:46:51.N: Failed to create DBus proxy for org.a11y.Bus: Cannot spawn a message bus without a machine-id: Unable to load /var/lib/dbus/machine-id or /etc/machine-id: Failed to open file ?/var/lib/dbus/machine-id?: No such file or directory",
+    ": 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "[Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Cannot spawn a message bus without a machine-id: Unable to load /var/lib/dbus/machine-id or /etc/machine-id: Failed to open file \u201c/var/lib/dbus/machine-id\u201d: No such file or directory"
+   ],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.2226,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-mime": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.0813,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-os-release": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "async",
+    "sync",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.1978,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-passwd-file": {
+   "new_stderr": [
+    "** (Tor Browser:N): WARNING **: 20:53:34.N: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line ?dbus-launch --autolaunch=86bc6de5ee66085fd19c8d780ef28d86 --binary-syntax --close-stderr?: Child process exited with code 1",
+    ": 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "[Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line \u201cdbus-launch --autolaunch=86bc6de5ee66085fd19c8d780ef28d86 --binary-syntax --close-stderr\u201d: Child process exited with code 1"
+   ],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 0.9885,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-procfs": {
+   "new_stderr": [
+    "Couldn't find the application directory."
+   ],
+   "probe_stages": [],
+   "px_diff_vs_baseline": 1375790,
+   "started": false,
+   "t_first_chrome_paint": null,
+   "web_visible_diff": {
+    "audio": [
+     [
+      [
+       44100,
+       "suspended",
+       2,
+       0,
+       0.025
+      ]
+     ],
+     null
+    ],
+    "devices": [
+     [
+      "none"
+     ],
+     null
+    ],
+    "dpr": [
+     [
+      2
+     ],
+     null
+    ],
+    "el_b": [
+     [
+      [
+       37,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_h": [
+     [
+      [
+       1384,
+       36,
+       "serif",
+       "32px"
+      ]
+     ],
+     null
+    ],
+    "el_i": [
+     [
+      [
+       180,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "el_s": [
+     [
+      [
+       51,
+       21,
+       "Arimo",
+       "13.3333px"
+      ]
+     ],
+     null
+    ],
+    "emojiBox": [
+     [
+      [
+       180,
+       85
+      ]
+     ],
+     null
+    ],
+    "fonts.Arial": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Arimo": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.Caladea": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Cantarell": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Carlito": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Courier New": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.Cousine": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.DejaVu Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.FreeSans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Georgia": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Helvetica": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.IPAGothic": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Inter": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.JetBrains Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Liberation Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts.Noto Naskh Arabic": [
+     [
+      "1089,130,1216,130"
+     ],
+     null
+    ],
+    "fonts.Noto Sans": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans CJK JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts.Noto Sans Mono": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Noto Serif JP": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.OpenSymbol": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.STIX Two Math": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.Times New Roman": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Tinos": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.Ubuntu": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Unifont": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.Verdana": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.WenQuanYi Zen Hei": [
+     [
+      "1076,106,1186,105"
+     ],
+     null
+    ],
+    "fonts.cursive": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.emoji": [
+     [
+      "1090,81,1090,81"
+     ],
+     null
+    ],
+    "fonts.fantasy": [
+     [
+      "1262,110,1262,110"
+     ],
+     null
+    ],
+    "fonts.math": [
+     [
+      "1199,90,1199,90"
+     ],
+     null
+    ],
+    "fonts.monospace": [
+     [
+      "1076,106,1076,106"
+     ],
+     null
+    ],
+    "fonts.sans-serif": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fonts.system-ui": [
+     [
+      "1235,105,1235,105"
+     ],
+     null
+    ],
+    "fonts.ui-sans-serif": [
+     [
+      "1186,105,1186,105"
+     ],
+     null
+    ],
+    "fontsCheck": [
+     [
+      [
+       true,
+       true,
+       true,
+       true
+      ]
+     ],
+     null
+    ],
+    "fonts_late.Arial": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Arimo": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.Caladea": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Cantarell": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Carlito": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Courier New": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.Cousine": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.DejaVu Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.FreeSans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Georgia": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Helvetica": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.IPAGothic": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Inter": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.JetBrains Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Liberation Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Color Emoji": [
+     [
+      "1240,106,1374,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Naskh Arabic": [
+     [
+      "1093,130,1220,130"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans CJK JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans JP": [
+     [
+      "1326,105,1326,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Sans Mono": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Noto Serif JP": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.OpenSymbol": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.STIX Two Math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.Times New Roman": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Tinos": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Ubuntu": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Unifont": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.Verdana": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.WenQuanYi Zen Hei": [
+     [
+      "1099,106,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.cursive": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.emoji": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.fantasy": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.math": [
+     [
+      "1277,110,1277,110"
+     ],
+     null
+    ],
+    "fonts_late.monospace": [
+     [
+      "1099,106,1099,106"
+     ],
+     null
+    ],
+    "fonts_late.sans-serif": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "fonts_late.system-ui": [
+     [
+      "1259,105,1259,105"
+     ],
+     null
+    ],
+    "fonts_late.ui-sans-serif": [
+     [
+      "1212,105,1212,105"
+     ],
+     null
+    ],
+    "gl": [
+     [
+      [
+       "WebGL 1.0",
+       "Mozilla",
+       "Mozilla",
+       2048,
+       28
+      ]
+     ],
+     null
+    ],
+    "hwc": [
+     [
+      4
+     ],
+     null
+    ],
+    "inner": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "languages": [
+     [
+      [
+       "en-US",
+       "en"
+      ]
+     ],
+     null
+    ],
+    "locale": [
+     [
+      "en-US"
+     ],
+     null
+    ],
+    "measure.16px Arimo": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px monospace": [
+     [
+      [
+       186,
+       14.826,
+       5
+      ]
+     ],
+     null
+    ],
+    "measure.16px sans-serif": [
+     [
+      [
+       139,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure.16px serif": [
+     [
+      [
+       134,
+       15,
+       4
+      ]
+     ],
+     null
+    ],
+    "measure.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px Arimo": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px monospace": [
+     [
+      [
+       192,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px sans-serif": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px serif": [
+     [
+      [
+       140,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "measure_late.16px system-ui": [
+     [
+      [
+       145,
+       14.826,
+       3.963
+      ]
+     ],
+     null
+    ],
+    "media.audio/flac": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"flac\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/mpeg": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"opus\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/ogg; codecs=\"vorbis\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.audio/wav": [
+     [
+      "maybe"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"avc1.640028, mp4a.40.2\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/mp4; codecs=\"hev1.1.6.L93.B0\"": [
+     [
+      ""
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"av01.0.05M.08\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp8\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "media.video/webm; codecs=\"vp9\"": [
+     [
+      "probably"
+     ],
+     null
+    ],
+    "mediaCap.av1": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.h264": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mediaCap.vp9": [
+     [
+      [
+       true,
+       true,
+       false
+      ]
+     ],
+     null
+    ],
+    "mq.(any-pointer: coarse)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(color-gamut: p3)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(dynamic-range: high)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(forced-colors: active)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(hover: hover)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(inverted-colors: inverted)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(pointer: fine)": [
+     [
+      true
+     ],
+     null
+    ],
+    "mq.(prefers-color-scheme: dark)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-contrast: more)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mq.(prefers-reduced-motion: reduce)": [
+     [
+      false
+     ],
+     null
+    ],
+    "mse.audio/mp4; codecs=\"mp4a.40.2\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"av01.0.05M.08\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/mp4; codecs=\"avc1.42E01E\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "mse.video/webm; codecs=\"vp9\"": [
+     [
+      true
+     ],
+     null
+    ],
+    "offlineAudio": [
+     [
+      [
+       44100,
+       4410
+      ]
+     ],
+     null
+    ],
+    "outer": [
+     [
+      [
+       1400,
+       900
+      ]
+     ],
+     null
+    ],
+    "platform": [
+     [
+      "Linux x86_64"
+     ],
+     null
+    ],
+    "screen": [
+     [
+      [
+       1400,
+       900,
+       1400,
+       900,
+       24
+      ]
+     ],
+     null
+    ],
+    "scrollbar": [
+     [
+      0
+     ],
+     null
+    ],
+    "syscol.AccentColor": [
+     [
+      "rgb(0, 96, 223)"
+     ],
+     null
+    ],
+    "syscol.ButtonFace": [
+     [
+      "rgb(233, 233, 237)"
+     ],
+     null
+    ],
+    "syscol.ButtonText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Canvas": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.CanvasText": [
+     [
+      "rgb(0, 0, 0)"
+     ],
+     null
+    ],
+    "syscol.Field": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.GrayText": [
+     [
+      "rgb(109, 109, 109)"
+     ],
+     null
+    ],
+    "syscol.Highlight": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "syscol.HighlightText": [
+     [
+      "rgb(255, 255, 255)"
+     ],
+     null
+    ],
+    "syscol.LinkText": [
+     [
+      "rgb(0, 0, 238)"
+     ],
+     null
+    ],
+    "syscol.Mark": [
+     [
+      "rgb(255, 255, 0)"
+     ],
+     null
+    ],
+    "syscol.SelectedItem": [
+     [
+      "rgb(51, 153, 255)"
+     ],
+     null
+    ],
+    "touch": [
+     [
+      5
+     ],
+     null
+    ],
+    "tz": [
+     [
+      "Atlantic/Reykjavik"
+     ],
+     null
+    ],
+    "ua": [
+     [
+      "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0"
+     ],
+     null
+    ],
+    "voices": [
+     [
+      0
+     ],
+     null
+    ],
+    "webgl": [
+     [
+      true
+     ],
+     null
+    ],
+    "webgl2": [
+     [
+      false
+     ],
+     null
+    ],
+    "webgpu": [
+     [
+      false
+     ],
+     null
+    ]
+   },
+   "window_geom_final": null
+  },
+  "no-pulse": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "async",
+    "sync",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.2573,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-resolver-conf": {
+   "new_stderr": [],
+   "probe_stages": [
+    "sync",
+    "script-started",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.2837,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-sysfs": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 0.9018,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-system-fonts": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.4573,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "no-xdg": {
+   "new_stderr": [],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 0.9605,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "passwd-without-user": {
+   "new_stderr": [
+    "** (Tor Browser:N): WARNING **: 20:53:19.N: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line ?dbus-launch --autolaunch=86bc6de5ee66085fd19c8d780ef28d86 --binary-syntax --close-stderr?: Child process exited with code 1",
+    ": 'glib warning', file toolkit/xre/nsSigHandlers.cpp:N",
+    "[Parent N, Main Thread] WARNING: Failed to create DBus proxy for org.a11y.Bus: Error spawning command line \u201cdbus-launch --autolaunch=86bc6de5ee66085fd19c8d780ef28d86 --binary-syntax --close-stderr\u201d: Child process exited with code 1"
+   ],
+   "probe_stages": [
+    "script-started",
+    "sync",
+    "async",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 0.9713,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  },
+  "plain-chroot": {
+   "new_stderr": [
+    "[N] Sandbox: CanCreateUserNamespace() clone() failure: EPERM"
+   ],
+   "probe_stages": [
+    "script-started",
+    "async",
+    "sync",
+    "late"
+   ],
+   "px_diff_vs_baseline": 0,
+   "started": true,
+   "t_first_chrome_paint": 1.0083,
+   "web_visible_diff": {},
+   "window_geom_final": "1400x985+0+0"
+  }
+ }
+}

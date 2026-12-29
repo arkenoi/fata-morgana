@@ -1,0 +1,4 @@
+#!/bin/sh
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. /usr/lib/qtb-test/lib.sh
+say "qubesdb-rm args=[$*] uid=$(id -u)"

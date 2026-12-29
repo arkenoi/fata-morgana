@@ -1,0 +1,16 @@
+# What QTB_LEAN=1 leaves out of the image: the Mesa software renderer (and
+# LLVM with it) and the system FFmpeg.  A traced run in the pool with these
+# paths hidden shows what the browser needs when they are not there.
+# The GL dispatch libraries (libGL, libEGL, libgbm, libglapi) stay: GTK and
+# the X server's glamor module link against them.
+/usr/lib/x86_64-linux-gnu/libGLX_mesa.so*
+/usr/lib/x86_64-linux-gnu/libEGL_mesa.so*
+/usr/lib/x86_64-linux-gnu/libgallium-*.so
+/usr/lib/x86_64-linux-gnu/dri
+/usr/lib/x86_64-linux-gnu/gbm
+/usr/lib/x86_64-linux-gnu/libLLVM*.so*
+/usr/lib/x86_64-linux-gnu/libavcodec.so*
+/usr/lib/x86_64-linux-gnu/libavutil.so*
+/usr/lib/x86_64-linux-gnu/libswresample.so*
+/usr/share/glvnd/egl_vendor.d/50_mesa.json
+/usr/share/drirc.d

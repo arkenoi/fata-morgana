@@ -1,0 +1,30 @@
+{
+ "regular_files_and_dirs": 319,
+ "unique_regular_files": 284,
+ "total_bytes_unique_regular_files": 357512300,
+ "packages": 167,
+ "pseudo_fs_paths": 37,
+ "executed": [
+  "/bin/sh",
+  "/lib64/ld-linux-x86-64.so.2",
+  "/opt/tbprobe/dist/tor-browser/Browser/abicheck",
+  "/opt/tbprobe/dist/tor-browser/Browser/firefox",
+  "/opt/tbprobe/dist/tor-browser/Browser/firefox.real",
+  "/opt/tbprobe/dist/tor-browser/Browser/glxtest",
+  "/usr/bin/dbus-daemon",
+  "/usr/bin/dbus-launch",
+  "/usr/bin/dirname"
+ ],
+ "bytes_shared_libraries": 355447446,
+ "bytes_fonts": 630021,
+ "logs": [
+  "$TBPROBE_BUILD/logs/c1-strace-fresh/strace.txt",
+  "$TBPROBE_BUILD/logs/c2-strace-later/strace.txt"
+ ],
+ "excluded_prefixes": [
+  "/opt/tbprobe/dist/tor-browser",
+  "/dev/shm/tbprobe-run",
+  "/dev/shm/tbprobe-prof",
+  "$TBPROBE_BUILD"
+ ]
+}

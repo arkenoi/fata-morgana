@@ -1,0 +1,3 @@
+# Control of tests/audio-check.sh and tests/probe-parity.sh: hide the sound
+# server, so that the browser finds no audio device.
+/usr/bin/pulseaudio

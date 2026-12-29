@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in for the qubes.SetMonitorLayout service of the bench guest: R4.3
+# calls it right after it has started the GUI daemon, with one line
+# "W H X Y [W_MM H_MM]" per monitor on stdin.  The real service resizes the
+# X screen; the test only wants to see that the call arrives.
+cat > /run/qtb-test/monitor-layout

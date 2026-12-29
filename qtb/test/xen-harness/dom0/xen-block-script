@@ -1,0 +1,25 @@
+#!/bin/sh
+# Minimal stand-in for /etc/xen/scripts/block (the distro one needs bash,
+# udev helpers and locking we do not ship).  libxl runs it with
+# XENBUS_PATH=backend/vbd/<domid>/<devid> and "add" / "remove".
+# Supports: an existing block device, or a regular file (attached to a loop
+# device).  Writes the "physical-device" node blkback waits for.
+PATH=/usr/lib/xen-4.17/bin:/usr/sbin:/usr/bin:/sbin:/bin
+case "$1" in
+add)
+    p=$(xenstore-read "$XENBUS_PATH/params")
+    mode=$(xenstore-read "$XENBUS_PATH/mode" 2>/dev/null)
+    if [ -f "$p" ]; then
+        loop=$(losetup -f) || { xenstore-write "$XENBUS_PATH/hotplug-error" "no free loop device" "$XENBUS_PATH/hotplug-status" error; exit 1; }
+        if [ "$mode" = w ]; then losetup "$loop" "$p"; else losetup -r "$loop" "$p"; fi
+        xenstore-write "$XENBUS_PATH/node" "$loop"
+        p=$loop
+    fi
+    mm=$(stat -L -c '%t:%T' "$p") || { xenstore-write "$XENBUS_PATH/hotplug-error" "cannot stat $p" "$XENBUS_PATH/hotplug-status" error; exit 1; }
+    xenstore-write "$XENBUS_PATH/physical-device" "$mm" "$XENBUS_PATH/hotplug-status" connected
+    ;;
+remove)
+    loop=$(xenstore-read "$XENBUS_PATH/node" 2>/dev/null) && losetup -d "$loop" 2>/dev/null
+    ;;
+esac
+exit 0

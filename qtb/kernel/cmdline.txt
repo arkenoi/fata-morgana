@@ -1,0 +1,134 @@
+# Recommended kernel command line for the qtb launcher kernel (Linux 6.18.71,
+# Xen PVH domU on Qubes R4.3). One parameter per block, with the reason and how
+# it was verified:
+#   [doc]    present in Documentation/admin-guide/kernel-parameters.txt of 6.18.71
+#   [src]    not in that file; verified in the named source file of 6.18.71
+#   [xen]    seen working in a real Xen 4.17 PVH domU (xen-test/run-xen.sh)
+#
+# The machine-readable form is qubes-kernel-dir/default-kernelopts-*.txt; this
+# file is the rationale. Lines starting with '#' are comments.
+
+# ---- the command line -------------------------------------------------------
+root=/dev/xvda ro rootfstype=erofs console=hvc0 quiet xen_privcmd.unrestricted xen_gntalloc.limit=1073741824 page_alloc.shuffle=1 clocksource=tsc swiotlb=noforce
+
+# ---- why each parameter is there --------------------------------------------
+#
+# root=/dev/xvda                                                   [doc][xen]
+#   The launcher image is one erofs file system directly on the Qubes root
+#   volume (xvda), no partition table (the kernel has no partition parsers),
+#   no initramfs, no device-mapper. blkfront is built in and the kernel itself
+#   waits for the disk: xenbus_probe_frontend.c:boot_wait_for_devices() is a
+#   late_initcall that blocks until every frontend with a driver is connected.
+#   Therefore NO "rootwait": verified to mount without it, and a missing disk
+#   then panics at once (and the VM is destroyed) instead of hanging forever.
+#
+# ro                                                               [doc]
+#   erofs is read-only anyway; "ro" keeps the kernel from even trying rw.
+#
+# rootfstype=erofs                                                 [doc][xen]
+#   Mount with the right driver at the first attempt instead of walking the
+#   list of registered file systems (ext4, squashfs, erofs) and reading the
+#   superblock once per candidate. Use rootfstype=squashfs for a squashfs image.
+#
+# console=hvc0                                                     [doc][xen]
+#   The Xen PV console. Without it the only console is the VT dummy console
+#   and neither kernel messages nor init's stdout reach dom0's
+#   /var/log/xen/console/guest-<name>.log.
+#
+# quiet                                                            [doc][xen]
+#   Console loglevel 4: only warnings and errors are written to hvc0 during
+#   boot. Every console line is a hypercall plus work for xenconsoled in dom0,
+#   but the guest only waits when the 2048-byte output ring is full, and on
+#   the bench boots with and without "quiet" took the same time (README). It
+#   stays because it costs nothing and keeps dom0's console log short.
+#   The full log stays in the ring buffer (dmesg). Expect exactly three lines
+#   at every boot, they are harmless (see README, "ACPI without PCI"):
+#     ACPI Error: AE_BAD_PARAMETER, During Region initialization
+#     ACPI: Unable to load the System Description Tables
+#     ACPI Error: Could not remove SCI handler
+#
+# xen_privcmd.unrestricted                                         [src][xen]
+#   REQUIRED for qrexec and the GUI agent. drivers/xen/privcmd.c of 6.18.71
+#   refuses hypercalls from an unprivileged domU with EPERM unless this is set
+#   (module_param "unrestricted"; built-in prefix xen_privcmd). Qubes' libvchan
+#   calls xc_evtchn_status() in libvchan_is_open(); when that fails every vchan
+#   looks disconnected. Qubes R4.3 has it in its default kernelopts_common.
+#   It is ignored when the kernel is locked down, which is why the lockdown
+#   LSM is not built.
+#
+# xen_gntalloc.limit=1073741824                                    [src][xen]
+#   /dev/xen/gntalloc refuses to hand out more than "limit" grant references
+#   in total; the default is 1024 = 4 MiB of shared pages, less than one
+#   full-HD window (the Qubes GUI agent shares window contents page by page).
+#   A stock Qubes VM raises it from user space by writing the same value to
+#   /sys/module/xen_gntalloc/parameters/limit; doing it here saves the launcher
+#   that step. drivers/xen/gntalloc.c: module_param(limit, int, 0644).
+#
+# page_alloc.shuffle=1                                             [doc]
+#   Turns on CONFIG_SHUFFLE_PAGE_ALLOCATOR (built in, but off unless asked
+#   for). Boot cost: below measurement noise (see README).
+#
+# clocksource=tsc                                                  [doc]
+#   What every Qubes kernel package puts into its default kernelopts. Qubes
+#   runs VMs with a native, non-emulated, invariant TSC; with it clock_gettime
+#   stays entirely in the vDSO. On such a host the kernel picks "tsc" by itself
+#   (arch/x86/xen/time.c lowers the rating of the "xen" clocksource to 299,
+#   below tsc's 300, when the TSC is constant, nonstop and never emulated);
+#   the parameter makes that choice independent of the detection.
+#
+# swiotlb=noforce                                                  [doc]
+#   Never allocate the software IO TLB. A guest whose memory map reaches above
+#   4 GiB (Qubes: maxmem of roughly 3.5 GiB or more) otherwise reserves a 64 MiB
+#   bounce buffer at boot ("software IO TLB: mapped ... (64MB)", seen under
+#   QEMU with 4 GiB). Nothing in this kernel can use it: no PCI, no device
+#   doing DMA; the Xen frontends use grants. Replaces Qubes' "swiotlb=2048".
+#
+# ---- added by Qubes itself ----------------------------------------------------
+#
+# systemd.machine_id=<uuid>
+#   Prepended by qubesd for Linux qubes. A parameter with a dot whose prefix is
+#   not a built-in module is ignored silently by the kernel (init/main.c,
+#   unknown_bootoption) and is not passed to init.
+#
+# ---- to be set by the image, not here -----------------------------------------
+#
+# init=<path>                                                      [doc]
+#   Without it the kernel tries /sbin/init, /etc/init, /bin/init, /bin/sh.
+#   Point it at the launcher's PID 1 if that lives elsewhere.
+#
+# ---- deliberately NOT on the command line -------------------------------------
+#
+# mitigations=        default (auto). Boot time is the same with
+#                     mitigations=off (measured): the retpoline and return
+#                     thunk sites are rewritten at boot either way.
+# init_on_alloc=      built-in default 1. init_on_free= built-in default 0:
+#                     with 1 the kernel zeroes all RAM while booting (measured:
+#                     about doubles the kernel boot at 1 GiB, 4x at 4 GiB).
+# hardened_usercopy=  built-in default on; no boot cost measured.
+# random.trust_cpu=   default on since 6.2; with RDRAND/RDSEED the CRNG is ready
+#                     before init starts. On a CPU without RDRAND it is NOT
+#                     (seen on the test bench's qemu64 CPU): getrandom() then
+#                     blocks until the kernel has collected jitter entropy.
+# xen_scrub_pages=    default 1 (scrub pages before giving them back to Xen;
+#                     Xen does not scrub pages freed by a live domain). Only
+#                     matters when the balloon is used at all, see README
+#                     ("Memory: set maxmem to 0").
+# panic=              CONFIG_PANIC_TIMEOUT=-1 and CONFIG_PANIC_ON_OOPS=y are
+#                     built in: an oops or panic reboots at once, and Qubes
+#                     destroys a VM that reboots.
+# maxcpus=1 / nosmp   measured on the Xen bench (emulated; its CPU lacks a
+#                     constant TSC, which inflates bringing up a CPU): init
+#                     starts about 40 % earlier with one CPU, but bringing the
+#                     second CPU up afterwards from user space took far longer
+#                     than doing it during boot. Not recommended without a
+#                     measurement on hardware.
+# rootwait            not needed, see root=.
+# nomodeset, rd_NO_PLYMOUTH, plymouth.enable=, rd.plymouth.enable=
+#                     Qubes' built-in defaults. Meaningless here (no DRM, no
+#                     initramfs). nomodeset and rd_NO_PLYMOUTH would be handed
+#                     to init as arguments. Shipping
+#                     default-kernelopts-common.txt removes all of them.
+# transparent_hugepage=, nokaslr, kaslr, lpj=, tsc=, noapic, acpi=
+#                     either compiled out, without effect under Xen PVH direct
+#                     boot (KASLR, see README), or harmful (acpi=off would
+#                     lose the MADT and with it all CPUs but one).

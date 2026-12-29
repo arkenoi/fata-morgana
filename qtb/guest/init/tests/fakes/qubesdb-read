@@ -1,0 +1,18 @@
+#!/bin/sh
+# Stand-in for qubesdb-read (one path): prints the value like the real one
+# and exits with 2 if the path does not exist.
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. /usr/lib/qtb-test/lib.sh
+say "qubesdb-read args=[$*] uid=$(id -u)"
+case "${QDB_READ_MODE:-ok}" in
+    hang) exec "$T/tprobe" pause ;;
+    absent) exit 2 ;;
+    fail) exit 1 ;;
+esac
+if [ "$1" = /keyboard-layout ] && [ -n "${QDB_LAYOUT_NOW:-}" ]; then
+    echo "$QDB_LAYOUT_NOW"
+    exit 0
+fi
+value=$(sed -n "s|^${1#/} = ||p" /etc/qtb-test/qdb.txt | head -1)
+[ -n "$value" ] || exit 2
+echo "$value"

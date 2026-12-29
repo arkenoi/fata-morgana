@@ -1,0 +1,4 @@
+#!/bin/sh
+# Test service: shows who a qrexec service runs as and what the agent put
+# in its environment.  Only in the test image.
+echo "service uid=$(id -u) gid=$(id -g) groups=$(id -G | tr ' ' ',') name=$QREXEC_SERVICE_FULL_NAME from=$QREXEC_REMOTE_DOMAIN home=$HOME"

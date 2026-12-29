@@ -1,0 +1,4 @@
+#!/bin/sh
+# dom0 qrexec service used by the bench self-test (guest -> dom0 call).
+echo "dom0-test.Echo: service=$QREXEC_SERVICE_FULL_NAME from=$QREXEC_REMOTE_DOMAIN arg=${1:-}"
+exec cat

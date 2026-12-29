@@ -1,0 +1,796 @@
+#!/usr/bin/python3 -I
+"""qtb-muxd: server side of the qtb mux protocol, version 1.
+
+Runs in the tor qube as the qrexec service qtb.SocksMux. Standard input and
+output are the channel to one browser qube. Every stream that the browser
+qube opens becomes one connection to tor's SOCKS unix socket, and bytes are
+passed through unchanged, so tor sees each of Tor Browser's connections with
+its own SOCKS credentials.
+
+Everything read from standard input comes from a qube that must be assumed
+hostile. The rules this program follows:
+
+  * A frame is checked completely before it has any effect. Anything the
+    protocol does not allow ends the session: all tor connections are
+    closed and the process exits with status 1.
+  * Nothing is stored without a limit. Per stream at most WINDOW bytes wait
+    for tor; output for the browser qube stops being produced when the qube
+    does not read it; input stops being read when even control frames pile
+    up; a source qube gets at most MAX_SESSIONS_PER_SOURCE sessions (or what
+    --sessions says), and a
+    session that has not sent its greeting after HANDSHAKE_TIMEOUT seconds
+    is closed.
+  * Payload is never interpreted and never logged. A session that starts and
+    ends as it should is not logged either: a line per browser would tell
+    anyone who reads this qube's journal later when a browser was used, for
+    how long and for how much traffic. Logged are a session that ends
+    because of a violation or an error, one that is refused, and the first
+    connection of a session that tor's socket does not take. --verbose adds
+    a line with counters at the start and at the end of every session.
+  * No exception escapes: every callback runs under Session._guard.
+
+Usage:
+  qtb-muxd [--verbose] [--socks PATH]
+                              serve one session on stdin/stdout
+  qtb-muxd --probe [--socks PATH]
+                              check that tor answers a SOCKS5 handshake
+                              with username/password on the socket
+
+The socket path is taken from --socks, else from the environment variable
+QTB_SOCKS_PATH, else it is /run/tor/qtb-socks.sock. Positional arguments are
+rejected on purpose: qrexec passes the caller's service argument as argv[1],
+and a caller must not be able to choose what this program connects to.
+
+Python standard library only. Protocol: DESIGN.md section 7 and README.md
+next to this file.
+"""
+
+import asyncio
+import collections
+import errno
+import fcntl
+import itertools
+import os
+import re
+import signal
+import socket
+import stat
+import struct
+import sys
+
+MAGIC = b"QTBMUX1\n"
+HEADER = struct.Struct("<IBBH")  # stream id, type, flags, payload length
+HEADER_LEN = HEADER.size
+MAX_PAYLOAD = 16384
+WINDOW = 262144
+MAX_STREAMS = 256
+
+T_OPEN, T_DATA, T_EOF, T_RESET, T_WINDOW = 1, 2, 3, 4, 5
+PAYLOAD_RULE = {  # type -> exact payload length, or None for "up to MAX"
+    T_OPEN: 0, T_DATA: None, T_EOF: 0, T_RESET: 0, T_WINDOW: 4,
+}
+
+# Credit is returned in steps, not per frame. Must not exceed WINDOW.
+CREDIT_STEP = WINDOW // 4
+
+# Bytes queued for the browser qube above which no tor connection is read.
+# Reading resumes below half of it.
+OUT_DATA_LIMIT = 256 * 1024
+# Above this (only control frames can push it there) the browser qube is not
+# reading its side; its own input is left alone until it does.
+OUT_HARD_LIMIT = 1024 * 1024
+
+READ_SIZE = 65536
+IOV_MAX = 1024
+
+# DATA that waits for tor is kept in chunks of up to this size, however
+# small the frames were that brought it. One queue entry per frame would
+# cost about 56 bytes of interpreter overhead for a two-byte payload, and a
+# hostile qube could turn the 64 MiB that 256 full windows may hold into
+# almost 2 GiB.
+RX_CHUNK = 65536
+
+DEFAULT_SOCKS_PATH = "/run/tor/qtb-socks.sock"
+
+# One browser qube needs one session; the second covers the moment in which
+# a replaced session has not gone away yet. Without a limit a hostile qube
+# could keep as many idle Python processes alive in the tor qube as qrexec
+# lets it open calls. A qube that holds several browsers (gvpool's backend)
+# needs one for each: --sessions.
+MAX_SESSIONS_PER_SOURCE = 2
+
+# Seconds a session may take to send its greeting. qtb-socks queues it in the
+# moment it starts the qrexec call, so it is the first data here; a caller that
+# sends nothing would otherwise keep a session slot and a Python process for
+# as long as it likes. Not a protocol rule: the greeting itself is unchanged.
+HANDSHAKE_TIMEOUT = 10.0
+
+EXIT_OK, EXIT_VIOLATION, EXIT_SETUP, EXIT_INTERNAL = 0, 1, 2, 3
+
+
+def log(text):
+    """One line on stderr; qrexec sends a service's stderr to the journal.
+
+    Written to the descriptor: sys.stderr is None if descriptor 2 was
+    closed when the interpreter started.
+    """
+    try:
+        os.write(2, ("qtb-muxd: %s\n" % text).encode("ascii", "replace"))
+    except OSError:
+        pass  # a log that cannot be written is no reason to stop
+
+
+class Violation(Exception):
+    """The peer broke the protocol. The message is the reason for the log."""
+
+
+class Stream:
+    """One stream: one connection to tor."""
+
+    __slots__ = ("sid", "sock", "rx", "rx_len", "rx_credit", "tx_out",
+                 "eof_rcvd", "eof_sent", "shut", "reading", "writing")
+
+    def __init__(self, sid, sock):
+        self.sid = sid
+        self.sock = sock
+        self.rx = collections.deque()  # DATA from the browser, not yet at tor
+        self.rx_len = 0
+        self.rx_credit = 0    # DATA passed to tor, credit not yet returned
+        self.tx_out = 0       # DATA sent to the browser, not yet credited
+        self.eof_rcvd = False  # the browser sent EOF
+        self.eof_sent = False  # tor closed its side; EOF frame sent
+        self.shut = False      # the browser's EOF was passed on to tor
+        self.reading = False   # event loop watches sock for reading
+        self.writing = False   # event loop watches sock for writing
+
+
+class Session:
+    """One mux session on a pair of non-blocking descriptors."""
+
+    def __init__(self, loop, in_fd, out_fd, socks_path, label="session"):
+        self.loop = loop
+        self.label = label        # what the log calls this session
+        self.in_fd = in_fd
+        self.out_fd = out_fd
+        self.socks_path = socks_path
+        self.done = loop.create_future()
+        self.exit_code = None
+        self.reason = None
+
+        self.inbuf = bytearray()
+        self.greeted = False
+        self.greeting_timer = None
+        self.in_watched = False
+        self.out = collections.deque()
+        self.out_len = 0
+        self.out_watched = False
+
+        self.streams = {}
+        self.last_id = 0          # highest stream id ever opened
+        self.blocked = set()      # streams not read because out is full
+
+        self.n_opened = 0
+        self.n_refused = 0        # OPEN beyond MAX_STREAMS
+        self.n_connect_failed = 0
+        self.connect_errno = 0
+        self.bytes_up = 0         # browser to tor
+        self.bytes_down = 0
+
+    # ---- start and end ----
+
+    def start(self):
+        # Not under the guard: a descriptor that the event loop cannot watch
+        # is a set-up mistake for the caller to report, not an internal error.
+        self.loop.add_reader(self.in_fd, self._guard, self._on_input)
+        self.in_watched = True
+        self.greeting_timer = self.loop.call_later(
+            HANDSHAKE_TIMEOUT, self._guard, self._greeting_overdue)
+        self._guard(self._greet)
+
+    def _greet(self):
+        self.out.append(MAGIC)
+        self.out_len = len(MAGIC)
+        self._flush()
+
+    def _greeting_overdue(self):
+        if not self.greeted:
+            raise Violation("no greeting within %g s" % HANDSHAKE_TIMEOUT)
+
+    def end(self, code, reason):
+        """Close everything. Safe to call more than once."""
+        if self.exit_code is not None:
+            return
+        self.exit_code = code
+        self.reason = reason
+        if self.greeting_timer is not None:
+            self.greeting_timer.cancel()
+        for st in list(self.streams.values()):
+            self._drop(st)
+        if self.in_watched:
+            self.loop.remove_reader(self.in_fd)
+            self.in_watched = False
+        if self.out_watched:
+            self.loop.remove_writer(self.out_fd)
+            self.out_watched = False
+        self.out.clear()
+        self.out_len = 0
+        self.inbuf = bytearray()
+        if not self.done.done():
+            self.done.set_result(None)
+
+    def _guard(self, func, *args):
+        """Run a callback; turn every failure into the end of the session."""
+        if self.exit_code is not None:
+            return
+        try:
+            func(*args)
+        except Violation as exc:
+            self.end(EXIT_VIOLATION, "protocol violation: %s" % exc)
+        except Exception as exc:  # pylint: disable=broad-except
+            # A bug, not an attack that was understood. Name the exception
+            # type and where it was raised; never its message, which could
+            # carry bytes from the peer.
+            tb = exc.__traceback__
+            while tb is not None and tb.tb_next is not None:
+                tb = tb.tb_next
+            where = tb.tb_lineno if tb is not None else 0
+            self.end(EXIT_INTERNAL, "internal error: %s at line %d"
+                     % (type(exc).__name__, where))
+
+    # ---- output to the browser qube ----
+
+    def _send(self, sid, typ, payload=b""):
+        self.out.append(HEADER.pack(sid, typ, 0, len(payload)))
+        if payload:
+            self.out.append(payload)
+        self.out_len += HEADER_LEN + len(payload)
+
+    def _flush(self):
+        while self.out:
+            try:
+                n = os.writev(self.out_fd,
+                              list(itertools.islice(self.out, IOV_MAX)))
+            except (BlockingIOError, InterruptedError):
+                break
+            except OSError:
+                self.end(EXIT_OK, "browser qube went away (write)")
+                return
+            self.out_len -= n
+            while n > 0:
+                head = self.out[0]
+                if n >= len(head):
+                    n -= len(head)
+                    self.out.popleft()
+                else:
+                    self.out[0] = head[n:]
+                    n = 0
+        if self.out and not self.out_watched:
+            self.loop.add_writer(self.out_fd, self._guard, self._flush)
+            self.out_watched = True
+        elif not self.out and self.out_watched:
+            self.loop.remove_writer(self.out_fd)
+            self.out_watched = False
+        if self.blocked and self.out_len < OUT_DATA_LIMIT // 2:
+            blocked, self.blocked = self.blocked, set()
+            for st in blocked:
+                self._watch_read(st)
+        if not self.in_watched and self.out_len < OUT_HARD_LIMIT // 2:
+            self.loop.add_reader(self.in_fd, self._guard, self._on_input)
+            self.in_watched = True
+            # Frames that were already read are still waiting in inbuf.
+            self.loop.call_soon(self._guard, self._resume_input)
+
+    # ---- input from the browser qube ----
+
+    def _on_input(self):
+        try:
+            data = os.read(self.in_fd, READ_SIZE)
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError:
+            self.end(EXIT_OK, "browser qube went away (read)")
+            return
+        if not data:
+            self.end(EXIT_OK, "end of input")
+            return
+        self.inbuf += data
+        self._parse()
+        if self.exit_code is None:
+            self._flush()
+
+    def _resume_input(self):
+        self._parse()
+        if self.exit_code is None:
+            self._flush()
+
+    def _parse(self):
+        buf = self.inbuf
+        pos = 0
+        if not self.greeted:
+            if not MAGIC.startswith(bytes(buf[:len(MAGIC)])):
+                raise Violation("bad magic")
+            if len(buf) < len(MAGIC):
+                return
+            self.greeted = True
+            pos = len(MAGIC)
+        end = len(buf)
+        try:
+            with memoryview(buf) as view:
+                while end - pos >= HEADER_LEN:
+                    if self.out_len > OUT_HARD_LIMIT:
+                        self._pause_input()
+                        break
+                    sid, typ, flags, length = HEADER.unpack_from(view, pos)
+                    self._check_header(sid, typ, flags, length)
+                    if end - pos < HEADER_LEN + length:
+                        break
+                    start = pos + HEADER_LEN
+                    # The view must not outlive this iteration: the buffer
+                    # cannot be shortened while a view of it exists.
+                    with view[start:start + length] as payload:
+                        self._frame(sid, typ, payload)
+                    pos = start + length
+                    if self.exit_code is not None:
+                        return
+        finally:
+            if self.exit_code is None:
+                del buf[:pos]
+
+    def _pause_input(self):
+        if self.in_watched:
+            self.loop.remove_reader(self.in_fd)
+            self.in_watched = False
+
+    @staticmethod
+    def _check_header(sid, typ, flags, length):
+        """Everything that can be judged before the payload is complete."""
+        if typ not in PAYLOAD_RULE:
+            raise Violation("unknown frame type")
+        if flags != 0:
+            raise Violation("nonzero flags")
+        if sid == 0:
+            raise Violation("stream id 0")
+        exact = PAYLOAD_RULE[typ]
+        if exact is None:
+            if length > MAX_PAYLOAD:
+                raise Violation("frame too long")
+        elif length != exact:
+            raise Violation("wrong payload length for frame type")
+
+    def _frame(self, sid, typ, payload):
+        if typ == T_OPEN:
+            self._open(sid)
+            return
+        st = self.streams.get(sid)
+        if st is None:
+            # An id that was opened earlier belongs to a stream that is
+            # finished here; the frame was under way when that happened
+            # (for example DATA crossing a RESET). An id that was never
+            # opened is a violation.
+            if sid > self.last_id:
+                raise Violation("frame for a stream that was never opened")
+            return
+        if typ == T_DATA:
+            self._data(st, payload)
+        elif typ == T_EOF:
+            if st.eof_rcvd:
+                raise Violation("second EOF")
+            st.eof_rcvd = True
+            self._after_write(st)
+        elif typ == T_RESET:
+            self._drop(st)
+        else:  # T_WINDOW
+            (credit,) = struct.unpack_from("<I", payload)
+            if credit > st.tx_out:
+                raise Violation("credit for more than was sent")
+            st.tx_out -= credit
+            self._watch_read(st)
+
+    def _open(self, sid):
+        # Ids must increase. That is how "never reused" is enforced without
+        # remembering every id, and it is what lets _frame tell a finished
+        # stream from one that never existed.
+        if sid <= self.last_id:
+            raise Violation("stream id not above the previous one")
+        self.last_id = sid
+        if len(self.streams) >= MAX_STREAMS:
+            self.n_refused += 1
+            self._send(sid, T_RESET)
+            return
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM
+                                 | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC)
+            # On a unix socket this either succeeds at once or fails; a
+            # full backlog is EAGAIN and is treated like any other failure.
+            sock.connect(self.socks_path)
+        except OSError as exc:
+            if sock is not None:
+                sock.close()
+            self.n_connect_failed += 1
+            self.connect_errno = exc.errno or 0
+            if self.n_connect_failed == 1:
+                # Now and not at the end of the session, which can be hours
+                # away: this is why a browser shows its proxy error page.
+                log("%s: cannot connect to tor at %s: %s"
+                    % (self.label, self.socks_path,
+                       errno.errorcode.get(self.connect_errno, "no errno")))
+            self._send(sid, T_RESET)
+            return
+        st = Stream(sid, sock)
+        self.streams[sid] = st
+        self.n_opened += 1
+        self._watch_read(st)
+
+    def _data(self, st, payload):
+        length = len(payload)
+        if st.eof_rcvd:
+            raise Violation("DATA after EOF")
+        # What tor has not taken yet and what was not credited yet both
+        # count: together they are what the sender has outstanding.
+        if st.rx_len + st.rx_credit + length > WINDOW:
+            raise Violation("DATA beyond the window")
+        if length == 0:
+            return
+        sent = 0
+        if st.rx_len == 0:
+            try:
+                sent = st.sock.send(payload)
+            except (BlockingIOError, InterruptedError):
+                sent = 0
+            except OSError:
+                self._reset(st)
+                return
+            self._delivered(st, sent)
+        if sent < length:
+            # The view must be gone before _parse shortens its buffer.
+            with payload[sent:] as rest:
+                if st.rx and len(st.rx[-1]) + len(rest) <= RX_CHUNK:
+                    st.rx[-1] += rest
+                else:
+                    st.rx.append(bytearray(rest))
+            st.rx_len += length - sent
+            if not st.writing:
+                self.loop.add_writer(st.sock, self._guard,
+                                     self._on_tor_writable, st)
+                st.writing = True
+
+    # ---- tor connections ----
+
+    def _delivered(self, st, n):
+        self.bytes_up += n
+        st.rx_credit += n
+        # After its EOF the browser sends no more DATA and needs no credit.
+        if not st.eof_rcvd and st.rx_credit >= CREDIT_STEP:
+            self._send(st.sid, T_WINDOW, struct.pack("<I", st.rx_credit))
+            st.rx_credit = 0
+
+    def _watch_read(self, st):
+        """Start reading from tor if this stream may produce DATA now."""
+        if st.reading or st.eof_sent or st.sid not in self.streams:
+            return
+        if st.tx_out >= WINDOW:
+            return  # resumed by a WINDOW frame
+        if self.out_len >= OUT_DATA_LIMIT:
+            self.blocked.add(st)  # resumed by _flush
+            return
+        self.loop.add_reader(st.sock, self._guard, self._on_tor_readable, st)
+        st.reading = True
+
+    def _unwatch_read(self, st):
+        if st.reading:
+            self.loop.remove_reader(st.sock)
+            st.reading = False
+
+    def _on_tor_readable(self, st):
+        room = WINDOW - st.tx_out
+        if room <= 0:
+            self._unwatch_read(st)
+            return
+        if self.out_len >= OUT_DATA_LIMIT:
+            self._unwatch_read(st)
+            self.blocked.add(st)
+            return
+        try:
+            data = st.sock.recv(min(MAX_PAYLOAD, room))
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError:
+            self._reset(st)
+            self._flush()
+            return
+        if data:
+            st.tx_out += len(data)
+            self.bytes_down += len(data)
+            self._send(st.sid, T_DATA, data)
+        else:
+            st.eof_sent = True
+            self._unwatch_read(st)
+            self._send(st.sid, T_EOF)
+            self._finish_if_done(st)
+        self._flush()
+
+    def _on_tor_writable(self, st):
+        while st.rx:
+            chunk = st.rx[0]
+            try:
+                n = st.sock.send(chunk)
+            except (BlockingIOError, InterruptedError):
+                break
+            except OSError:
+                self._reset(st)
+                self._flush()
+                return
+            if n < len(chunk):
+                del chunk[:n]
+            else:
+                st.rx.popleft()
+            st.rx_len -= n
+            self._delivered(st, n)
+        self._after_write(st)
+        self._flush()
+
+    def _after_write(self, st):
+        """Bookkeeping once the queue for tor may have become empty."""
+        if st.rx:
+            return
+        if st.writing:
+            self.loop.remove_writer(st.sock)
+            st.writing = False
+        if st.eof_rcvd and not st.shut:
+            st.shut = True
+            try:
+                st.sock.shutdown(socket.SHUT_WR)
+            except OSError:
+                self._reset(st)
+                return
+        self._finish_if_done(st)
+
+    def _finish_if_done(self, st):
+        # Both sides have sent EOF and tor has everything: finished.
+        if st.eof_sent and st.shut:
+            self._drop(st)
+
+    def _reset(self, st):
+        """The tor connection broke: tell the browser qube, forget it."""
+        self._send(st.sid, T_RESET)
+        self._drop(st)
+
+    def _drop(self, st):
+        if self.streams.pop(st.sid, None) is None:
+            return
+        self.blocked.discard(st)
+        self._unwatch_read(st)
+        if st.writing:
+            self.loop.remove_writer(st.sock)
+            st.writing = False
+        st.rx.clear()
+        st.rx_len = 0
+        try:
+            st.sock.close()
+        except OSError:
+            pass
+
+    def summary(self):
+        text = ("session end: %s; streams=%d refused=%d connect_failed=%d"
+                " up=%d down=%d" % (self.reason, self.n_opened, self.n_refused,
+                                    self.n_connect_failed, self.bytes_up,
+                                    self.bytes_down))
+        if self.n_connect_failed:
+            text += " last_connect_errno=%d" % self.connect_errno
+        return text
+
+
+def source_name():
+    """The calling qube as qrexec reports it, reduced to a safe file name."""
+    name = os.environ.get("QREXEC_REMOTE_DOMAIN")
+    if name is None:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", name):
+        return "invalid-name"
+    return name
+
+
+def lock_slot(path):
+    """Lock one slot file. Returns the descriptor that holds the lock, or
+    None if another session has it."""
+    while True:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
+                     | os.O_CLOEXEC, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return None
+        # The session that had the slot removes the name before it lets go
+        # of the lock (release_session_slot). If that happened between the
+        # open and the lock above, this lock is on a file that no later
+        # session will find: try again with the name as it is now.
+        try:
+            current = os.path.samestat(os.fstat(fd), os.lstat(path))
+        except FileNotFoundError:
+            current = False
+        if current:
+            return fd
+        os.close(fd)
+
+
+def take_session_slot(source, limit):
+    """Limit concurrent sessions per source qube with lock files.
+
+    Returns (descriptor, path) of the slot; the descriptor holds the lock
+    for the life of the process. Returns None if the source already has all
+    its sessions.
+    """
+    base = os.environ.get("XDG_RUNTIME_DIR")
+    if not base or not os.path.isdir(base):
+        base = "/tmp"  # the variable can name a directory that is not there
+    directory = os.path.join(base, "qtb-muxd-%d" % os.getuid())
+    try:
+        os.mkdir(directory, 0o700)
+    except FileExistsError:
+        pass
+    info = os.lstat(directory)
+    # In a world-writable parent the name could have been planted.
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_mode & 0o077):
+        raise OSError(errno.EPERM, "unsafe lock directory %s" % directory)
+    for slot in range(limit):
+        path = os.path.join(directory, "%s.%d" % (source, slot))
+        fd = lock_slot(path)
+        if fd is not None:
+            return fd, path
+    return None
+
+
+def release_session_slot(slot):
+    """Remove the slot's file, then give up its lock.
+
+    Disposables have a new name every time, so files that stayed would add
+    up until the tor qube is restarted. In this order no other session can
+    lock the file while it still has its name; see lock_slot for the other
+    half. A session that is killed leaves its (empty, unlocked) file.
+    """
+    fd, path = slot
+    try:
+        os.unlink(path)
+    except OSError:
+        pass  # gone already, or not removable: the lock is released anyway
+    os.close(fd)
+
+
+def serve(socks_path, verbose, limit=MAX_SESSIONS_PER_SOURCE):
+    source = source_name()
+    slot = None
+    if source is not None:
+        try:
+            slot = take_session_slot(source, limit)
+        except OSError as exc:
+            log("cannot set up the session limit: %s" % exc.strerror)
+            return EXIT_SETUP
+        if slot is None:
+            log("refused: %s already has %d sessions"
+                % (source, limit))
+            return EXIT_SETUP
+    try:
+        return run_session(source, socks_path, verbose)
+    finally:
+        if slot is not None:
+            release_session_slot(slot)
+
+
+def run_session(source, socks_path, verbose):
+    # By number: sys.stdin and sys.stdout are None if the descriptor was
+    # closed when the interpreter started (see claim_stdio).
+    in_fd, out_fd = 0, 1
+    was_blocking = [os.get_blocking(in_fd), os.get_blocking(out_fd)]
+    loop = asyncio.new_event_loop()
+    label = "session of %s" % (source or "an unnamed caller")
+    session = Session(loop, in_fd, out_fd, socks_path, label)
+    try:
+        os.set_blocking(in_fd, False)
+        os.set_blocking(out_fd, False)
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            loop.add_signal_handler(signum, session.end, EXIT_OK, "signal")
+        if verbose:
+            log("session start: source=%s socks=%s"
+                % (source or "-", socks_path))
+        session.start()
+        loop.run_until_complete(session.done)
+    except (OSError, ValueError) as exc:
+        # For example standard input that the event loop cannot watch
+        # (a regular file): a set-up mistake, not something a peer did.
+        log("cannot serve on stdin/stdout: %s" % type(exc).__name__)
+        return EXIT_SETUP
+    finally:
+        loop.close()
+        # The descriptors may be shared with whoever started this program.
+        for fd, blocking in zip((in_fd, out_fd), was_blocking):
+            try:
+                os.set_blocking(fd, blocking)
+            except OSError:
+                pass
+    if verbose:
+        log(session.summary())
+    elif session.exit_code != EXIT_OK:
+        log("%s ended: %s" % (label, session.reason))
+    return session.exit_code
+
+
+def probe(socks_path):
+    """Check that a SOCKS5 server with username/password is listening.
+
+    Offers "no authentication" and "username/password", like Tor Browser's
+    SOCKS layer can; tor picks username/password when it is offered. Then
+    sends one credential pair and expects it to be accepted. No request
+    follows, so tor builds no circuit for this.
+    """
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(5)
+            sock.connect(socks_path)
+            sock.sendall(b"\x05\x02\x00\x02")
+            reply = sock.recv(2)
+            if reply != b"\x05\x02":
+                print("FAIL: %s answered %r to the SOCKS5 greeting, expected"
+                      " method 2 (username/password)" % (socks_path, reply))
+                return 1
+            sock.sendall(b"\x01\x05probe\x05probe")
+            reply = sock.recv(2)
+            if reply != b"\x01\x00":
+                print("FAIL: %s did not accept username/password: %r"
+                      % (socks_path, reply))
+                return 1
+    except OSError as exc:
+        print("FAIL: %s: %s" % (socks_path, exc.strerror or exc))
+        return 1
+    print("ok: %s answers SOCKS5 with username/password authentication"
+          % socks_path)
+    return 0
+
+
+def claim_stdio():
+    """Open /dev/null on each of descriptors 0 to 2 that is closed.
+
+    Otherwise the next socket would get that number: a tor connection as
+    descriptor 2 would receive the log lines, and one as descriptor 0 or 1
+    would be taken for the channel to the browser qube.
+    """
+    for fd in (0, 1, 2):
+        try:
+            os.fstat(fd)
+        except OSError:
+            null = os.open(os.devnull, os.O_RDWR)
+            if null != fd:
+                os.dup2(null, fd)
+                os.close(null)
+
+
+def main(argv):
+    claim_stdio()
+    socks_path = os.environ.get("QTB_SOCKS_PATH") or DEFAULT_SOCKS_PATH
+    do_probe = verbose = False
+    limit = MAX_SESSIONS_PER_SOURCE
+    args = argv[1:]
+    while args:
+        arg = args.pop(0)
+        if arg == "--probe":
+            do_probe = True
+        elif arg == "--verbose":
+            verbose = True
+        elif arg == "--socks" and args:
+            socks_path = args.pop(0)
+        elif arg == "--sessions" and args and args[0].isascii() \
+                and args[0].isdigit() and 1 <= int(args[0]) <= 64:
+            limit = int(args.pop(0))
+        else:
+            log("usage: qtb-muxd [--probe | --verbose] [--socks PATH]"
+                " [--sessions 1..64]")
+            return EXIT_SETUP
+    if do_probe:
+        return probe(socks_path)
+    return serve(socks_path, verbose, limit)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

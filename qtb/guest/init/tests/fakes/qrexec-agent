@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stand-in for /usr/lib/qubes/qrexec-agent. The first instance also starts the
+# inspector, which reports the state of the system once the session is ready.
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. /usr/lib/qtb-test/lib.sh
+n=$(count_start /run/qtb-test.agent-starts)
+report_id qrexec-agent "$@"
+say "agent-start n=$n"
+# What the first program after qtb-init finds: the hardening sysctls are set.
+[ "$n" = 1 ] && say "sysctl-at-agent-start $(for s in $SYSCTLS; do printf '%s=%s ' "$s" "$(cat "/proc/sys/$s" 2>&1)"; done)"
+if [ "$n" = 1 ]; then
+    [ "${INSPECT:-1}" = 1 ] && "$T/inspect" &
+    if [ -n "${AGENT_DIE_AFTER:-}" ]; then
+        sleep "$AGENT_DIE_AFTER"; say "agent-dying"; exit 9
+    fi
+fi
+exec "$T/tprobe" pause

@@ -1,0 +1,59 @@
+#!/bin/sh
+# Minimal /usr/bin/qubes-run-xorg for the GUI bench guest (test/e2e).
+#
+# The Qubes GUI agent forks this script to start the X server and tracks the
+# pid, so the script must END IN AN EXEC of Xorg.  The agent's own script
+# also starts a login session (xinit, Xsession); here Xorg is all there is
+# and the test starts its X clients itself.
+#
+# Environment from the agent: GUI_DOMID.  The release4.3 agent also passes
+# W, H, MEM and DEPTH (it learns them from the GUI daemon); the main-branch
+# agent starts before any daemon exists, so W and H come from whoever started
+# the agent (DESIGN.md: qtb-init, from /vm-config/qtb-screen).
+#
+# As DESIGN.md requires: configuration in /run/qtb/xorg.conf, Xorg runs as
+# user qtbx (groups qtbx, qubes), display :0, no authentication file, so
+# local clients of any uid may connect.
+set -eu
+
+# The test can run the agent under a preload shim (vchan-trace.so); the X
+# server must not inherit it.
+unset LD_PRELOAD
+
+W="${W:-1920}"
+H="${H:-1080}"
+DEPTH="${DEPTH:-24}"
+GUI_DOMID="${GUI_DOMID:-0}"
+# Video memory in KiB: the screen, plus room for one more full-HD monitor as
+# in the agent's script (the dummy driver allocates all of it at start).
+MEM=$(( ${MEM:-$(( W * H * 4 / 1024 ))} + 1920 * 1080 * 4 / 1024 ))
+
+# The dummy driver wants a mode line; same arithmetic as the agent's script.
+HTOTAL=$(( W + 3 ))
+VTOTAL=$(( H + 3 ))
+CLOCK=$(( 50 * HTOTAL / 1000 ))
+[ "$CLOCK" -le 300 ] || CLOCK=300
+MODELINE="$CLOCK $W $(( W + 1 )) $(( W + 2 )) $HTOTAL $H $(( H + 1 )) $(( H + 2 )) $VTOTAL"
+HSYNC=$(( CLOCK * 1000 / HTOTAL ))
+VREFR=$(( CLOCK * 1000000 / HTOTAL / VTOTAL ))
+
+mkdir -p /run/qtb/xorg
+chown qtbx:qtbx /run/qtb/xorg
+sed -e "s/%MEM%/$MEM/" \
+    -e "s/%DEPTH%/$DEPTH/" \
+    -e "s/%MODELINE%/$MODELINE/" \
+    -e "s/%HSYNC_START%/$HSYNC/" -e "s/%HSYNC_END%/$(( HSYNC + 1 ))/" \
+    -e "s/%VREFR_START%/$VREFR/" -e "s/%VREFR_END%/$(( VREFR + 1 ))/" \
+    -e "s/%RES%/QB${W}x${H}/" \
+    -e "s/%GUI_DOMID%/$GUI_DOMID/" \
+    < /etc/X11/xorg-qubes.conf.template > /run/qtb/xorg.conf
+
+# QTB_XORG_USER=root is a debugging aid of this bench image only.
+XUSER="${QTB_XORG_USER:-qtbx}"
+XORG="exec /usr/lib/xorg/Xorg :0 -nolisten tcp -config /run/qtb/xorg.conf -logfile /run/qtb/xorg/Xorg.0.log"
+if [ "$XUSER" = root ]; then
+    exec /bin/sh -c "$XORG"
+fi
+# busybox su: sets uid, gid and the supplementary groups from /etc/group,
+# then executes the shell, which executes Xorg: the pid stays the same.
+exec su "$XUSER" -s /bin/sh -c "$XORG"

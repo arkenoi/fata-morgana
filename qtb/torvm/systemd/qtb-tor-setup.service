@@ -1,0 +1,35 @@
+# qtb: runs "qtb-tor-setup enable" before every start of tor.
+#
+# tor exits when it is told to open a listener that AppArmor does not let
+# it create: at the latest when it is reloaded, which on Whonix happens right
+# after every start. install.sh adds the rule for qtb's socket to the local
+# additions of tor's profile, but a package may put its own copy of that
+# file back. This unit repeats the step each time tor is about to start
+# (boot, start, restart, and the restart after a crash): tor then finds
+# either the rule and the listener, or neither.
+#
+# It is started by tor's own units, through the links that install.sh
+# makes in tor.service.wants and tor@default.service.wants (Debian and
+# Whonix run tor in tor@default.service, Fedora in tor.service). They are
+# "wants", not "requires": if this unit fails, tor still starts.
+#
+# Not kept "active" after it ran (no RemainAfterExit), so that the next
+# start of tor runs it again.
+
+[Unit]
+Description=qtb: SOCKS listener of tor for qtb browser qubes
+# After AppArmor has loaded its profiles, so that the profile loaded here is
+# the one that stays; and after Whonix has written the generated part of
+# tor's configuration, without which tor cannot check the rest.
+After=apparmor.service anon-gw-anonymizer-config.service
+Before=tor.service tor@default.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/qtb/qtb-tor-setup enable /usr/lib/qtb
+# A oneshot unit has no start timeout of its own, and tor waits for this
+# one.
+TimeoutStartSec=60
+
+[Install]
+WantedBy=tor.service tor@default.service

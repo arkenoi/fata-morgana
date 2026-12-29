@@ -1,0 +1,12 @@
+# The commits of the Qubes sources that guest/agents is built from, and what
+# vouches for each. Read by sources.sh; README.md, "Sources and signatures".
+#
+# name in work/src, clone below $QTB_REFS, its branch, commit, one of
+#   tag:NAME    the tag of this name, on this commit, is signed by a developer
+#   commit      the commit itself is
+#   unsigned    nobody: only the hash counts
+qubes-core-vchan-xen    guest-r43/qubes-core-vchan-xen  release4.3  a1337c282ffefcfc13a570683c57bc04813038db  tag:v4.2.8
+qubes-core-qubesdb      guest-r43/qubes-core-qubesdb    release4.3  ec6e82998c4a86d99ad7bd0ba1173a75c0029ba9  tag:v4.3.4
+qubes-core-qrexec       guest-r43/qubes-core-qrexec     release4.3  205db68abd6d89dff1bc03bce8ce0c88749b7248  tag:v4.3.15
+qubes-gui-agent-linux   qubes-gui-agent-linux           main        da90c4ff73e9db5f6a25971af29737cce039d149  tag:mm_da90c4ff
+qubes-gui-common        qubes-gui-common                main        f8237f662f1b8dd66388bad6616b5764be705a14  tag:mm_f8237f66

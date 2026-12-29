@@ -1,0 +1,43 @@
+# qtb-managed-file: written by qtb install.sh, removed by uninstall.sh
+#
+# What a Tor Browser disposable may call. A browser qube is a qube with
+# tag "qtb", which every disposable of qtb-dvm inherits from it.
+#
+# The first two lines open the SOCKS port of the Tor qube: the service must
+# be called without an argument ("+") and with the default target
+# (qrexec-client-vm @default qtb.SocksMux). A call with an argument, a call
+# that names a qube, and a call from a qube without the tag fall through to
+# the four deny lines after them.
+#
+# The qubes.ClipboardPaste line is about text that the user copies out of a
+# browser qube. The browser qube calls nothing for that: when the user presses
+# Ctrl+Shift+V in another qube, the GUI daemon in dom0 asks for a decision on
+# this service in the name of the qube the text comes from. "ask" is what
+# Qubes ships (90-default-gui-daemon.policy) and means: the key press is the
+# consent, there is no further question. Because this file decides first,
+# clipboard rules in files that sort later (the Qubes Global Config tool
+# writes 50-config-clipboard.policy) do not apply to text from a browser
+# qube. They still apply to text pasted into one.
+#
+# The last two lines deny every other service to the browser qubes, without
+# a notification on the desktop. Without them the default policy of Qubes
+# (90-default.policy) would let a browser qube, like any other qube, start
+# further disposables of its own template (qubes.OpenURL, qubes.VMShell,
+# qubes.StartApp to @dispvm), ask dom0 for the time (qubes.GetDate), set
+# features of itself in dom0 (qubes.FeaturesRequest) and raise file-copy
+# prompts (qubes.Filecopy). @anyvm does not cover dom0, hence two lines.
+#
+# Files in policy.d are read in name order and the first matching line wins,
+# so this file (30-) decides before 35-compat.policy and 90-default.policy.
+# Do not edit: install.sh rewrites it. Put local changes into a file that
+# sorts earlier, for example 20-local-qtb.policy.
+
+qtb.SocksMux + @tag:qtb @default allow target=@TORVM@@ALLOW_OPTIONS@
+qtb.Socks    + @tag:qtb @default allow target=@TORVM@@ALLOW_OPTIONS@
+qtb.SocksMux * @anyvm @anyvm deny
+qtb.Socks    * @anyvm @anyvm deny
+qtb.SocksMux * @anyvm @adminvm deny
+qtb.Socks    * @anyvm @adminvm deny
+qubes.ClipboardPaste * @tag:qtb @anyvm ask
+*            * @tag:qtb @anyvm deny notify=no
+*            * @tag:qtb @adminvm deny notify=no

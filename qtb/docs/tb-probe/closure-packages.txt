@@ -1,0 +1,788 @@
+# package  version  files-used  bytes-used  (installed-size-of-whole-package kB)
+libllvm20:amd64                               1:20.1.2-0ubuntu1~24.04.3           1  143545784  (140245 kB)
+mesa-libgallium:amd64                         25.2.8-0ubuntu0.24.04.5             1   43554640  (42585 kB)
+libicu74:amd64                                74.2-1ubuntu3.3                     2   32935728  (35920 kB)
+libcodec2-1.2:amd64                           1.2.0-2build1                       1   16838248  (16462 kB)
+libavcodec60:amd64                            7:6.1.1-3ubuntu5                    1   16550936  (16237 kB)
+libx265-199:amd64                             3.5-2build1                         1   16308864  (16098 kB)
+libgtk-3-0t64:amd64                           3.24.41-4ubuntu1.3                  3    9179174  (9772 kB)
+libsvtav1enc1d1:amd64                         1.7.0+dfsg-2build1                  1    7190080  (7049 kB)
+librsvg2-2:amd64                              2.58.0+dfsg-1ubuntu0.1              1    6703488  (6631 kB)
+libaom3:amd64                                 3.8.2-2ubuntu0.2                    1    5446520  (5350 kB)
+libjxl0.7:amd64                               0.7.0-10.2ubuntu6.1                 2    3655264  (3596 kB)
+libglib2.0-0t64:amd64                         2.80.0-6ubuntu3.10                  4    3653176  (4195 kB)
+libc6:amd64                                   2.39-0ubuntu8.13                    9    3449136  (13429 kB)
+libvpx9:amd64                                 1.14.0-1ubuntu2.3                   1    3405896  (3349 kB)
+librav1e0:amd64                               0.7.1-2                             1    3287192  (3237 kB)
+libstdc++6:amd64                              14.2.0-4ubuntu2~24.04.2             1    2592224  (3110 kB)
+libxml2:amd64                                 2.9.14+dfsg-1.3ubuntu3.10           1    1967424  (2080 kB)
+libx264-164:amd64                             2:0.164.3108+git31e19f9-1           1    1883704  (1860 kB)
+libdav1d7:amd64                               1.4.1-1build1                       1    1718272  (1702 kB)
+libgcrypt20:amd64                             1.10.3-2ubuntu0.2                   1    1345072  (1400 kB)
+libcairo2:amd64                               1.18.0-3build1                      1    1321832  (1350 kB)
+libx11-6:amd64                                2:1.8.7-1ubuntu0.1                  1    1302184  (1367 kB)
+libepoxy0:amd64                               1.5.10-1build1                      1    1189616  (1307 kB)
+libharfbuzz0b:amd64                           8.3.0-2ubuntu0.1                    1    1101752  (1140 kB)
+libasound2t64:amd64                           1.2.11-1ubuntu0.6                   1    1088240  (1175 kB)
+libavutil58:amd64                             7:6.1.1-3ubuntu5                    1    1087520  (1152 kB)
+libsystemd0:amd64                             255.4-1ubuntu8.19                   1     910592  (1028 kB)
+libbrotli1:amd64                              1.1.0-2ubuntu0.1                    3     838968  (843 kB)
+libpulse0:amd64                               1:16.1+dfsg1-2ubuntu10.1            2     837144  (923 kB)
+libfreetype6:amd64                            2.13.2+dfsg-1ubuntu0.2anthropic1    1     833592  (875 kB)
+libzstd1:amd64                                1.5.5+dfsg2-2ubuntu0.1              1     755864  (762 kB)
+libglvnd0:amd64                               1.7.0-1build1                       1     719304  (728 kB)
+libpixman-1-0:amd64                           0.42.2-1build1                      1     710832  (719 kB)
+libvorbisenc2:amd64                           1.3.7-1build3                       1     694408  (698 kB)
+libxvidcore4:amd64                            2:1.3.7-1build1                     1     670016  (673 kB)
+libpcre2-8-0:amd64                            10.42-4ubuntu2.2                    1     625344  (636 kB)
+(no package: generated at install/run time)                                      38     616849  (0 kB)
+fonts-inter                                   4.0+ds-1                            1     605092  (21107 kB)
+libzvbi0t64:amd64                             0.2.42-2                            1     577240  (689 kB)
+libsndfile1:amd64                             1.2.2-1ubuntu5.24.04.3              1     549960  (570 kB)
+libgl1:amd64                                  1.7.0-1build1                       1     547136  (656 kB)
+libjpeg-turbo8:amd64                          2.1.5-2ubuntu2                      1     534592  (587 kB)
+libwebp7:amd64                                1.3.2-0.4build3                     1     494136  (504 kB)
+libpango-1.0-0:amd64                          1.52.1+ds-1build1                   1     433912  (530 kB)
+libflac12t64:amd64                            1.4.3+ds-2.1ubuntu2                 1     407648  (440 kB)
+liblcms2-2:amd64                              2.14-2ubuntu0.1                     1     394368  (420 kB)
+libopenjp2-7:amd64                            2.5.0-2ubuntu0.6                    1     391648  (441 kB)
+libopus0:amd64                                1.4-1build1                         1     387368  (405 kB)
+libmpg123-0t64:amd64                          1.32.5-1ubuntu1.1                   1     376344  (391 kB)
+libgomp1:amd64                                14.2.0-4ubuntu2~24.04.2             1     352304  (373 kB)
+libegl-mesa0:amd64                            25.2.8-0ubuntu0.24.04.5             2     345633  (391 kB)
+libtheora0:amd64                              1.1.1+dfsg.1-16.1build3             2     344672  (656 kB)
+libfontconfig1:amd64                          2.15.0-1.1ubuntu2                   1     325712  (345 kB)
+libdbus-1-3:amd64                             1.14.10-4ubuntu4.2                  1     317752  (442 kB)
+libmount1:amd64                               2.39.3-9ubuntu6.7                   1     309960  (368 kB)
+libglx-mesa0:amd64                            25.2.8-0ubuntu0.24.04.5             1     307608  (352 kB)
+libmp3lame0:amd64                             3.100-6build1                       1     297032  (318 kB)
+libxkbcommon0:amd64                           1.6.0-1build1                       1     293432  (309 kB)
+libatk-bridge2.0-0t64:amd64                   2.52.0-1build1                      1     243912  (276 kB)
+libblkid1:amd64                               2.39.3-9ubuntu6.7                   1     236592  (290 kB)
+dbus-daemon                                   1.14.10-4ubuntu4.2                  1     236208  (369 kB)
+libatspi2.0-0t64:amd64                        2.52.0-1build1                      1     235904  (262 kB)
+libvpl2                                       2023.3.0-1build1                    1     229128  (288 kB)
+libpng16-16t64:amd64                          1.6.43-5ubuntu0.7                   1     223304  (331 kB)
+libedit2:amd64                                3.1-20230828-1build1                1     220472  (258 kB)
+libtinfo6:amd64                               6.4+20240113-1ubuntu2.2             1     208328  (556 kB)
+liblzma5:amd64                                5.6.1+really5.4.5-1ubuntu0.4        1     202904  (379 kB)
+libsoxr0:amd64                                0.1.3-4build3                       1     195640  (209 kB)
+libva2:amd64                                  2.20.0-2ubuntu0.2                   1     190992  (219 kB)
+libexpat1:amd64                               2.6.1-2ubuntu0.9                    1     190728  (426 kB)
+libgdk-pixbuf-2.0-0:amd64                     2.42.10+dfsg-3ubuntu3.3             1     186744  (490 kB)
+libgcc-s1:amd64                               14.2.0-4ubuntu2~24.04.2             1     183024  (197 kB)
+libvorbis0a:amd64                             1.3.7-1build3                       1     182344  (204 kB)
+libselinux1:amd64                             3.5-2ubuntu2.1                      1     174472  (200 kB)
+libatk1.0-0t64:amd64                          2.52.0-1build1                      1     170064  (210 kB)
+libxcb1:amd64                                 1.15-1ubuntu2                       1     162392  (196 kB)
+libgraphite2-3:amd64                          1.3.14-2ubuntu0.24.04.1             1     149776  (171 kB)
+libgpg-error0:amd64                           1.47-3build2.1                      1     149760  (185 kB)
+libdrm-intel1:amd64                           2.4.125-1ubuntu0.1~24.04.2          1     143304  (174 kB)
+libglx0:amd64                                 1.7.0-1build1                       1     137792  (158 kB)
+liblz4-1:amd64                                1.9.4-1build1.1                     1     137440  (155 kB)
+fontconfig-config                             2.15.0-1.1ubuntu2                  46     133435  (239 kB)
+libaudit1:amd64                               1:3.1.2-2.1ubuntu0.1                1     133200  (152 kB)
+libtwolame0:amd64                             0.4.0-2build3                       1     133192  (151 kB)
+libswresample4:amd64                          7:6.1.1-3ubuntu5                    1     133112  (197 kB)
+dash                                          0.5.12-6ubuntu5                     1     129784  (187 kB)
+libelf1t64:amd64                              0.190-1.1ubuntu0.2                  1     121560  (204 kB)
+libfribidi0:amd64                             1.0.13-3build1                      1     121144  (144 kB)
+libspeex1:amd64                               1.2.1-2ubuntu2.24.04.2              1     116808  (134 kB)
+zlib1g:amd64                                  1:1.3.dfsg-3.1ubuntu2.3             1     113000  (163 kB)
+libxcb-glx0:amd64                             1.15-1ubuntu2                       1     112840  (148 kB)
+libpangoft2-1.0-0:amd64                       1.52.1+ds-1build1                   1     108536  (150 kB)
+libdrm2:amd64                                 2.4.125-1ubuntu0.1~24.04.2          1      92760  (128 kB)
+libapparmor1:amd64                            4.0.1really4.0.1-0ubuntu0.24.04.9    1      84864  (120 kB)
+libbsd0:amd64                                 0.12.1-1build1.1                    1      80888  (127 kB)
+libxi6:amd64                                  2:1.8.1-1ubuntu0.2                  1      80416  (100 kB)
+libbz2-1.0:amd64                              1.0.8-5.1ubuntu0.1                  1      78944  (95 kB)
+libxext6:amd64                                2:1.3.4-1build2                     1      77512  (103 kB)
+media-types                                   10.1.0                              1      75113  (93 kB)
+ocl-icd-libopencl1:amd64                      2.3.2-1build1                       1      73384  (140 kB)
+adwaita-icon-theme                            46.0-1                              3      72548  (12051 kB)
+libegl1:amd64                                 1.7.0-1build1                       1      72312  (99 kB)
+libgl1-mesa-dri:amd64                         25.2.8-0ubuntu0.24.04.5             1      69597  (286 kB)
+libxcb-randr0:amd64                           1.15-1ubuntu2                       1      67784  (96 kB)
+libpangocairo-1.0-0:amd64                     1.52.1+ds-1build1                   1      67712  (108 kB)
+libwayland-client0:amd64                      1.22.0-2.1build1                    1      64776  (82 kB)
+libsensors5:amd64                             1:3.6.0-9build1                     1      59920  (79 kB)
+libgsm1:amd64                                 1.0.22-1build1                      1      59552  (82 kB)
+libmd0:amd64                                  1.1.0-2build1.1                     1      55536  (79 kB)
+libxcb-render0:amd64                          1.15-1ubuntu2                       1      55528  (80 kB)
+hicolor-icon-theme                            0.17-2                              1      55507  (440 kB)
+libnuma1:amd64                                2.0.18-1ubuntu0.24.04.1             1      52248  (72 kB)
+libcap2:amd64                                 1:2.66-5ubuntu2.4                   1      51536  (98 kB)
+libwebpmux3:amd64                             1.3.2-0.4build3                     1      51520  (72 kB)
+libdrm-amdgpu1:amd64                          2.4.125-1ubuntu0.1~24.04.2          1      47680  (81 kB)
+libffi8:amd64                                 3.4.6-1build1                       1      47672  (72 kB)
+libxrandr2:amd64                              2:1.5.2-2build1                     1      47504  (66 kB)
+libxrender1:amd64                             1:0.9.10-1.1ubuntu0.1               1      43600  (58 kB)
+libxcursor1:amd64                             1:1.2.1-1build1                     1      43464  (58 kB)
+libsnappy1v5:amd64                            1.1.10-1build1                      1      43272  (89 kB)
+libshine3:amd64                               3.1.1-2build1                       1      43240  (59 kB)
+libhwy1t64:amd64                              1.0.7-8.1build1                     1      43176  (3343 kB)
+libcairo-gobject2:amd64                       1.18.0-3build1                      1      42920  (195 kB)
+libthai0:amd64                                0.1.29-2build1                      1      41152  (91 kB)
+libpciaccess0:amd64                           0.17-3ubuntu0.24.04.3               1      39408  (61 kB)
+libwayland-cursor0:amd64                      1.22.0-2.1build1                    1      35352  (51 kB)
+coreutils                                     9.4-3ubuntu6.3                      1      35208  (6944 kB)
+libxcb-sync1:amd64                            1.15-1ubuntu2                       1      35032  (53 kB)
+libxcb-xfixes0:amd64                          1.15-1ubuntu2                       1      35016  (55 kB)
+libogg0:amd64                                 1.3.5-3build1                       1      34808  (55 kB)
+dbus-x11                                      1.14.10-4ubuntu4.2                  1      30864  (144 kB)
+libdatrie1:amd64                              0.2.13-3build1                      1      30792  (54 kB)
+libva-x11-2:amd64                             2.20.0-2ubuntu0.2                   1      27304  (57 kB)
+libcap-ng0:amd64                              0.8.4-2build2                       1      26848  (60 kB)
+libxfixes3:amd64                              1:6.0.0-2build1                     1      26800  (44 kB)
+libxdmcp6:amd64                               1:1.1.3-0ubuntu6                    1      26776  (41 kB)
+libasyncns0:amd64                             0.8-6build4                         1      26616  (42 kB)
+libgbm1:amd64                                 25.2.8-0ubuntu0.24.04.5             1      22976  (135 kB)
+libxxf86vm1:amd64                             1:1.1.4-1build4                     1      22840  (37 kB)
+libxcb-dri3-0:amd64                           1.15-1ubuntu2                       1      22744  (40 kB)
+libsharpyuv0:amd64                            1.3.2-0.4build3                     1      22672  (44 kB)
+libxau6:amd64                                 1:1.0.9-1build6                     1      18696  (33 kB)
+libvdpau1:amd64                               1.5-2build1                         1      18592  (107 kB)
+libva-drm2:amd64                              2.20.0-2ubuntu0.2                   1      14656  (45 kB)
+libxss1:amd64                                 1:1.2.3-1build3                     1      14648  (31 kB)
+libxinerama1:amd64                            2:1.1.4-3build1                     1      14616  (31 kB)
+libxcb-shm0:amd64                             1.15-1ubuntu2                       1      14552  (30 kB)
+libxcb-present0:amd64                         1.15-1ubuntu2                       1      14536  (30 kB)
+libxdamage1:amd64                             1:1.1.6-1build1                     1      14488  (29 kB)
+libxshmfence1:amd64                           1.3-1build5                         1      14480  (30 kB)
+libxcomposite1:amd64                          1:0.4.5-1build3                     1      14464  (30 kB)
+libwayland-egl1:amd64                         1.22.0-2.1build1                    1      14344  (31 kB)
+libx11-xcb1:amd64                             2:1.8.7-1ubuntu0.1                  1      14024  (74 kB)
+fonts-dejavu-core                             2.37-8                              8      10264  (2292 kB)
+fonts-dejavu-mono                             2.37-8                              4       4486  (1281 kB)
+dbus-session-bus-common                       1.14.10-4ubuntu4.2                  1       3561  (109 kB)
+fonts-wqy-zenhei                              0.9.45-8                            2       3122  (16429 kB)
+locales                                       2.39-0ubuntu8.13                    1       2996  (16716 kB)
+fonts-ipafont-gothic                          00303-21ubuntu1                     1       2262  (12232 kB)
+base-files                                    13ubuntu10.5                        2        492  (426 kB)
+systemd                                       255.4-1ubuntu8.19                   1        412  (11752 kB)
+fonts-opensymbol                              4:102.12+LibO24.2.7-0ubuntu0.24.04.7    1        289  (285 kB)
+tzdata                                        2026f-0ubuntu0.24.04.1              1        114  (1391 kB)
+dconf-service                                 0.40.0-4ubuntu0.1                   1         97  (97 kB)
+libc-bin                                      2.39-0ubuntu8.13                    2         78  (2185 kB)
+libfakeroot:amd64                             1.33-1                              1         38  (152 kB)
+libfakechroot:amd64                           2.20.1+ds-15                        1         37  (171 kB)
+
+# ---- per package file list ----
+
+[(no package: generated at install/run time)]
+         713 /etc/fonts/conf.d/12-unhinted-grayscale.conf
+        1142 /etc/fonts/conf.d/56-prefer-inter.conf
+        1036 /etc/group
+       50924 /etc/ld.so.cache
+         494 /etc/nsswitch.conf
+        2837 /etc/passwd
+          78 /etc/resolv.conf
+           0 /tmp/Tor ProjectUpdateLock-995131BB656AC4F7
+        2917 /usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders.cache
+          39 /usr/lib/x86_64-linux-gnu/gio/modules/giomodule.cache
+        2091 /usr/lib/x86_64-linux-gnu/gtk-3.0/3.0.0/immodules.cache
+        2349 /usr/share/glib-2.0/schemas/gschemas.compiled
+       39144 /usr/share/icons/Adwaita/icon-theme.cache
+        5348 /usr/share/icons/hicolor/icon-theme.cache
+      160752 /usr/share/mime/mime.cache
+        2960 /var/cache/fontconfig/0bd3dc0958fa2205aaaa8ebb13e2872b-le64.cache-9
+         112 /var/cache/fontconfig/111149350c6eff283e78acef98e70f62-le64.cache-9
+       14896 /var/cache/fontconfig/246184dc75a16901ca37d96895904249-le64.cache-9
+       23056 /var/cache/fontconfig/3047814df9a2f067bd2d96a2b9c36e5a-le64.cache-9
+         216 /var/cache/fontconfig/3830d5c3ddfd5cd38a049b759396e72e-le64.cache-9
+         104 /var/cache/fontconfig/4c599c202bc5c08e2d34565a40eac3b2-le64.cache-9
+       14696 /var/cache/fontconfig/4d6aee6d44eccb37054d3216e945f618-le64.cache-9
+         296 /var/cache/fontconfig/573ec803664ed168555e0e8b6d0f0c7f-le64.cache-9
+         120 /var/cache/fontconfig/6333f38776742d18e214673cd2c24e34-le64.cache-9
+         160 /var/cache/fontconfig/707971e003b4ae6c8121c3a920e507f5-le64.cache-9
+       13048 /var/cache/fontconfig/7ef2298fde41cc6eeb7af42e48b7d293-le64.cache-9
+       10848 /var/cache/fontconfig/99e8ed0e538f840c565b6ed5dad60d56-le64.cache-9
+       30776 /var/cache/fontconfig/9f5be04c82fedbbce398861326c6c8e3-le64.cache-9
+       35480 /var/cache/fontconfig/bb9ef35e7661cc55c3d6e0d2d8cc2051-le64.cache-9
+         264 /var/cache/fontconfig/c855463f699352c367813e37f3f70ea7-le64.cache-9
+       65728 /var/cache/fontconfig/cadc3060d3cbe99d6aa4dd880095be12-le64.cache-9
+       90632 /var/cache/fontconfig/d52a8644073d54c13679302ca1180695-le64.cache-9
+       21080 /var/cache/fontconfig/d589a48862398ed80a3d6066f4f56f4c-le64.cache-9
+        2656 /var/cache/fontconfig/da43223dd54fb3bb4243ae19d4b583b2-le64.cache-9
+        7032 /var/cache/fontconfig/da82082e1ef13c4097208324d67c180c-le64.cache-9
+       12680 /var/cache/fontconfig/e13b20fdb08344e0e664864cc2ede53d-le64.cache-9
+         112 /var/cache/fontconfig/fe547fea3a41b43a38975d292a2b19c7-le64.cache-9
+          33 /var/lib/dbus/machine-id
+
+[adwaita-icon-theme]
+          30 /usr/share/icons/Adwaita/cursor.theme
+       69120 /usr/share/icons/Adwaita/cursors/default
+        3398 /usr/share/icons/Adwaita/index.theme
+
+[base-files]
+          92 /etc/host.conf
+         400 /usr/lib/os-release
+
+[coreutils]
+       35208 /usr/bin/dirname
+
+[dash]
+      129784 /usr/bin/dash
+
+[dbus-daemon]
+      236208 /usr/bin/dbus-daemon
+
+[dbus-session-bus-common]
+        3561 /usr/share/dbus-1/session.conf
+
+[dbus-x11]
+       30864 /usr/bin/dbus-launch
+
+[dconf-service]
+          97 /usr/share/dbus-1/services/ca.desrt.dconf.service
+
+[fontconfig-config]
+        2940 /etc/fonts/fonts.conf
+         213 /usr/share/fontconfig/conf.avail/05-reset-dirs-sample.conf
+         717 /usr/share/fontconfig/conf.avail/09-autohint-if-no-hinting.conf
+         630 /usr/share/fontconfig/conf.avail/10-autohint.conf
+         616 /usr/share/fontconfig/conf.avail/10-hinting-full.conf
+         620 /usr/share/fontconfig/conf.avail/10-hinting-medium.conf
+         616 /usr/share/fontconfig/conf.avail/10-hinting-none.conf
+         620 /usr/share/fontconfig/conf.avail/10-hinting-slight.conf
+         260 /usr/share/fontconfig/conf.avail/10-no-antialias.conf
+        2068 /usr/share/fontconfig/conf.avail/10-scale-bitmap-fonts.conf
+         672 /usr/share/fontconfig/conf.avail/10-sub-pixel-bgr.conf
+         647 /usr/share/fontconfig/conf.avail/10-sub-pixel-none.conf
+         672 /usr/share/fontconfig/conf.avail/10-sub-pixel-rgb.conf
+         682 /usr/share/fontconfig/conf.avail/10-sub-pixel-vbgr.conf
+         682 /usr/share/fontconfig/conf.avail/10-sub-pixel-vrgb.conf
+         625 /usr/share/fontconfig/conf.avail/10-unhinted.conf
+         258 /usr/share/fontconfig/conf.avail/10-yes-antialias.conf
+         695 /usr/share/fontconfig/conf.avail/11-lcdfilter-default.conf
+         692 /usr/share/fontconfig/conf.avail/11-lcdfilter-legacy.conf
+         689 /usr/share/fontconfig/conf.avail/11-lcdfilter-light.conf
+         686 /usr/share/fontconfig/conf.avail/11-lcdfilter-none.conf
+        1377 /usr/share/fontconfig/conf.avail/20-unhint-small-vera.conf
+        3329 /usr/share/fontconfig/conf.avail/25-unhint-nonlatin.conf
+       13610 /usr/share/fontconfig/conf.avail/30-metric-aliases.conf
+       48373 /usr/share/fontconfig/conf.avail/35-lang-normalize.conf
+        7981 /usr/share/fontconfig/conf.avail/40-nonlatin.conf
+        3490 /usr/share/fontconfig/conf.avail/45-generic.conf
+        7159 /usr/share/fontconfig/conf.avail/45-latin.conf
+         441 /usr/share/fontconfig/conf.avail/48-spacing.conf
+         639 /usr/share/fontconfig/conf.avail/49-sansserif.conf
+         751 /usr/share/fontconfig/conf.avail/50-user.conf
+         263 /usr/share/fontconfig/conf.avail/51-local.conf
+         943 /usr/share/fontconfig/conf.avail/53-monospace-lcd-filter.conf
+        1911 /usr/share/fontconfig/conf.avail/60-generic.conf
+        2166 /usr/share/fontconfig/conf.avail/60-latin.conf
+       10132 /usr/share/fontconfig/conf.avail/65-fonts-persian.conf
+         304 /usr/share/fontconfig/conf.avail/65-khmer.conf
+        9876 /usr/share/fontconfig/conf.avail/65-nonlatin.conf
+         687 /usr/share/fontconfig/conf.avail/69-unifont.conf
+         326 /usr/share/fontconfig/conf.avail/70-force-bitmaps.conf
+         373 /usr/share/fontconfig/conf.avail/70-no-bitmaps-and-emoji.conf
+         429 /usr/share/fontconfig/conf.avail/70-no-bitmaps-except-emoji.conf
+         304 /usr/share/fontconfig/conf.avail/70-no-bitmaps.conf
+          77 /usr/share/fontconfig/conf.avail/70-yes-bitmaps.conf
+         437 /usr/share/fontconfig/conf.avail/80-delicious.conf
+        1757 /usr/share/fontconfig/conf.avail/90-synthetic.conf
+
+[fonts-dejavu-core]
+         864 /etc/fonts/conf.avail/20-unhint-small-dejavu-lgc-sans.conf
+         866 /etc/fonts/conf.avail/20-unhint-small-dejavu-lgc-serif.conf
+         856 /etc/fonts/conf.avail/20-unhint-small-dejavu-sans.conf
+         858 /etc/fonts/conf.avail/20-unhint-small-dejavu-serif.conf
+        1711 /etc/fonts/conf.avail/57-dejavu-sans.conf
+        1357 /etc/fonts/conf.avail/57-dejavu-serif.conf
+        2063 /etc/fonts/conf.avail/58-dejavu-lgc-sans.conf
+        1689 /etc/fonts/conf.avail/58-dejavu-lgc-serif.conf
+
+[fonts-dejavu-mono]
+         874 /etc/fonts/conf.avail/20-unhint-small-dejavu-lgc-sans-mono.conf
+         866 /etc/fonts/conf.avail/20-unhint-small-dejavu-sans-mono.conf
+        1201 /etc/fonts/conf.avail/57-dejavu-sans-mono.conf
+        1545 /etc/fonts/conf.avail/58-dejavu-lgc-sans-mono.conf
+
+[fonts-inter]
+      605092 /usr/share/fonts/opentype/inter/Inter-Regular.otf
+
+[fonts-ipafont-gothic]
+        2262 /etc/fonts/conf.avail/65-fonts-ipafont-gothic.conf
+
+[fonts-opensymbol]
+         289 /usr/share/fontconfig/conf.avail/30-opensymbol.conf
+
+[fonts-wqy-zenhei]
+        2395 /etc/fonts/conf.avail/25-wqy-zenhei.conf
+         727 /etc/fonts/conf.avail/64-wqy-zenhei.conf
+
+[hicolor-icon-theme]
+       55507 /usr/share/icons/hicolor/index.theme
+
+[libaom3:amd64]
+     5446520 /usr/lib/x86_64-linux-gnu/libaom.so.3.8.2
+
+[libapparmor1:amd64]
+       84864 /usr/lib/x86_64-linux-gnu/libapparmor.so.1.17.2
+
+[libasound2t64:amd64]
+     1088240 /usr/lib/x86_64-linux-gnu/libasound.so.2.0.0
+
+[libasyncns0:amd64]
+       26616 /usr/lib/x86_64-linux-gnu/libasyncns.so.0.3.1
+
+[libatk-bridge2.0-0t64:amd64]
+      243912 /usr/lib/x86_64-linux-gnu/libatk-bridge-2.0.so.0.0.0
+
+[libatk1.0-0t64:amd64]
+      170064 /usr/lib/x86_64-linux-gnu/libatk-1.0.so.0.25209.1
+
+[libatspi2.0-0t64:amd64]
+      235904 /usr/lib/x86_64-linux-gnu/libatspi.so.0.0.1
+
+[libaudit1:amd64]
+      133200 /usr/lib/x86_64-linux-gnu/libaudit.so.1.0.0
+
+[libavcodec60:amd64]
+    16550936 /usr/lib/x86_64-linux-gnu/libavcodec.so.60.31.102
+
+[libavutil58:amd64]
+     1087520 /usr/lib/x86_64-linux-gnu/libavutil.so.58.29.100
+
+[libblkid1:amd64]
+      236592 /usr/lib/x86_64-linux-gnu/libblkid.so.1.1.0
+
+[libbrotli1:amd64]
+      141640 /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0
+       51512 /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0
+      645816 /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0
+
+[libbsd0:amd64]
+       80888 /usr/lib/x86_64-linux-gnu/libbsd.so.0.12.1
+
+[libbz2-1.0:amd64]
+       78944 /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+
+[libc-bin]
+          34 /etc/ld.so.conf
+          44 /etc/ld.so.conf.d/libc.conf
+
+[libc6:amd64]
+         100 /etc/ld.so.conf.d/x86_64-linux-gnu.conf
+       27028 /usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache
+      236616 /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+     2125328 /usr/lib/x86_64-linux-gnu/libc.so.6
+       14408 /usr/lib/x86_64-linux-gnu/libdl.so.2
+      952616 /usr/lib/x86_64-linux-gnu/libm.so.6
+       14408 /usr/lib/x86_64-linux-gnu/libpthread.so.0
+       64008 /usr/lib/x86_64-linux-gnu/libresolv.so.2
+       14624 /usr/lib/x86_64-linux-gnu/librt.so.1
+
+[libcairo-gobject2:amd64]
+       42920 /usr/lib/x86_64-linux-gnu/libcairo-gobject.so.2.11800.0
+
+[libcairo2:amd64]
+     1321832 /usr/lib/x86_64-linux-gnu/libcairo.so.2.11800.0
+
+[libcap-ng0:amd64]
+       26848 /usr/lib/x86_64-linux-gnu/libcap-ng.so.0.0.0
+
+[libcap2:amd64]
+       51536 /usr/lib/x86_64-linux-gnu/libcap.so.2.66
+
+[libcodec2-1.2:amd64]
+    16838248 /usr/lib/x86_64-linux-gnu/libcodec2.so.1.2
+
+[libdatrie1:amd64]
+       30792 /usr/lib/x86_64-linux-gnu/libdatrie.so.1.4.0
+
+[libdav1d7:amd64]
+     1718272 /usr/lib/x86_64-linux-gnu/libdav1d.so.7.0.0
+
+[libdbus-1-3:amd64]
+      317752 /usr/lib/x86_64-linux-gnu/libdbus-1.so.3.32.4
+
+[libdrm-amdgpu1:amd64]
+       47680 /usr/lib/x86_64-linux-gnu/libdrm_amdgpu.so.1.125.0
+
+[libdrm-intel1:amd64]
+      143304 /usr/lib/x86_64-linux-gnu/libdrm_intel.so.1.125.0
+
+[libdrm2:amd64]
+       92760 /usr/lib/x86_64-linux-gnu/libdrm.so.2.125.0
+
+[libedit2:amd64]
+      220472 /usr/lib/x86_64-linux-gnu/libedit.so.2.0.72
+
+[libegl-mesa0:amd64]
+      345528 /usr/lib/x86_64-linux-gnu/libEGL_mesa.so.0.0.0
+         105 /usr/share/glvnd/egl_vendor.d/50_mesa.json
+
+[libegl1:amd64]
+       72312 /usr/lib/x86_64-linux-gnu/libEGL.so.1.1.0
+
+[libelf1t64:amd64]
+      121560 /usr/lib/x86_64-linux-gnu/libelf-0.190.so
+
+[libepoxy0:amd64]
+     1189616 /usr/lib/x86_64-linux-gnu/libepoxy.so.0.0.0
+
+[libexpat1:amd64]
+      190728 /usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1
+
+[libfakechroot:amd64]
+          37 /etc/ld.so.conf.d/fakechroot-x86_64-linux-gnu.conf
+
+[libfakeroot:amd64]
+          38 /etc/ld.so.conf.d/fakeroot-x86_64-linux-gnu.conf
+
+[libffi8:amd64]
+       47672 /usr/lib/x86_64-linux-gnu/libffi.so.8.1.4
+
+[libflac12t64:amd64]
+      407648 /usr/lib/x86_64-linux-gnu/libFLAC.so.12.1.0
+
+[libfontconfig1:amd64]
+      325712 /usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1
+
+[libfreetype6:amd64]
+      833592 /usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.1
+
+[libfribidi0:amd64]
+      121144 /usr/lib/x86_64-linux-gnu/libfribidi.so.0.4.0
+
+[libgbm1:amd64]
+       22976 /usr/lib/x86_64-linux-gnu/libgbm.so.1.0.0
+
+[libgcc-s1:amd64]
+      183024 /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+
+[libgcrypt20:amd64]
+     1345072 /usr/lib/x86_64-linux-gnu/libgcrypt.so.20.4.3
+
+[libgdk-pixbuf-2.0-0:amd64]
+      186744 /usr/lib/x86_64-linux-gnu/libgdk_pixbuf-2.0.so.0.4200.10
+
+[libgl1-mesa-dri:amd64]
+       69597 /usr/share/drirc.d/00-mesa-defaults.conf
+
+[libgl1:amd64]
+      547136 /usr/lib/x86_64-linux-gnu/libGL.so.1.7.0
+
+[libglib2.0-0t64:amd64]
+     1887632 /usr/lib/x86_64-linux-gnu/libgio-2.0.so.0.8000.0
+     1343056 /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0.8000.0
+       22736 /usr/lib/x86_64-linux-gnu/libgmodule-2.0.so.0.8000.0
+      399752 /usr/lib/x86_64-linux-gnu/libgobject-2.0.so.0.8000.0
+
+[libglvnd0:amd64]
+      719304 /usr/lib/x86_64-linux-gnu/libGLdispatch.so.0.0.0
+
+[libglx-mesa0:amd64]
+      307608 /usr/lib/x86_64-linux-gnu/libGLX_mesa.so.0.0.0
+
+[libglx0:amd64]
+      137792 /usr/lib/x86_64-linux-gnu/libGLX.so.0.0.0
+
+[libgomp1:amd64]
+      352304 /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+
+[libgpg-error0:amd64]
+      149760 /usr/lib/x86_64-linux-gnu/libgpg-error.so.0.34.0
+
+[libgraphite2-3:amd64]
+      149776 /usr/lib/x86_64-linux-gnu/libgraphite2.so.3.2.1
+
+[libgsm1:amd64]
+       59552 /usr/lib/x86_64-linux-gnu/libgsm.so.1.0.19
+
+[libgtk-3-0t64:amd64]
+         126 /etc/gtk-3.0/settings.ini
+     1022416 /usr/lib/x86_64-linux-gnu/libgdk-3.so.0.2409.32
+     8156632 /usr/lib/x86_64-linux-gnu/libgtk-3.so.0.2409.32
+
+[libharfbuzz0b:amd64]
+     1101752 /usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.60830.0
+
+[libhwy1t64:amd64]
+       43176 /usr/lib/x86_64-linux-gnu/libhwy.so.1.0.7
+
+[libicu74:amd64]
+    30795392 /usr/lib/x86_64-linux-gnu/libicudata.so.74.2
+     2140336 /usr/lib/x86_64-linux-gnu/libicuuc.so.74.2
+
+[libjpeg-turbo8:amd64]
+      534592 /usr/lib/x86_64-linux-gnu/libjpeg.so.8.2.2
+
+[libjxl0.7:amd64]
+     3636448 /usr/lib/x86_64-linux-gnu/libjxl.so.0.7.0
+       18816 /usr/lib/x86_64-linux-gnu/libjxl_threads.so.0.7.0
+
+[liblcms2-2:amd64]
+      394368 /usr/lib/x86_64-linux-gnu/liblcms2.so.2.0.14
+
+[libllvm20:amd64]
+   143545784 /usr/lib/x86_64-linux-gnu/libLLVM.so.20.1
+
+[liblz4-1:amd64]
+      137440 /usr/lib/x86_64-linux-gnu/liblz4.so.1.9.4
+
+[liblzma5:amd64]
+      202904 /usr/lib/x86_64-linux-gnu/liblzma.so.5.4.5
+
+[libmd0:amd64]
+       55536 /usr/lib/x86_64-linux-gnu/libmd.so.0.1.0
+
+[libmount1:amd64]
+      309960 /usr/lib/x86_64-linux-gnu/libmount.so.1.1.0
+
+[libmp3lame0:amd64]
+      297032 /usr/lib/x86_64-linux-gnu/libmp3lame.so.0.0.0
+
+[libmpg123-0t64:amd64]
+      376344 /usr/lib/x86_64-linux-gnu/libmpg123.so.0.48.2
+
+[libnuma1:amd64]
+       52248 /usr/lib/x86_64-linux-gnu/libnuma.so.1.0.0
+
+[libogg0:amd64]
+       34808 /usr/lib/x86_64-linux-gnu/libogg.so.0.8.5
+
+[libopenjp2-7:amd64]
+      391648 /usr/lib/x86_64-linux-gnu/libopenjp2.so.2.5.0
+
+[libopus0:amd64]
+      387368 /usr/lib/x86_64-linux-gnu/libopus.so.0.9.0
+
+[libpango-1.0-0:amd64]
+      433912 /usr/lib/x86_64-linux-gnu/libpango-1.0.so.0.5200.1
+
+[libpangocairo-1.0-0:amd64]
+       67712 /usr/lib/x86_64-linux-gnu/libpangocairo-1.0.so.0.5200.1
+
+[libpangoft2-1.0-0:amd64]
+      108536 /usr/lib/x86_64-linux-gnu/libpangoft2-1.0.so.0.5200.1
+
+[libpciaccess0:amd64]
+       39408 /usr/lib/x86_64-linux-gnu/libpciaccess.so.0.11.1
+
+[libpcre2-8-0:amd64]
+      625344 /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.11.2
+
+[libpixman-1-0:amd64]
+      710832 /usr/lib/x86_64-linux-gnu/libpixman-1.so.0.42.2
+
+[libpng16-16t64:amd64]
+      223304 /usr/lib/x86_64-linux-gnu/libpng16.so.16.43.0
+
+[libpulse0:amd64]
+      326856 /usr/lib/x86_64-linux-gnu/libpulse.so.0.24.2
+      510288 /usr/lib/x86_64-linux-gnu/pulseaudio/libpulsecommon-16.1.so
+
+[librav1e0:amd64]
+     3287192 /usr/lib/x86_64-linux-gnu/librav1e.so.0.7.1
+
+[librsvg2-2:amd64]
+     6703488 /usr/lib/x86_64-linux-gnu/librsvg-2.so.2.50.0
+
+[libselinux1:amd64]
+      174472 /usr/lib/x86_64-linux-gnu/libselinux.so.1
+
+[libsensors5:amd64]
+       59920 /usr/lib/x86_64-linux-gnu/libsensors.so.5.0.0
+
+[libsharpyuv0:amd64]
+       22672 /usr/lib/x86_64-linux-gnu/libsharpyuv.so.0.0.1
+
+[libshine3:amd64]
+       43240 /usr/lib/x86_64-linux-gnu/libshine.so.3.0.1
+
+[libsnappy1v5:amd64]
+       43272 /usr/lib/x86_64-linux-gnu/libsnappy.so.1.1.10
+
+[libsndfile1:amd64]
+      549960 /usr/lib/x86_64-linux-gnu/libsndfile.so.1.0.37
+
+[libsoxr0:amd64]
+      195640 /usr/lib/x86_64-linux-gnu/libsoxr.so.0.1.2
+
+[libspeex1:amd64]
+      116808 /usr/lib/x86_64-linux-gnu/libspeex.so.1.5.2
+
+[libstdc++6:amd64]
+     2592224 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+
+[libsvtav1enc1d1:amd64]
+     7190080 /usr/lib/x86_64-linux-gnu/libSvtAv1Enc.so.1.7.0
+
+[libswresample4:amd64]
+      133112 /usr/lib/x86_64-linux-gnu/libswresample.so.4.12.100
+
+[libsystemd0:amd64]
+      910592 /usr/lib/x86_64-linux-gnu/libsystemd.so.0.38.0
+
+[libthai0:amd64]
+       41152 /usr/lib/x86_64-linux-gnu/libthai.so.0.3.1
+
+[libtheora0:amd64]
+      117040 /usr/lib/x86_64-linux-gnu/libtheoradec.so.1.1.4
+      227632 /usr/lib/x86_64-linux-gnu/libtheoraenc.so.1.1.2
+
+[libtinfo6:amd64]
+      208328 /usr/lib/x86_64-linux-gnu/libtinfo.so.6.4
+
+[libtwolame0:amd64]
+      133192 /usr/lib/x86_64-linux-gnu/libtwolame.so.0.0.0
+
+[libva-drm2:amd64]
+       14656 /usr/lib/x86_64-linux-gnu/libva-drm.so.2.2000.0
+
+[libva-x11-2:amd64]
+       27304 /usr/lib/x86_64-linux-gnu/libva-x11.so.2.2000.0
+
+[libva2:amd64]
+      190992 /usr/lib/x86_64-linux-gnu/libva.so.2.2000.0
+
+[libvdpau1:amd64]
+       18592 /usr/lib/x86_64-linux-gnu/libvdpau.so.1.0.0
+
+[libvorbis0a:amd64]
+      182344 /usr/lib/x86_64-linux-gnu/libvorbis.so.0.4.9
+
+[libvorbisenc2:amd64]
+      694408 /usr/lib/x86_64-linux-gnu/libvorbisenc.so.2.0.12
+
+[libvpl2]
+      229128 /usr/lib/x86_64-linux-gnu/libvpl.so.2.9
+
+[libvpx9:amd64]
+     3405896 /usr/lib/x86_64-linux-gnu/libvpx.so.9.0.0
+
+[libwayland-client0:amd64]
+       64776 /usr/lib/x86_64-linux-gnu/libwayland-client.so.0.22.0
+
+[libwayland-cursor0:amd64]
+       35352 /usr/lib/x86_64-linux-gnu/libwayland-cursor.so.0.22.0
+
+[libwayland-egl1:amd64]
+       14344 /usr/lib/x86_64-linux-gnu/libwayland-egl.so.1.22.0
+
+[libwebp7:amd64]
+      494136 /usr/lib/x86_64-linux-gnu/libwebp.so.7.1.8
+
+[libwebpmux3:amd64]
+       51520 /usr/lib/x86_64-linux-gnu/libwebpmux.so.3.0.13
+
+[libx11-6:amd64]
+     1302184 /usr/lib/x86_64-linux-gnu/libX11.so.6.4.0
+
+[libx11-xcb1:amd64]
+       14024 /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1.0.0
+
+[libx264-164:amd64]
+     1883704 /usr/lib/x86_64-linux-gnu/libx264.so.164
+
+[libx265-199:amd64]
+    16308864 /usr/lib/x86_64-linux-gnu/libx265.so.199
+
+[libxau6:amd64]
+       18696 /usr/lib/x86_64-linux-gnu/libXau.so.6.0.0
+
+[libxcb-dri3-0:amd64]
+       22744 /usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0.1.0
+
+[libxcb-glx0:amd64]
+      112840 /usr/lib/x86_64-linux-gnu/libxcb-glx.so.0.0.0
+
+[libxcb-present0:amd64]
+       14536 /usr/lib/x86_64-linux-gnu/libxcb-present.so.0.0.0
+
+[libxcb-randr0:amd64]
+       67784 /usr/lib/x86_64-linux-gnu/libxcb-randr.so.0.1.0
+
+[libxcb-render0:amd64]
+       55528 /usr/lib/x86_64-linux-gnu/libxcb-render.so.0.0.0
+
+[libxcb-shm0:amd64]
+       14552 /usr/lib/x86_64-linux-gnu/libxcb-shm.so.0.0.0
+
+[libxcb-sync1:amd64]
+       35032 /usr/lib/x86_64-linux-gnu/libxcb-sync.so.1.0.0
+
+[libxcb-xfixes0:amd64]
+       35016 /usr/lib/x86_64-linux-gnu/libxcb-xfixes.so.0.0.0
+
+[libxcb1:amd64]
+      162392 /usr/lib/x86_64-linux-gnu/libxcb.so.1.1.0
+
+[libxcomposite1:amd64]
+       14464 /usr/lib/x86_64-linux-gnu/libXcomposite.so.1.0.0
+
+[libxcursor1:amd64]
+       43464 /usr/lib/x86_64-linux-gnu/libXcursor.so.1.0.2
+
+[libxdamage1:amd64]
+       14488 /usr/lib/x86_64-linux-gnu/libXdamage.so.1.1.0
+
+[libxdmcp6:amd64]
+       26776 /usr/lib/x86_64-linux-gnu/libXdmcp.so.6.0.0
+
+[libxext6:amd64]
+       77512 /usr/lib/x86_64-linux-gnu/libXext.so.6.4.0
+
+[libxfixes3:amd64]
+       26800 /usr/lib/x86_64-linux-gnu/libXfixes.so.3.1.0
+
+[libxi6:amd64]
+       80416 /usr/lib/x86_64-linux-gnu/libXi.so.6.1.0
+
+[libxinerama1:amd64]
+       14616 /usr/lib/x86_64-linux-gnu/libXinerama.so.1.0.0
+
+[libxkbcommon0:amd64]
+      293432 /usr/lib/x86_64-linux-gnu/libxkbcommon.so.0.0.0
+
+[libxml2:amd64]
+     1967424 /usr/lib/x86_64-linux-gnu/libxml2.so.2.9.14
+
+[libxrandr2:amd64]
+       47504 /usr/lib/x86_64-linux-gnu/libXrandr.so.2.2.0
+
+[libxrender1:amd64]
+       43600 /usr/lib/x86_64-linux-gnu/libXrender.so.1.3.0
+
+[libxshmfence1:amd64]
+       14480 /usr/lib/x86_64-linux-gnu/libxshmfence.so.1.0.0
+
+[libxss1:amd64]
+       14648 /usr/lib/x86_64-linux-gnu/libXss.so.1.0.0
+
+[libxvidcore4:amd64]
+      670016 /usr/lib/x86_64-linux-gnu/libxvidcore.so.4.3
+
+[libxxf86vm1:amd64]
+       22840 /usr/lib/x86_64-linux-gnu/libXxf86vm.so.1.0.0
+
+[libzstd1:amd64]
+      755864 /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.5
+
+[libzvbi0t64:amd64]
+      577240 /usr/lib/x86_64-linux-gnu/libzvbi.so.0.13.2
+
+[locales]
+        2996 /etc/locale.alias
+
+[media-types]
+       75113 /etc/mime.types
+
+[mesa-libgallium:amd64]
+    43554640 /usr/lib/x86_64-linux-gnu/libgallium-25.2.8-0ubuntu0.24.04.5.so
+
+[ocl-icd-libopencl1:amd64]
+       73384 /usr/lib/x86_64-linux-gnu/libOpenCL.so.1.0.0
+
+[systemd]
+         412 /usr/share/dbus-1/system-services/org.freedesktop.systemd1.service
+
+[tzdata]
+         114 /usr/share/zoneinfo/Etc/UTC
+
+[zlib1g:amd64]
+      113000 /usr/lib/x86_64-linux-gnu/libz.so.1.3

@@ -1,0 +1,18 @@
+# Packages whose files go into stage 10-base whole (documentation excepted),
+# because nothing in a browser trace can tell which of them are needed.
+#
+# X server.  The Qubes video and input drivers, the server configuration and
+# qubes-run-xorg come from stage 20-agents; the server, its modules and the
+# keyboard data come from here.  What the agents' own binaries need is added
+# by steps/40-base.sh: the exact paths of $QTB_BUILD/stage/20-agents.files,
+# or, if that file does not exist, the packages of 20-agents.pkgs, whole.
+xserver-xorg-core
+xserver-common
+xkb-data
+x11-xkb-utils
+# System fonts and the fontconfig configuration every Debian desktop has
+# (fontconfig-config depends on the DejaVu fonts).  GTK draws the browser's
+# native dialogs with them; pages cannot see them (docs/tb-probe/README.md).
+fontconfig-config
+fonts-dejavu-core
+fonts-dejavu-mono

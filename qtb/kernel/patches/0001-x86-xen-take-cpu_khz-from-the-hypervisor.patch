@@ -1,0 +1,30 @@
+x86/xen: take cpu_khz from the hypervisor instead of probing the PIT
+
+Xen overrides x86_platform.calibrate_tsc (xen_tsc_khz, from the pvclock
+data) but leaves x86_platform.calibrate_cpu at native_calibrate_cpu_early().
+In an HVM/PVH guest that function finds neither CPUID leaf 0x16 (Xen exposes
+basic leaves only up to 0xd: CPUID_GUEST_NR_BASIC) nor a frequency MSR and
+falls through to quick_pit_calibrate(). A PVH domU has no PIT: every read of
+port 0x42 is answered by Xen with 0xff, which is exactly the value the first
+pit_expect_msb(0xff) call waits for, so that loop runs its full 50000
+iterations = 100000 trapped port reads before the second step fails and the
+kernel logs "tsc: Fast TSC calibration failed". The result is thrown away
+anyway: with cpu_khz == 0, determine_cpu_tsc_frequencies() sets
+cpu_khz = tsc_khz.
+
+Do what kvmclock, VMware, Hyper-V and ACRN do and use the hypervisor-provided
+frequency for both callbacks. Same final state (cpu_khz == tsc_khz), no PIT
+access, about 100000 fewer VM exits per boot.
+
+Local patch of the qtb launcher kernel; not taken from upstream.
+---
+--- a/arch/x86/xen/time.c
++++ b/arch/x86/xen/time.c
+@@ -567,6 +567,7 @@
+ 	paravirt_set_sched_clock(xen_sched_clock);
+ 
+ 	x86_platform.calibrate_tsc = xen_tsc_khz;
++	x86_platform.calibrate_cpu = xen_tsc_khz;
+ 	x86_platform.get_wallclock = xen_get_wallclock;
+ }
+ 

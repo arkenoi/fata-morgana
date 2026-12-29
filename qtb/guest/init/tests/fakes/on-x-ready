@@ -1,0 +1,3 @@
+#!/bin/sh
+# Hook run by qtb-session: record how it was started.
+/usr/lib/qtb-test/tprobe id > /run/qtb/session/hook-x-ready

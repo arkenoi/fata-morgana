@@ -1,0 +1,957 @@
+#!/usr/bin/python3 -I
+# qtb-managed-file: installed by qtb install.sh, removed by uninstall.sh
+"""qtb-bench: measure Tor Browser disposable start-up in dom0 of Qubes R4.3.
+
+usage: qtb-bench [options] MODE
+
+modes:
+  status   show the preload pool of the disposable template and exit
+  hit      launch with a paused preloaded disposable ready ("pool hit")
+  cold     launch with the pool empty: preload-dispvm-max is set to 0 for the
+           duration of the measurement and restored afterwards
+  refill   launch from the pool and time how long the pool takes to be ready
+           again, with the launched browser left open meanwhile
+
+Every launch runs "qtb-launch --time" and records, on dom0's CLOCK_MONOTONIC:
+
+  * the launcher's own steps (process start, both Admin API calls);
+  * creation and mapping of the disposable's first normal window in dom0's
+    X server, found through the _QUBES_VMNAME property that the GUI daemon
+    puts on every window, and the moment that window stops being one flat
+    colour ("content") and the moment it stops changing ("stable");
+  * every "qtb ..." milestone line the guest writes to its console, stamped
+    on arrival in /var/log/xen/console/guest-<name>.log (the guest's own
+    clock jumps forward by the length of the pause, so it cannot be compared
+    with dom0's directly);
+  * qubesd's journal lines for the interval, and the GUI daemon's log.
+
+Results go to a directory: summary.txt (medians and ranges) and results.json
+(everything recorded, for later analysis).
+
+Window events need python3-xlib, which python3-qubesadmin depends on, so a
+stock dom0 has it. Without it the tool polls xdotool (a dependency of
+qubes-desktop-linux-common): window times then have the resolution of the
+poll and there is no content check. Without either, only launcher, guest and
+journal times are recorded. The summary says which method was used.
+"""
+
+import argparse
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import socket
+import statistics
+import subprocess
+import sys
+import time
+
+DEFAULT_SOCKET = "/var/run/qubesd.sock"
+DEFAULT_CONSOLE_DIR = "/var/log/xen/console"
+GUID_LOG = "/var/log/qubes/guid.{}.log"
+# Component and event are printed in the summary, and any program in the
+# guest can write to its console: nothing that could act on the terminal.
+MILESTONE = re.compile(r"qtb (\d+\.\d{6}) ([\w.-]+) ([\w.-]+)(?: (.*))?$", re.ASCII)
+# Rows sampled for the content check, as offsets from the top of the window
+# (browser tabs and toolbar) and as fractions of its height (the page).
+SAMPLE_TOP_ROWS = (12, 30, 52, 76)
+SAMPLE_FRACTIONS = (0.25, 0.5, 0.75)
+SAMPLE_INTERVAL = 0.01
+STABLE_FOR = 1.0
+# A blinking caret or a throbber can keep a window from ever being "stable",
+# and a window outside the screen cannot be read at all: stop waiting then.
+STABLE_GIVE_UP = 8.0
+UNREADABLE_GIVE_UP = 300
+MIN_WINDOW = (200, 150)
+
+
+def now():
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
+class QubesdError(Exception):
+    """qubesd answered with an exception, or not at all."""
+
+    def __init__(self, exc_type, message):
+        super().__init__("{}: {}".format(exc_type, message))
+        self.exc_type = exc_type
+
+
+class Qubesd:
+    """Minimal Admin API client (wire format: see qtb-launch)."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def call(self, method, dest, arg="", payload=b""):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(120)
+            sock.connect(self.path)
+            sock.sendall(
+                "{}+{} dom0 name {}\0".format(method, arg, dest).encode("ascii") + payload
+            )
+            sock.shutdown(socket.SHUT_WR)
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        answer = b"".join(chunks)
+        if answer[:2] == b"0\0":
+            return answer[2:].decode("utf-8", "replace")
+        if answer[:2] == b"2\0":
+            fields = answer[2:].split(b"\0")
+            raise QubesdError(
+                fields[0].decode("ascii", "replace"),
+                b" ".join(fields[2:]).decode("utf-8", "replace").strip(),
+            )
+        raise QubesdError("NoAnswer", "qubesd refused {} for {}".format(method, dest))
+
+    def feature(self, vm, name):
+        """Value of a feature, or None when it is not set."""
+        try:
+            return self.call("admin.vm.feature.Get", vm, name)
+        except QubesdError as err:
+            if err.exc_type == "QubesFeatureNotFoundError":
+                return None
+            raise
+
+    def power_state(self, vm):
+        """Power state of a qube, or None when it does not exist (any more)."""
+        try:
+            state = self.call("admin.vm.CurrentState", vm)
+        except QubesdError:
+            return None
+        for field in state.split(" "):
+            if field.startswith("power_state="):
+                return field.split("=", 1)[1]
+        return None
+
+    def pool(self, dvm):
+        """The preload pool: configured size and state of each member."""
+        maximum = self.feature(dvm, "preload-dispvm-max")
+        queue = (self.feature(dvm, "preload-dispvm") or "").split()
+        return {
+            "max": int(maximum) if maximum and maximum.isdigit() else 0,
+            "members": {name: self.power_state(name) for name in queue},
+        }
+
+    def disposables(self, dvm):
+        """Names of all existing disposables based on *dvm*."""
+        names = []
+        for line in self.call("admin.vm.List", "dom0").splitlines():
+            name, _, rest = line.partition(" ")
+            if "class=DispVM" not in rest.split(" "):
+                continue
+            try:
+                template = self.call("admin.vm.property.Get", name, "template")
+            except QubesdError:
+                continue  # went away meanwhile
+            if template.split(" ")[-1] == dvm:
+                names.append(name)
+        return names
+
+
+def pool_ready(pool):
+    """True when the pool is full and every member is paused."""
+    members = pool["members"]
+    return (
+        pool["max"] > 0
+        and len(members) >= pool["max"]
+        and all(state == "Paused" for state in members.values())
+    )
+
+
+def wait_for(condition, timeout, what, interval=0.1):
+    """Poll *condition* until it returns a true value; return (value, seconds)."""
+    start = now()
+    while True:
+        value = condition()
+        if value:
+            return value, now() - start
+        if now() - start > timeout:
+            raise TimeoutError("timed out after {:g} s waiting for {}".format(timeout, what))
+        time.sleep(interval)
+
+
+class XlibWatcher:
+    """Window events and content samples through python-xlib."""
+
+    method = "python-xlib"
+
+    def __init__(self):
+        from Xlib import X, display, error  # pylint: disable=import-outside-toplevel
+
+        self.xlib = X
+        self.error = error
+        self.display = display.Display()
+        self.root = self.display.screen().root
+        self.screen_size = (
+            self.display.screen().width_in_pixels,
+            self.display.screen().height_in_pixels,
+        )
+        self.vmname_atom = self.display.intern_atom("_QUBES_VMNAME")
+        self.root.change_attributes(event_mask=X.SubstructureNotifyMask)
+        self.display.sync()
+        self.windows = {}
+
+    def fileno(self):
+        return self.display.fileno()
+
+    def reset(self):
+        """Forget what was seen so far (between runs)."""
+        self.poll()
+        self.windows = {}
+
+    def _track(self, window, stamp):
+        catch = self.error.CatchError(self.error.BadWindow)
+        window.change_attributes(
+            event_mask=self.xlib.StructureNotifyMask | self.xlib.PropertyChangeMask,
+            onerror=catch,
+        )
+        self.display.sync()
+        if catch.get_error():
+            return
+        record = {
+            "window": window,
+            "id": window.id,
+            "created": stamp,
+            "mapped": None,
+            "vm": None,
+            "override_redirect": None,
+            "size": None,
+        }
+        self.windows[window.id] = record
+        self._read_vmname(record)
+        try:
+            attributes = window.get_attributes()
+            geometry = window.get_geometry()
+        except self.error.XError:
+            return
+        record["override_redirect"] = bool(attributes.override_redirect)
+        record["size"] = (geometry.width, geometry.height)
+        if attributes.map_state != self.xlib.IsUnmapped:
+            # Mapped between its creation and our request for its events.
+            record["mapped"] = stamp
+
+    def _read_vmname(self, record):
+        try:
+            prop = record["window"].get_full_property(
+                self.vmname_atom, self.xlib.AnyPropertyType
+            )
+        except self.error.XError:
+            return
+        if prop is not None:
+            value = prop.value
+            if isinstance(value, bytes):
+                value = value.decode("ascii", "replace")
+            record["vm"] = str(value).rstrip("\0")
+
+    def poll(self):
+        """Process pending X events."""
+        while self.display.pending_events():
+            event = self.display.next_event()
+            stamp = now()
+            if event.type == self.xlib.CreateNotify:
+                if event.parent == self.root:
+                    self._track(event.window, stamp)
+                continue
+            # MappingNotify is sent to every client and names no window.
+            window = getattr(event, "window", None)
+            record = self.windows.get(window.id) if window is not None else None
+            if record is None:
+                continue
+            if event.type == self.xlib.PropertyNotify:
+                if event.atom == self.vmname_atom and record["vm"] is None:
+                    self._read_vmname(record)
+            elif event.type == self.xlib.MapNotify:
+                if record["mapped"] is None:
+                    record["mapped"] = stamp
+            elif event.type == self.xlib.ConfigureNotify:
+                record["size"] = (event.width, event.height)
+            elif event.type == self.xlib.DestroyNotify:
+                record["destroyed"] = stamp
+
+    def main_window(self, vm):
+        """The first mapped normal window of *vm*, or None."""
+        candidates = [
+            record
+            for record in self.windows.values()
+            if record["vm"] == vm
+            and record["mapped"] is not None
+            and not record["override_redirect"]
+            and record["size"] is not None
+            and record["size"][0] >= MIN_WINDOW[0]
+            and record["size"][1] >= MIN_WINDOW[1]
+        ]
+        return min(candidates, key=lambda record: record["mapped"], default=None)
+
+    def sample(self, record):
+        """Pixel rows of the window as (bytes per pixel, [row, ...]), or None
+        when it cannot be read (yet)."""
+        window = record["window"]
+        try:
+            geometry = window.get_geometry()
+            origin = window.translate_coords(self.root, 0, 0)
+            # translate_coords gives root's origin in window coordinates.
+            left, top = -origin.x, -origin.y
+            first = max(0, -left)
+            last = min(geometry.width, self.screen_size[0] - left)
+            if last - first < 16:
+                return None
+            rows = [y for y in SAMPLE_TOP_ROWS if y < geometry.height]
+            rows += [int(geometry.height * fraction) for fraction in SAMPLE_FRACTIONS]
+            data = []
+            for y in rows:
+                if not 0 <= top + y < self.screen_size[1]:
+                    continue
+                image = window.get_image(
+                    first, y, last - first, 1, self.xlib.ZPixmap, 0xFFFFFFFF
+                )
+                data.append(bytes(image.data))
+            if not data:
+                return None
+            return len(data[0]) // (last - first), data
+        except self.error.XError:
+            return None
+
+    def close(self):
+        self.display.close()
+
+
+class XdotoolWatcher:
+    """Fallback: ask xdotool for visible windows whose class starts with the
+    qube name (the GUI daemon sets WM_CLASS to "<qube>:<class>")."""
+
+    method = "xdotool polling"
+
+    def __init__(self):
+        self.windows = {}
+        self.seen = {}
+        self.last_poll = 0.0
+
+    def fileno(self):
+        return None
+
+    def reset(self):
+        self.seen = {}
+
+    def poll(self):
+        """Nothing to do: this watcher polls in main_window()."""
+
+    def main_window(self, vm):
+        if vm in self.seen:
+            return self.seen[vm]
+        if now() - self.last_poll < 0.02:
+            return None
+        self.last_poll = now()
+        result = subprocess.run(
+            ["xdotool", "search", "--onlyvisible", "--class", "^" + re.escape(vm) + ":"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        )
+        stamp = now()
+        if result.returncode == 0 and result.stdout.strip():
+            self.seen[vm] = {
+                "id": int(result.stdout.split()[0]),
+                "created": None,
+                "mapped": stamp,
+                "size": None,
+            }
+            return self.seen[vm]
+        return None
+
+    @staticmethod
+    def sample(_record):
+        return None
+
+    def close(self):
+        """Nothing to release."""
+
+
+class NoWatcher(XdotoolWatcher):
+    """No way to see windows: launcher, guest and journal times only."""
+
+    method = "none"
+
+    def main_window(self, vm):
+        return None
+
+
+def make_watcher(choice, log):
+    """The best available way to see windows, or the one asked for."""
+    if choice in ("auto", "xlib"):
+        try:
+            return XlibWatcher()
+        except ImportError:
+            log("python3-xlib is not installed")
+        except Exception as err:  # pylint: disable=broad-except
+            # Xlib raises several unrelated classes when the display is unusable.
+            log("cannot use python-xlib: {}".format(err))
+    if choice in ("auto", "xdotool"):
+        if shutil.which("xdotool") and os.environ.get("DISPLAY"):
+            return XdotoolWatcher()
+        log("xdotool or DISPLAY is missing")
+    if choice != "none":
+        log("no window times will be recorded")
+    return NoWatcher()
+
+
+def flat(sample):
+    """True when every sampled pixel has the same value: nothing drawn yet."""
+    unit, rows = sample
+    first = rows[0][:unit]
+    return all(row == first * (len(row) // unit) for row in rows)
+
+
+class LogTail:
+    """Follow a guest console log and stamp each milestone line on arrival."""
+
+    def __init__(self, path, offset):
+        self.path = path
+        self.offset = offset
+        self.partial = b""
+        self.handle = None
+
+    def poll(self):
+        """Return the new milestone lines as (stamp, guest_time, component,
+        event, fields)."""
+        if self.handle is None:
+            try:
+                self.handle = open(self.path, "rb")  # pylint: disable=consider-using-with
+            except OSError:
+                return []
+            self.handle.seek(self.offset)
+        data = self.handle.read()
+        if not data:
+            return []
+        stamp = now()
+        lines = (self.partial + data).split(b"\n")
+        self.partial = lines.pop()
+        found = []
+        for line in lines:
+            match = MILESTONE.search(line.decode("utf-8", "replace").rstrip("\r"))
+            if match:
+                found.append(
+                    {
+                        "t": stamp,
+                        "guest_t": float(match.group(1)),
+                        "component": match.group(2),
+                        "event": match.group(3),
+                        "fields": match.group(4) or "",
+                    }
+                )
+        return found
+
+    def close(self):
+        if self.handle is not None:
+            self.handle.close()
+
+
+def history(path, upto):
+    """Milestone lines written before byte *upto*: the boot of a preload."""
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(upto)
+    except OSError:
+        return []
+    lines = []
+    for line in data.decode("utf-8", "replace").splitlines():
+        match = MILESTONE.search(line.rstrip("\r"))
+        if match:
+            lines.append(
+                {
+                    "guest_t": float(match.group(1)),
+                    "component": match.group(2),
+                    "event": match.group(3),
+                    "fields": match.group(4) or "",
+                }
+            )
+    return lines
+
+
+def journal(since_wall, log):
+    """qubesd's journal lines since *since_wall*, with monotonic stamps."""
+    base = [
+        "journalctl", "-u", "qubesd", "-o", "short-monotonic", "--no-pager",
+        "--since=@{}".format(int(since_wall) - 1),
+    ]
+    for command in (base, ["sudo", "-n"] + base):
+        if not shutil.which(command[0]):
+            continue
+        result = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False
+        )
+        lines = [line for line in result.stdout.splitlines() if line.startswith("[")]
+        if result.returncode == 0 and lines:
+            return lines
+    log("no qubesd journal lines (journalctl missing, not permitted, or nothing logged)")
+    return []
+
+
+class Bench:
+    """One benchmark session."""
+
+    def __init__(self, args):
+        self.args = args
+        self.qubesd = Qubesd(args.socket)
+        self.watcher = None
+        self.saved_max = None
+        self.runs = []
+
+    @staticmethod
+    def log(message):
+        # One line; an error of qubesd can quote what a qube has supplied.
+        shown = "".join(char if char.isprintable() else "?" for char in message)
+        sys.stderr.write("qtb-bench: {}\n".format(shown))
+        sys.stderr.flush()
+
+    # ----------------------------------------------------------- pool ------
+
+    def status(self):
+        dvm = self.args.dvm
+        pool = self.qubesd.pool(dvm)
+        print("disposable template: {}".format(dvm))
+        browser = self.qubesd.feature(dvm, "qtb-image-browser")
+        if browser:
+            print(
+                "browser:             Tor Browser {}, built on {}".format(
+                    browser, self.qubesd.feature(dvm, "qtb-image-date")
+                )
+            )
+        print("preload-dispvm-max:  {}".format(pool["max"]))
+        if not pool["members"]:
+            print("preloaded:           none")
+        for name, state in pool["members"].items():
+            completed = self.qubesd.feature(name, "preload-dispvm-completed")
+            print(
+                "preloaded:           {} {}{}".format(
+                    name, state, "" if completed else " (still starting)"
+                )
+            )
+        in_use = [n for n in self.qubesd.disposables(dvm) if n not in pool["members"]]
+        print("in use:              {}".format(" ".join(in_use) or "none"))
+        print("ready for a hit:     {}".format("yes" if pool_ready(pool) else "no"))
+        if pool["max"] > 0 and not pool["members"]:
+            # qubesd fills the pool when dom0 starts, after a launch and when
+            # the size changes; writing the same size again is no change.
+            print(
+                "\nThe pool is empty. If it stays so (enough memory free? "
+                "qvm-features dom0 preload-dispvm-threshold), make qubesd fill it:\n"
+                "    qvm-features {0} preload-dispvm-max 0\n"
+                "    qvm-features {0} preload-dispvm-max {1}".format(dvm, pool["max"])
+            )
+        return 0
+
+    def set_pool_size(self, size):
+        self.qubesd.call(
+            "admin.vm.feature.Set", self.args.dvm, "preload-dispvm-max", str(size).encode()
+        )
+
+    def wait_pool_ready(self):
+        _, waited = wait_for(
+            lambda: pool_ready(self.qubesd.pool(self.args.dvm)),
+            self.args.timeout,
+            "a paused preloaded disposable of " + self.args.dvm,
+        )
+        return waited
+
+    def restore_pool(self):
+        if self.saved_max is not None:
+            self.log("restoring preload-dispvm-max={}".format(self.saved_max))
+            self.set_pool_size(self.saved_max)
+            self.saved_max = None
+
+    # ------------------------------------------------------------ run ------
+
+    def launch(self, wait_window):
+        """One launch; returns the record of everything observed."""
+        args = self.args
+        pool = self.qubesd.pool(args.dvm)
+        # Where each preload's console log ends now: what follows belongs to
+        # this launch, what precedes is the preload's own boot.
+        offsets = {}
+        for name in pool["members"]:
+            path = os.path.join(args.console_dir, "guest-{}.log".format(name))
+            try:
+                offsets[name] = os.path.getsize(path)
+            except OSError:
+                offsets[name] = 0
+        self.watcher.reset()
+        record = {
+            "pool_before": pool,
+            "wall_start": time.time(),
+            "launcher": [],
+            "guest": [],
+            "window": {},
+        }
+        t0 = now()
+        launcher = subprocess.Popen(  # pylint: disable=consider-using-with
+            [args.launcher, "--time", "--no-notify", "--dvm", args.dvm, "--socket", args.socket],
+            stderr=subprocess.PIPE,
+        )
+        record["t0"] = t0
+        os.set_blocking(launcher.stderr.fileno(), False)
+        pending = b""
+        name = None
+        tail = None
+        window = None
+        last_sample = None
+        last_change = None
+        next_sample = 0.0
+        launcher_done = None
+        deadline = t0 + args.timeout
+        fds = [launcher.stderr.fileno()]
+        if self.watcher.fileno() is not None:
+            fds.append(self.watcher.fileno())
+        while True:
+            select.select(fds, [], [], 0.004)
+            stamp = now()
+            if launcher_done is None:
+                try:
+                    chunk = launcher.stderr.read()
+                except BlockingIOError:
+                    chunk = None
+                if chunk:
+                    pending += chunk
+                    *lines, pending = pending.split(b"\n")
+                    for line in lines:
+                        record["launcher"].append(line.decode("utf-8", "replace"))
+                if launcher.poll() is not None and not chunk:
+                    launcher_done = stamp
+                    record["launcher_exit"] = launcher.returncode
+                    record["launcher_exited"] = stamp - t0
+                    fds.remove(launcher.stderr.fileno())
+            if name is None:
+                for line in record["launcher"]:
+                    match = re.search(r" launch disposable name=(\S+)", line)
+                    if match:
+                        name = match.group(1)
+                        path = os.path.join(args.console_dir, "guest-{}.log".format(name))
+                        tail = LogTail(path, offsets.get(name, 0))
+                        record["name"] = name
+                        record["boot_history"] = history(path, offsets.get(name, 0))
+            if tail is not None:
+                record["guest"].extend(tail.poll())
+            self.watcher.poll()
+            if name is not None and window is None:
+                window = self.watcher.main_window(name)
+                if window is not None:
+                    record["window"] = {
+                        "id": window["id"],
+                        "created": window["created"],
+                        "mapped": window["mapped"],
+                        "size": window["size"],
+                    }
+            if window is not None and "stable" not in record["window"] and stamp >= next_sample:
+                next_sample = stamp + SAMPLE_INTERVAL
+                sample = self.watcher.sample(window)
+                if sample is None:
+                    record["window"]["unreadable"] = record["window"].get("unreadable", 0) + 1
+                else:
+                    if "content" not in record["window"] and not flat(sample):
+                        record["window"]["content"] = stamp
+                    if sample != last_sample:
+                        last_sample = sample
+                        last_change = stamp
+                    elif "content" in record["window"] and stamp - last_change >= STABLE_FOR:
+                        record["window"]["stable"] = last_change
+            if launcher_done is not None and record.get("launcher_exit") != 0:
+                break
+            shown = record["window"]
+            finished_window = (
+                not wait_window
+                or "stable" in shown
+                or ("content" in shown and stamp - shown["content"] >= STABLE_GIVE_UP)
+                or ("content" not in shown and shown.get("unreadable", 0) >= UNREADABLE_GIVE_UP)
+                or (window is not None and self.watcher.method != "python-xlib")
+                or self.watcher.method == "none"
+            )
+            if launcher_done is not None and finished_window:
+                # Give late console lines (xenconsoled batches) a moment.
+                if stamp - launcher_done >= 0.3:
+                    break
+            if stamp > deadline:
+                record["timeout"] = True
+                break
+        if launcher.poll() is None:
+            launcher.kill()
+        launcher.wait()
+        launcher.stderr.close()
+        if tail is not None:
+            record["guest"].extend(tail.poll())
+            tail.close()
+        return record
+
+    def finish_run(self, record):
+        """Collect logs for a launch and remove its disposable."""
+        name = record.get("name")
+        if not self.args.no_journal:
+            record["journal"] = journal(record["wall_start"], self.log)
+        if name:
+            try:
+                with open(GUID_LOG.format(name), encoding="utf-8", errors="replace") as log:
+                    record["guid_log"] = log.read().splitlines()[-200:]
+            except OSError:
+                record["guid_log"] = []
+            if not self.args.keep:
+                try:
+                    self.qubesd.call("admin.vm.Kill", name)
+                except QubesdError as err:
+                    self.log("could not kill {}: {}".format(name, err))
+                wait_for(
+                    lambda: self.qubesd.power_state(name) in (None, "Halted"),
+                    self.args.timeout,
+                    "{} to stop".format(name),
+                )
+
+    def measure(self, mode):
+        args = self.args
+        self.watcher = make_watcher(args.window_method, self.log)
+        pool = self.qubesd.pool(args.dvm)
+        if mode == "cold":
+            self.saved_max = pool["max"]
+            self.log("emptying the pool (preload-dispvm-max {} -> 0)".format(pool["max"]))
+            self.set_pool_size(0)
+            # qubesd empties the list at once and kills and removes the
+            # qubes in the background: that work must not run into the
+            # first measurement.
+            discarded = list(pool["members"])
+            wait_for(
+                lambda: not self.qubesd.pool(args.dvm)["members"]
+                and all(self.qubesd.power_state(name) is None for name in discarded),
+                args.timeout,
+                "the preload pool to empty",
+            )
+        elif pool["max"] < 1:
+            raise SystemExit(
+                "qtb-bench: preload-dispvm-max of {} is 0; nothing to measure in "
+                "mode {} (run install.sh with --preload 1)".format(args.dvm, mode)
+            )
+        for index in range(args.count):
+            if mode != "cold":
+                waited = self.wait_pool_ready()
+                self.log("run {}: pool ready (waited {:.1f} s)".format(index + 1, waited))
+            time.sleep(args.settle)
+            record = self.launch(wait_window=(mode != "refill"))
+            record["mode"] = mode
+            if mode != "cold" and record.get("launcher_exit") == 0:
+                # The launched browser stays open meanwhile, as in real use.
+                try:
+                    self.wait_pool_ready()
+                    record["refill"] = now() - record["t0"]
+                except TimeoutError as err:
+                    record["refill_error"] = str(err)
+            self.finish_run(record)
+            self.runs.append(record)
+            self.log("run {}: {}".format(index + 1, one_line(record)))
+        self.watcher.close()
+
+
+def launcher_times(record):
+    """Seconds after t0 of the launcher's own milestones."""
+    times = {}
+    for line in record["launcher"]:
+        match = re.match(r"qtb (\d+\.\d+) launch (\S+)(?: (.*))?$", line)
+        if not match:
+            continue
+        stamp = float(match.group(1)) - record["t0"]
+        event, fields = match.group(2), match.group(3) or ""
+        method = re.search(r"method=admin\.vm\.(\S+)", fields)
+        key = event + ("." + method.group(1) if method else "")
+        times.setdefault(key, stamp)
+        if event == "pool":
+            times["pool_result"] = fields.split("=", 1)[1]
+    return times
+
+
+def metrics(record):
+    """Named durations (seconds) of one run."""
+    values = {}
+    times = launcher_times(record)
+    if "request.CreateDisposable" in times:
+        values["click -> first request sent"] = times["request.CreateDisposable"]
+    for method in ("CreateDisposable", "Start"):
+        if "request." + method in times and "reply." + method in times:
+            values["qubesd: " + method] = times["reply." + method] - times["request." + method]
+    if "done" in times:
+        values["click -> launcher done"] = times["done"]
+    window = record["window"]
+    for key, label in (
+        ("created", "click -> window created"),
+        ("mapped", "click -> window mapped"),
+        ("content", "click -> window content"),
+        ("stable", "click -> window stable"),
+    ):
+        if window.get(key) is not None:
+            values[label] = window[key] - record["t0"]
+    for line in record["guest"]:
+        label = "click -> guest {} {} (arrival in dom0)".format(line["component"], line["event"])
+        values.setdefault(label, line["t"] - record["t0"])
+    if "refill" in record:
+        values["click -> pool ready again"] = record["refill"]
+    return values
+
+
+def one_line(record):
+    values = metrics(record)
+    parts = [launcher_times(record).get("pool_result", "?")]
+    for label, short in (
+        ("qubesd: CreateDisposable", "create"),
+        ("qubesd: Start", "start"),
+        ("click -> window mapped", "mapped"),
+        ("click -> window content", "content"),
+        ("click -> pool ready again", "refill"),
+    ):
+        if label in values:
+            parts.append("{} {:.3f}".format(short, values[label]))
+    if record.get("launcher_exit") != 0:
+        parts.append("LAUNCHER FAILED ({})".format(record.get("launcher_exit")))
+    if record.get("timeout"):
+        parts.append("TIMEOUT")
+    return " ".join(parts)
+
+
+def summary(mode, runs, method, args):
+    """The text table."""
+    lines = [
+        "qtb-bench mode={} runs={} dvm={} window-method={}".format(
+            mode, len(runs), args.dvm, method
+        ),
+        "times in seconds from the click (start of the launcher process) unless",
+        "the label says otherwise; dom0 CLOCK_MONOTONIC",
+        "",
+        "{:58s} {:>3s} {:>8s} {:>8s} {:>8s}".format("metric", "n", "median", "min", "max"),
+    ]
+    table = {}
+    for record in runs:
+        for label, value in metrics(record).items():
+            table.setdefault(label, []).append(value)
+    for label, values in table.items():
+        lines.append(
+            "{:58s} {:3d} {:8.3f} {:8.3f} {:8.3f}".format(
+                label[:58], len(values), statistics.median(values), min(values), max(values)
+            )
+        )
+    lines.append("")
+    results = [launcher_times(record).get("pool_result", "?") for record in runs]
+    lines.append("pool result per run: " + " ".join(results))
+    expected = "miss" if mode == "cold" else "hit"
+    if any(result != expected for result in results):
+        lines.append("WARNING: not every run was a pool {}; see results.json".format(expected))
+    failed = [i + 1 for i, r in enumerate(runs) if r.get("launcher_exit") != 0 or r.get("timeout")]
+    if failed:
+        lines.append("WARNING: failed or timed-out runs: {}".format(failed))
+    unreadable = sum(record["window"].get("unreadable", 0) for record in runs)
+    if unreadable:
+        lines.append(
+            "note: {} content samples could not be read (window off-screen or "
+            "not viewable)".format(unreadable)
+        )
+    return "\n".join(lines) + "\n"
+
+
+def environment():
+    """What the numbers were measured on."""
+    info = {"python": sys.version.split()[0], "argv": sys.argv}
+    for key, path in (("qubes_release", "/etc/qubes-release"), ("kernel", "/proc/version")):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                info[key] = handle.read().strip()
+        except OSError:
+            info[key] = None
+    return info
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        prog="qtb-bench",
+        description="Measure Tor Browser disposable start-up on Qubes OS.",
+        epilog="The modes and what is recorded are described at the top of this file.",
+    )
+    parser.add_argument("mode", choices=("status", "hit", "cold", "refill"))
+    parser.add_argument("-n", "--count", type=int, default=5, help="launches (default 5)")
+    parser.add_argument("--dvm", default="qtb-dvm", help="disposable template")
+    parser.add_argument("--out", help="result directory (default: ./qtb-bench-<mode>-<time>)")
+    parser.add_argument("--timeout", type=float, default=180.0, help="seconds per step (default 180)")
+    parser.add_argument("--settle", type=float, default=3.0, help="idle seconds before each launch (default 3)")
+    parser.add_argument("--keep", action="store_true", help="leave the launched disposables running")
+    parser.add_argument("--no-journal", action="store_true", help="do not collect qubesd journal lines")
+    parser.add_argument("--launcher", help="qtb-launch to use (default: next to this file, else PATH)")
+    parser.add_argument(
+        "--window-method",
+        choices=("auto", "xlib", "xdotool", "none"),
+        default="auto",
+        help="how to watch for the window (default: python-xlib, else xdotool)",
+    )
+    parser.add_argument(
+        "--socket",
+        default=os.environ.get("QTB_QUBESD_SOCK", DEFAULT_SOCKET),
+        help="qubesd socket (for tests)",
+    )
+    parser.add_argument(
+        "--console-dir",
+        default=os.environ.get("QTB_CONSOLE_DIR", DEFAULT_CONSOLE_DIR),
+        help="directory of guest console logs (for tests)",
+    )
+    args = parser.parse_args()
+    if args.count < 1:
+        parser.error("--count must be at least 1")
+    if args.launcher is None:
+        beside = os.path.join(os.path.dirname(os.path.abspath(__file__)), "qtb-launch")
+        args.launcher = beside if os.path.exists(beside) else shutil.which("qtb-launch")
+        if args.launcher is None:
+            parser.error("qtb-launch not found; use --launcher")
+    return args
+
+
+def main():
+    args = parse_args()
+    bench = Bench(args)
+    try:
+        if args.mode == "status":
+            return bench.status()
+        # Restore the pool size also when interrupted.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(130))
+        try:
+            bench.measure(args.mode)
+        finally:
+            bench.restore_pool()
+    except (QubesdError, OSError, TimeoutError, KeyboardInterrupt) as err:
+        bench.log(str(err) or "interrupted")
+        if not bench.runs:
+            return 1
+    out = args.out or "qtb-bench-{}-{}".format(args.mode, time.strftime("%Y%m%d-%H%M%S"))
+    os.makedirs(out, exist_ok=True)
+    method = bench.watcher.method if bench.watcher else "none"
+    text = summary(args.mode, bench.runs, method, args)
+    with open(os.path.join(out, "summary.txt"), "w", encoding="utf-8") as handle:
+        handle.write(text)
+    with open(os.path.join(out, "results.json"), "w", encoding="utf-8") as handle:
+        json.dump(
+            {
+                "mode": args.mode,
+                "window_method": method,
+                "environment": environment(),
+                "runs": bench.runs,
+                "metrics": [metrics(record) for record in bench.runs],
+            },
+            handle,
+            indent=1,
+            default=str,
+        )
+    sys.stdout.write(text)
+    sys.stdout.write("\nwritten: {}/summary.txt, {}/results.json\n".format(out, out))
+    complete = len(bench.runs) == args.count and all(
+        record.get("launcher_exit") == 0 and not record.get("timeout") for record in bench.runs
+    )
+    return 0 if complete else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

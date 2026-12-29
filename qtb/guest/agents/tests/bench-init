@@ -1,0 +1,111 @@
+#!/bin/sh
+# PID 1 of the agents test image (busybox sh), for the Xen bench.
+#
+# Does what DESIGN.md section 3 specifies for qtb-init as far as the agents
+# are concerned, in the same order, so that this component can be tested
+# before guest/init exists: qrexec-agent first, then qubesdb, the snapshot
+# of the database, qubes-gui (which starts Xorg through qubes-run-xorg), and
+# the on-x-ready hook as "user".  Every step is logged on the console with
+# CLOCK_MONOTONIC ("qtb <t> agents-test <event>"); tests/bench-test.sh turns
+# those lines into the timing table.
+#
+# Kernel command line switches:
+#   qtbtest.realxkbcomp   put the real keymap compiler back in place of the
+#                         prebuilt-keymap wrapper (for the A/B timing)
+#   qtbtest.strace        run qubes-gui, and with it the X server it starts,
+#                         under strace: every file they open is listed in
+#                         /run/qtb/strace-gui.txt (slow; not for timing)
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+T=/usr/lib/qtb-test
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o nosuid,nodev tmpfs /run
+mount -t tmpfs -o nosuid,nodev,mode=1777 tmpfs /tmp
+mount -t tmpfs -o nosuid,nodev,mode=1777 tmpfs /dev/shm
+$T/mono mark init-start
+
+mkdir -p /run/qubes /run/qtb /run/qtb/session /run/qtb/xorg
+# The hooks keep their record in a directory of the browser user, the X
+# server its log in one of qtbx.  qtb-init makes each a small tmpfs of its
+# own: the same mounts here.
+mount -t tmpfs -o nosuid,nodev,noexec,mode=0755,uid=1000,gid=1000,size=1048576,nr_inodes=256 \
+    tmpfs /run/qtb/session
+mount -t tmpfs -o nosuid,nodev,noexec,mode=0750,uid=990,gid=0,size=4194304,nr_inodes=256 \
+    tmpfs /run/qtb/xorg
+# Only root and group qubes (qtbnet) reach the Qubes sockets; "user" (the
+# browser) and the X server are not in it.
+chown 0:98 /run/qubes
+chmod 0750 /run/qubes
+# The Xen devices, as qtb-init sets them (guest/init, xen_device_permissions):
+# the grant allocator for group qtbx (the X server's own group, which the
+# SOCKS helper is given as well), what a vchan server needs besides it for
+# group qubes, everything else for root alone.
+for d in /dev/xen/*; do
+    case "${d##*/}" in
+        gntalloc) chown 0:990 "$d"; chmod 0660 "$d" ;;
+        evtchn | xenbus | privcmd | hypercall) chown 0:98 "$d"; chmod 0660 "$d" ;;
+        *) chown 0:0 "$d"; chmod 0600 "$d" ;;
+    esac
+done
+
+case " $(cat /proc/cmdline) " in
+*" qtbtest.realxkbcomp "*)
+    mount --bind /usr/lib/qtb/xkbcomp.real /usr/bin/xkbcomp
+    $T/mono mark using-real-xkbcomp
+    ;;
+esac
+
+/usr/lib/qubes/qrexec-agent --no-fork-server &
+$T/mono mark qrexec-agent-started
+
+if qubesdb-daemon 0; then
+    $T/mono mark qubesdb-synced
+else
+    $T/mono mark qubesdb-FAILED
+    cat /var/log/qubes/qubesdb.dom0.log
+fi
+# The snapshot qtb-init writes: "key=value" lines.
+qubesdb-multiread / | sed 's/ = /=/' > /run/qtb/qdb
+chmod 0644 /run/qtb/qdb
+$T/mono mark qdb-snapshot-written
+
+screen=$(sed -n 's/^vm-config\/qtb-screen=//p' /run/qtb/qdb)
+xid=$(sed -n 's/^qubes-gui-domain-xid=//p' /run/qtb/qdb)
+if [ -n "$screen" ]; then
+    export W="${screen%x*}" H="${screen#*x}"
+fi
+
+# A client of uid 1000 that is already waiting when the server comes up; it
+# logs the moment it is served ("x-accepting").
+su user -c "DISPLAY=:0 $T/xprobe ready" &
+probe=$!
+
+$T/mono mark gui-agent-exec
+case " $(cat /proc/cmdline) " in
+*" qtbtest.strace "*)
+    DISPLAY=:0 strace -f -qq -e trace=open,openat -o /run/qtb/strace-gui.txt \
+        /usr/bin/qubes-gui -d "${xid:-0}" > /run/qtb/gui-agent.log 2>&1 &
+    ;;
+*)
+    DISPLAY=:0 /usr/bin/qubes-gui -d "${xid:-0}" > /run/qtb/gui-agent.log 2>&1 &
+    ;;
+esac
+
+$T/mono wait-path /tmp/.X11-unix/X0 180000 x-socket || $T/mono mark x-socket-FAILED
+wait $probe || $T/mono mark x-accepting-FAILED
+$T/mono wait-word /run/qubes/gui-agent.status started 180000 gui-agent-started ||
+    $T/mono mark gui-agent-FAILED
+
+# What qtb-session does after "x-ready".
+su user -c "DISPLAY=:0 /usr/lib/qtb/on-x-ready"
+$T/mono mark keymap-hook-done "rc=$?"
+
+$T/mono mark init-idle
+# Keep PID 1 alive and reap children.
+while :; do
+    sleep 3600 &
+    wait $!
+done

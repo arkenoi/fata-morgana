@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>qtb native test page</title></head>
+<body style="margin:0;background:#204080;color:#fff;font:20px sans-serif">
+<h1>qtb native test page</h1>
+<p>Served by the canned SOCKS stub of the test harness; no network involved.</p>
+<script>
+// One request when the document is loaded, one after the second animation
+// frame that follows. (The stub answers every request with this page, so
+// there is nothing else to load.)
+function report(what) {
+  new Image().src = "/report?" + encodeURIComponent(JSON.stringify({ what: what, host: location.host }));
+}
+addEventListener("load", function () {
+  report("load");
+  requestAnimationFrame(function () { requestAnimationFrame(function () { report("frame"); }); });
+});
+</script>
+</body></html>

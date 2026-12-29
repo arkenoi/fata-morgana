@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>qtb native sound page</title></head>
+<body style="margin:0;height:100vh;background:#204080;color:#fff;font:20px sans-serif">
+<h1>qtb native sound page</h1>
+<p>Served by the canned SOCKS stub of the test harness; no network involved.</p>
+<script>
+// Each click makes a new AudioContext with a tone and reports, by requests of
+// their own that carry the click's number:
+//   click     the page has the click
+//   resumed   the promise of resume() has settled; ms: by the page's own
+//             clock, which the browser moves in steps of 1/60 s
+//   sound     the context's clock has begun to move: the device takes samples
+// The tone goes on for hold = 3 s, then the context is closed: "closed", with
+// the seconds of sound per second in between.
+const hold = 3000;
+let n = 0;
+const wait = ms => new Promise(done => setTimeout(done, ms));
+function report(what, more) {
+  new Image().src = "/report?" + encodeURIComponent(JSON.stringify({ what, n, ...more }));
+}
+addEventListener("load", () => report("load"));
+addEventListener("click", async () => {
+  const start = performance.now();
+  n++;
+  report("click");
+  const ac = new AudioContext(), tone = ac.createOscillator();
+  tone.connect(ac.destination);
+  tone.start();
+  await ac.resume();
+  report("resumed", { ms: Math.round(performance.now() - start), state: ac.state });
+  while (ac.currentTime === 0) await wait(1);
+  report("sound", { ms: Math.round(performance.now() - start) });
+  const wall = performance.now(), sound = ac.currentTime;
+  await wait(hold);
+  const rate = (ac.currentTime - sound) / (performance.now() - wall) * 1000;
+  await ac.close();
+  report("closed", { rate: Math.round(rate * 1000) / 1000 });
+});
+</script>
+</body></html>

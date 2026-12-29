@@ -1,0 +1,11 @@
+/* The version node the real library defines for these functions; without
+ * it the dynamic loader warns about every lookup. */
+VERS_1.0 {
+    global:
+        xengntshr_open;
+        xengntshr_close;
+        xengntshr_share_pages;
+        xengntshr_unshare;
+    local:
+        *;
+};

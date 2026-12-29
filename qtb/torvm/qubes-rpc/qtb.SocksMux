@@ -1,0 +1,28 @@
+#!/bin/sh
+# qrexec service qtb.SocksMux: one mux session of a qtb browser qube.
+#
+# qrexec starts this file with the caller's service argument (whatever a
+# caller writes after "qtb.SocksMux+") as $1. It is deliberately not passed
+# on: nothing a calling qube sends may select what qtb-muxd connects to.
+#
+# qtb-muxd logs a session only when something is wrong with it. While the
+# file below exists (root creates it, a restart of the qube removes it),
+# every session is logged at its start and its end, with counters.
+#
+# A calling qube gets two sessions at a time. For one that holds more
+# browsers (gvpool's backend), root writes their number, 1 to 64, into the
+# file "sessions" beside qtb-muxd; it counts for every calling qube.
+set -eu
+verbose=
+if [ -e /run/qtb-muxd.verbose ]; then
+    verbose=--verbose
+fi
+for dir in /usr/local/lib/qtb /usr/lib/qtb; do
+    if [ -x "$dir/qtb-muxd" ]; then
+        sessions=$(cat "$dir/sessions" 2>/dev/null) || sessions=
+        exec "$dir/qtb-muxd" ${verbose:+"$verbose"} \
+            ${sessions:+--sessions "$sessions"}
+    fi
+done
+echo "qtb.SocksMux: qtb-muxd is not installed" >&2
+exit 127
