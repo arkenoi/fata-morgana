@@ -2,7 +2,8 @@
 //! the program given as arguments, then loads pages through the session's
 //! SOCKS socket. The tor stand-in notes each request, so the last one tells
 //! dom0 how it went: /ok-BYTES or /failed-REQUEST-BYTES. Then it asks for
-//! /eat, and when that is answered takes all the memory it can get.
+//! /eat, and when that is answered takes all the memory it can get. When it
+//! is cut off instead, it asks for /again until that works.
 use std::io::{Read, Result, Write};
 use std::os::unix::net::UnixStream;
 use std::process::Command;
@@ -42,7 +43,7 @@ fn get(path: &str) -> Result<usize> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let mut child = Command::new(&args[0]).args(&args[1..]).spawn()?;
-    std::thread::spawn(|| {
+    std::thread::spawn(|| -> Result<usize> {
         // Before the handout every connection is dropped.
         while !std::path::Path::new(GATE).exists() {
             std::thread::sleep(Duration::from_millis(50));
@@ -55,14 +56,16 @@ fn main() -> Result<()> {
             }
         }
         get(&format!("/ok-{sum}"))?;
-        if get("/eat")? > 0 {
-            let mut all = Vec::new();
-            loop {
-                // black_box: or the compiler leaves the memory out
-                all.push(std::hint::black_box(vec![1u8; 4 << 20]));
+        while !get("/eat").is_ok_and(|n| n > 0) {
+            while !get("/again").is_ok_and(|n| n > 0) {
+                std::thread::sleep(Duration::from_millis(100));
             }
         }
-        Ok(0)
+        let mut all = Vec::new();
+        loop {
+            // black_box: or the compiler leaves the memory out
+            all.push(std::hint::black_box(vec![1u8; 4 << 20]));
+        }
     });
     child.wait()?;
     Ok(())

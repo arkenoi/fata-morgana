@@ -5,6 +5,9 @@
 # Each proxy fetches the picture of one browser from the backend.
 gvp.Display           *  @tag:gvp-proxy  @default   allow target=gvp-backend
 # The backend opens one such call when a browser is handed out: its way to tor.
+# When that has ended, the browser asks again every few seconds. That must
+# not start a tor qube that was shut down on purpose.
+qtb.SocksMux     +again  gvp-backend     @default   allow target=@TORVM@ autostart=no
 qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@
 
 # Pasting out of a browser asks, as with any other qube.

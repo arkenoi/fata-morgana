@@ -12,6 +12,7 @@ mod cgroup;
 mod link;
 mod session;
 mod surface;
+mod tor;
 
 use session::Session;
 use std::collections::VecDeque;
@@ -55,7 +56,8 @@ const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --runsc FILE          gVisor (/usr/lib/gvpool/runsc)
   --listen SOCKET       where proxies connect (/run/gvpool/display.sock)
   --tor-command 'CMD'   run with the session's tor connection as stdin and stdout
-                        (/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux)
+                        (/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux);
+                        run again with qtb.SocksMux+again when that has ended
   --tor-control         the other end of that has a control port too (the tor
                         unikernel, not qtb-muxd): the browser shows circuits
   --recycle 'CMD'       run when the last used session has ended (nothing)

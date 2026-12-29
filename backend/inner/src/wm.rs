@@ -70,6 +70,8 @@ pub struct Wm {
     pub damaged: bool,
     ready: bool,
     title: Vec<u8>,
+    /// stands before the title
+    pub note: Option<&'static str>,
     cursor: u32,
     clip: Vec<u8>,
     time: Timestamp,
@@ -117,7 +119,7 @@ impl Wm {
         c.sync()?;
         let mut wm = Wm {
             c, a, root, helper, stub, max, size: max, mode: None, wins: Vec::new(), sized: false, focused: false, damage, region,
-            damaged: false, ready: false, title: Vec::new(), cursor: 0, clip: Vec::new(), time: CURRENT_TIME, out: Vec::new(),
+            damaged: false, ready: false, title: Vec::new(), note: None, cursor: 0, clip: Vec::new(), time: CURRENT_TIME, out: Vec::new(),
         };
         wm.keyboard_changed()?;
         Ok(wm)
@@ -345,11 +347,22 @@ impl Wm {
         Ok(())
     }
 
+    pub fn set_note(&mut self, note: Option<&'static str>) -> Res<()> {
+        if self.note == note {
+            return Ok(());
+        }
+        self.note = note;
+        self.update_title()
+    }
+
     fn update_title(&mut self) -> Res<()> {
         let Some(w) = self.wins.iter().rev().find(|w| !w.dialog) else { return Ok(()) };
         let mut t = self.c.get_property(false, w.id, self.a._NET_WM_NAME, self.a.UTF8_STRING, 0, 256)?.reply()?.value;
         if t.is_empty() {
             t = self.c.get_property(false, w.id, AtomEnum::WM_NAME, AtomEnum::ANY, 0, 256)?.reply()?.value;
+        }
+        if let Some(note) = self.note {
+            t = [note.as_bytes(), b" - ", &t].concat();
         }
         if t != self.title {
             self.title.clone_from(&t);

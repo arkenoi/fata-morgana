@@ -72,6 +72,18 @@ says "$BACKEND" 'session 2 over' && ! says "$BACKEND" 'session 1 over'; check on
 xdotool windowactivate --sync "$w1"; sleep 1
 e2e_key c; pattern "$w1" 2,1; check the-other-goes-on $? "$(tail -1 "$BLOG/pattern-last.txt")"
 
+# The tor qube ends the call: the session gets a new one.
+again() { grep -q "GET /again" "$BLOG/socks.log"; }
+! again && [ "$(calls qtb.SocksMux)" = 2 ]; check one-call-per-browser $? "$(calls qtb.SocksMux) calls"
+ended=0
+for p in /proc/[0-9]*; do
+    case $(tr '\0' ' ' 2>/dev/null < "$p/cmdline") in *qtb-muxd*) kill "${p#/proc/}" && ended=$((ended + 1)) ;; esac
+done
+[ "$ended" = 1 ]; check call-ended $? "$ended"
+wait_until 120 again; check tor-comes-back $?
+[ "$(calls "qtb.SocksMux+again")" -ge 1 ]; check asked-as-a-later-call $? "$(calls qtb.SocksMux) calls"
+wait_until 30 named "$w1" "^\(\[.*\] \)\?Tor Browser"; check title-as-before $? "$(name_of "$w1")"
+
 qtb-xprobe close -w "$w1"
 wait_until "$GVP_WAIT" gone gvp-proxy-1; check proxy-1-ends-with-browser $?
 all_over

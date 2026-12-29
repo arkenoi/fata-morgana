@@ -43,7 +43,7 @@ and its message types, plus four of gvpool's own (`backend/proto/src/lib.rs`):
     window wanted    dom0 starts qubes-guid for the proxy, which connects
                      proxy -> bridge   ACTIVATE keyboard layout
                      bridge            takes a waiting session, thaws it, opens
-                                       qtb.SocksMux, passes ACTIVATE on
+                                       qtb.SocksMux for it, passes ACTIVATE on
                      bridge -> proxy   size, title, cursor, whole picture
     browser closed   session ends -> connection ends -> proxy exits
 
@@ -53,12 +53,31 @@ passes to dom0 it writes itself from checked values. The one exception is
 clipboard text: it goes through as it is, once for each time the user copies
 from this window with Qubes' own key combination, up to 256000 bytes.
 
-The session's descriptors are 3 (the bridge) and 4 (tor). Descriptor 4 is one
-end of a socket pair whose other end nobody reads before the handout, and
-the relay in the session drops every connection until then.
+The session's descriptors are 3 (the bridge) and 4 (tor). On 4 the session
+asks for its way to tor with four bytes, and nobody reads them before the
+handout. Then gvpoold starts a `qtb.SocksMux` call and sends the four bytes
+back with a socket, the call's other end (`backend/daemon/src/tor.rs`).
 
 dom0's daemon can go away and come back (`qvm-start-daemon`, a new login): the
 proxy accepts it again and sends ACTIVATE again, and the session goes on.
+
+## When the tor qube goes away
+
+The call ends, qtb-socks in the session starts its relay again (after 0.2 s,
+then less often, every 5 s at last), and that asks for another call. Each has
+a socket of its own, so nothing of one is taken for a part of the next.
+gvpoold ends the old call first and starts at most one a second: what asks
+is the sandbox, and every call costs dom0 a decision.
+
+Later calls have the argument `again`. dom0's policy allows them with
+`autostart=no`, so a browser that is left open does not start a tor qube
+that was shut down on purpose, for instance to give it another image. (This is
+no protection: the backend could leave the argument out.) The first call of
+a browser does start it.
+
+The relay tells process 1 through a pipe whether something has come from the
+tor qube on this call. If not for 1.5 s, process 1 puts a message before the
+window's title.
 
 ## The control port
 
@@ -73,6 +92,11 @@ After ACTIVATE each control connection becomes one more stream of the same
 `qtb.SocksMux` call. The tor unikernel tells them from SOCKS ones by the
 first byte: a letter, not 5. What it shows is this call's: other browsers'
 circuits and the guard stay hidden (see its README).
+
+When the call ends, so does the control connection, and Tor Browser shows a
+bar with a button for a new one. gvp-inner holds that new connection until
+the tor qube answers, so the bar goes by itself if the button was pressed
+during the wait.
 
 ## Users and files
 

@@ -196,15 +196,25 @@ class PolicyTest(unittest.TestCase):
             "dom0": vm("AdminVM"), "sys-whonix": vm("AppVM"), "work": vm("AppVM"), "gvp-backend": vm("DispVM"),
             "gvp-proxy-1": vm("StandaloneVM", ["gvp-proxy"]), "gvp-proxy-2": vm("StandaloneVM", ["gvp-proxy"])}}
 
-        def ask(source, service, target):
+        def ask(source, service, target, arg="+"):
             try:
-                r = policy.evaluate(Request(service, "+", source, target, system_info=info))
+                r = policy.evaluate(Request(service, arg, source, target, system_info=info))
             except exc.AccessDenied:
                 return "deny"
             return getattr(r, "target", None) and type(r).__name__ == "AllowResolution" and str(r.target) or type(r).__name__
 
         self.assertEqual(ask("gvp-proxy-1", "gvp.Display", "@default"), "gvp-backend")
         self.assertEqual(ask("gvp-backend", "qtb.SocksMux", "@default"), "sys-whonix")
+        self.assertEqual(ask("gvp-backend", "qtb.SocksMux", "@default", "+again"), "sys-whonix")
+        self.assertEqual(ask("gvp-proxy-1", "qtb.SocksMux", "@default", "+again"), "deny")
+        self.assertEqual(ask("gvp-backend", "qtb.SocksMux", "work", "+again"), "deny")
+        # only a browser that has just been given out starts the tor qube
+        info["domains"]["sys-whonix"]["power_state"] = "Halted"
+        self.assertEqual(ask("gvp-backend", "qtb.SocksMux", "@default"), "sys-whonix")
+        with self.assertRaises(exc.AccessDenied) as denied:
+            policy.evaluate(Request("qtb.SocksMux", "+again", "gvp-backend", "@default", system_info=info))
+        self.assertFalse(denied.exception.notify)       # no pop-up every few seconds
+        info["domains"]["sys-whonix"]["power_state"] = "Running"
         self.assertEqual(ask("gvp-proxy-1", "qubes.ClipboardPaste", "work"), "AskResolution")
         for source in ("gvp-proxy-1", "gvp-backend"):
             for target in ("@default", "work", "dom0", "@adminvm", "sys-whonix", "gvp-proxy-2", "gvp-backend"):

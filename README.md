@@ -114,8 +114,14 @@ proxy's libraries are pinned there too; for newer ones, put new commits into
 * No sound, no camera, no file transfer to other qubes. Downloads are gone
   with the session.
 * A clipboard of more than 256000 bytes arrives empty.
-* If the connection to the tor qube breaks, that browser stays offline: close
-  it and open another one.
+* While there is no connection to the tor qube, the window's title begins with
+  "Waiting for the tor qube". The browser asks for one every few seconds
+  until it is back, but never starts a tor qube that is off: start it, or
+  open another browser, which does. Then load the page again. With
+  `--tor-control` Tor Browser says so too, in a bar of its own; press its
+  button, during the wait or after it, to get the circuit display back.
+* The title does not tell whether tor itself is ready. While the unikernel
+  still connects to the tor network, pages just take long.
 * No support for a GUI qube (sys-gui); the window is shown by dom0.
 * dom0's desktop has to read `/etc/xdg/autostart` (Xfce and KDE do; with i3
   start `gvpool-manager` from its configuration).
@@ -173,6 +179,7 @@ disposable per browser.
 | message formats, limits, rectangles | `cargo test` in `backend/` | anywhere |
 | daily use of the real browser: typing, layouts, clipboard, menus, resizing, full screen, closing | `sudo test/local.sh everyday` | real gVisor, simulated proxy |
 | circuit display, new circuit, New Identity, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
+| the tor qube is off, comes, goes with a page open, comes back | `sudo TOR_MUXD=... test/local.sh restart`, and `restart plain` without a control port | the same |
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |
 | manager and launcher in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |

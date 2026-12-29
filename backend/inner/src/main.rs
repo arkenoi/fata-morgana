@@ -19,6 +19,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 use wm::{Res, Wm};
 
 const BRIDGE: RawFd = 3;
@@ -30,11 +31,18 @@ const CONTROL: &str = "/run/qtb/control.sock";
 /// Set by gvpoold when the tor qube answers control connections beside SOCKS
 /// ones: a connection that begins with a letter instead of 5.
 const CONTROL_WANTED: &str = "GVP_TOR_CONTROL";
+/// The number of the descriptor on which a relay tells the state of the
+/// connection to the tor qube.
+const STATE: &str = "GVP_TOR_STATE";
+/// So long without one is worth a message.
+const PATIENCE: Duration = Duration::from_millis(1500);
+const NO_TOR: &str = "Waiting for the tor qube";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|a| a == "--use-stdin-socket") {
-        let _ = sys::relay(TOR);
+        let state = std::env::var(STATE).ok().and_then(|n| n.parse().ok()).unwrap_or(-1);
+        let _ = sys::relay(TOR, state);
         return;
     }
     if let Err(e) = session(&args) {
@@ -143,7 +151,14 @@ fn session(args: &[String]) -> Res<()> {
         Ok((x, wm))
     })?;
     let own = "/gvp/bin/gvp-inner";
-    let socks = sys::spawn(&["/usr/lib/qtb/qtb-socks", "-m", "mux", "-q", own, "-g", GATE, "-l", SOCKS], &[], "/", &[TOR])?;
+    let (state, state_in) = sys::pipe()?;
+    sys::set_nonblocking(state.as_raw_fd())?;
+    let mut state = std::fs::File::from(state);
+    let socks = sys::spawn(&["/usr/lib/qtb/qtb-socks", "-m", "mux", "-q", own, "-g", GATE, "-l", SOCKS],
+        &[format!("{STATE}={}", state_in.as_raw_fd())], "/", &[TOR, state_in.as_raw_fd()])?;
+    // since when the browser is without tor; only counts from the handout on
+    let mut without_tor: Option<Instant> = None;
+    let (mut tor_up, mut handed_out) = (false, false);
     let control = std::env::var_os(CONTROL_WANTED).is_some();
     let (active, wait) = mpsc::channel();
     if control {
@@ -182,8 +197,18 @@ fn session(args: &[String]) -> Res<()> {
             }
         }
         let want = libc::POLLIN | if out.is_empty() { 0 } else { libc::POLLOUT };
-        let mut fds = [sys::pollfd(BRIDGE, want), sys::pollfd(wm.fd(), libc::POLLIN), sys::pollfd(signals.as_raw_fd(), libc::POLLIN)];
-        sys::poll(&mut fds, if more && out.is_empty() { 0 } else { -1 })?;
+        let mut fds = [
+            sys::pollfd(BRIDGE, want), sys::pollfd(wm.fd(), libc::POLLIN), sys::pollfd(signals.as_raw_fd(), libc::POLLIN),
+            sys::pollfd(state.as_raw_fd(), libc::POLLIN),
+        ];
+        let patience = without_tor.map(|t| PATIENCE.saturating_sub(t.elapsed()));
+        sys::poll(&mut fds, if more && out.is_empty() { 0 } else { patience.map_or(-1, |p| p.as_millis() as i32 + 1) })?;
+
+        if fds[3].revents != 0 {
+            if let Ok(n @ 1..) = state.read(&mut buf) {
+                tor_up = buf[n - 1] == b'+';
+            }
+        }
 
         if fds[0].revents & !libc::POLLOUT != 0 {
             match bridge.read(&mut buf) {
@@ -196,10 +221,18 @@ fn session(args: &[String]) -> Res<()> {
                 if m.ty == proto::ACTIVATE {
                     activate(&mut wm, &m)?;
                     let _ = active.send(());
+                    handed_out = true;
                 } else {
                     wm.message(&m)?;
                 }
             }
+        }
+        if tor_up || !handed_out {
+            without_tor = None;
+            wm.set_note(None)?;
+        } else if wm.note.is_none() && without_tor.get_or_insert_with(Instant::now).elapsed() >= PATIENCE {
+            without_tor = None;
+            wm.set_note(Some(NO_TOR))?;
         }
         if fds[2].revents != 0 {
             let _ = std::fs::File::from(signals.try_clone()?).read(&mut buf);

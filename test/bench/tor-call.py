@@ -16,8 +16,8 @@ def check(name, ok, note=""):
 
 
 class Call:
-    def __init__(self, source):
-        self.p = subprocess.Popen(["qrexec-client", "-d", sys.argv[1], f"user:QUBESRPC qtb.SocksMux {source}"],
+    def __init__(self, source, arg=""):
+        self.p = subprocess.Popen(["qrexec-client", "-d", sys.argv[1], f"user:QUBESRPC qtb.SocksMux+{arg} {source}"],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
         self.buf = b""
 
@@ -75,9 +75,9 @@ b.send(b"GET / HTTP/1.1\r\n\r\n")
 check("no greeting, no service", b.take(9) == b"QTBMUX1\n" and b.p.wait(20) != 0, b.p.returncode)
 a.p.stdin.close()
 check("the call ends with its caller", a.p.wait(20) == 0, a.p.returncode)
-c = Call("work")
+c = Call("work", "again")
 c.send(b"QTBMUX1\n")
-check("and the next one is served", c.take(8) == b"QTBMUX1\n")
+check("and the next one is served, as a browser's later call", c.take(8) == b"QTBMUX1\n")
 c.p.kill()
 print(f"{failed} failed")
 sys.exit(bool(failed))

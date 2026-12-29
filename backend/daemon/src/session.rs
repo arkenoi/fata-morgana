@@ -1,17 +1,18 @@
 //! One Tor Browser in one gVisor sandbox, from its start to its end.
 
 use crate::cgroup::Group;
-use crate::Opts;
+use crate::{tor, Opts};
 use proto::{Decoder, Link, Msg};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Error, ErrorKind, Read, Result, Write};
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{chown, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const USER: u32 = 1000;
@@ -44,9 +45,9 @@ pub struct Session {
     pub ctl: UnixStream,
     pub input: Decoder,
     pub fb: File,
-    /// our end of the session's connection to tor, until it is handed out
-    tor: Option<OwnedFd>,
-    tor_child: Option<Child>,
+    /// where the session asks for its way to tor; nobody listens until it is handed out
+    tor: Option<UnixStream>,
+    tor_desk: Option<JoinHandle<()>>,
     /// the last message of each kind that describes the window
     pub window: BTreeMap<u32, Msg>,
 }
@@ -137,7 +138,7 @@ impl Session {
         let null = File::open("/dev/null")?;
         let mut s = Session {
             id, dir, runsc: o.runsc.clone(), group, child, ctl, input: Decoder::new(Link::SessionToBridge), fb: null,
-            tor: Some(tor.into()), tor_child: None, window: BTreeMap::new(),
+            tor: Some(tor), tor_desk: None, window: BTreeMap::new(),
         };
         match s.prepare(o.start_timeout, urgent) {
             Ok(()) => Ok(s),
@@ -216,13 +217,12 @@ impl Session {
 
     /// Lets the session run and opens its way to tor. Before this nothing
     /// reads the other end of its descriptor 4.
-    pub fn hand_out(&mut self, o: &Opts) -> Result<()> {
+    pub fn hand_out(&mut self, o: &'static Opts) -> Result<()> {
         self.group.full_share()?;
         self.group.freeze(false)?;
-        if let Some(fd) = self.tor.take() {
-            let mut cmd = Command::new(&o.tor_command[0]);
-            cmd.args(&o.tor_command[1..]).stdin(Stdio::from(fd.try_clone()?)).stdout(Stdio::from(fd));
-            self.tor_child = Some(cmd.spawn()?);
+        if let Some(desk) = self.tor.take() {
+            let id = self.id;
+            self.tor_desk = Some(std::thread::spawn(move || tor::serve(&o.tor_command, id, desk)));
         }
         Ok(())
     }
@@ -231,9 +231,8 @@ impl Session {
     pub fn end(mut self) {
         self.group.remove();
         let _ = self.child.wait();
-        if let Some(mut c) = self.tor_child.take() {
-            let _ = c.kill();
-            let _ = c.wait();
+        if let Some(desk) = self.tor_desk.take() {
+            let _ = desk.join(); // it ends with the session, and its call with it
         }
         let _ = Command::new(&self.runsc).arg("--root").arg(self.dir.with_file_name("runsc")).args(["delete", "-force", &format!("gvp-{}", self.id)])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();

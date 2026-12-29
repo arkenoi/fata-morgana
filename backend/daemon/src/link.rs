@@ -18,7 +18,7 @@ fn bad(e: proto::BadMessage) -> Error {
     Error::new(ErrorKind::InvalidData, format!("sent {e:?}"))
 }
 
-pub fn serve(shared: &Shared, mut proxy: UnixStream) -> Result<()> {
+pub fn serve(shared: &'static Shared, mut proxy: UnixStream) -> Result<()> {
     let (w, h) = (shared.o.width, shared.o.height);
     let mut hello = Vec::new();
     Msg::words(proto::HELLO, &[proto::VERSION, w, h]).encode(&mut hello);

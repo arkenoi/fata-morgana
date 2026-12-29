@@ -5,7 +5,6 @@ use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::net::Shutdown;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::time::Duration;
 
 pub fn cvt(r: libc::c_int) -> Result<libc::c_int> {
     if r < 0 {
@@ -110,39 +109,96 @@ pub fn pollfd(fd: RawFd, events: libc::c_short) -> libc::pollfd {
     libc::pollfd { fd, events, revents: 0 }
 }
 
+/// Asks gvpoold for a new call to the tor qube; waits until there is one.
+fn new_call(desk: RawFd) -> Result<OwnedFd> {
+    // Told from the answer to a relay before this one, which has been ended
+    // while it waited.
+    let ours = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_nanos() as u32).to_le_bytes();
+    if cvt(unsafe { libc::write(desk, ours.as_ptr().cast(), 4) } as i32)? != 4 {
+        return Err(ErrorKind::WriteZero.into());
+    }
+    loop {
+        let mut answer = [0u8; 4];
+        let mut iov = libc::iovec { iov_base: answer.as_mut_ptr().cast(), iov_len: 4 };
+        let mut space = [0u64; 4];
+        let mut call = None;
+        let n = unsafe {
+            let mut m: libc::msghdr = std::mem::zeroed();
+            m.msg_iov = &mut iov;
+            m.msg_iovlen = 1;
+            m.msg_control = space.as_mut_ptr().cast();
+            m.msg_controllen = std::mem::size_of_val(&space) as _;
+            let n = cvt(libc::recvmsg(desk, &mut m, libc::MSG_CMSG_CLOEXEC) as i32)?;
+            let c = libc::CMSG_FIRSTHDR(&m);
+            if !c.is_null() && (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
+                call = Some(OwnedFd::from_raw_fd(libc::CMSG_DATA(c).cast::<i32>().read_unaligned()));
+            }
+            n
+        };
+        match call {
+            _ if n != 4 => return Err(ErrorKind::UnexpectedEof.into()),
+            Some(fd) if answer == ours => return Ok(fd),
+            _ => {}
+        }
+    }
+}
+
 /// `qtb-socks -q` runs this in place of qrexec-client-vm: its stdin is one end
-/// of the multiplexed connection, `other` leads out of the sandbox.
-pub fn relay(other: RawFd) -> Result<()> {
-    fn copy(from: RawFd, to: RawFd) -> Result<()> {
+/// of the multiplexed connection. `desk` is where the other end comes from.
+/// `state` is told when there is no connection to the tor qube ('-') and
+/// when there is one: at the first byte that comes from there ('+').
+pub fn relay(desk: RawFd, state: RawFd) -> Result<()> {
+    fn copy(from: RawFd, to: RawFd, mut first: impl FnMut()) -> Result<()> {
         // both are owned by the process and never closed by this function
         let (mut r, mut w) = unsafe {
             (std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(from)), std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(to)))
         };
-        let mut buf = vec![0; 65536];
+        let (mut buf, mut any) = (vec![0; 65536], false);
         loop {
             let n = r.read(&mut buf)?;
             if n == 0 {
                 return cvt(unsafe { libc::shutdown(w.as_raw_fd(), libc::SHUT_WR) }).map(drop);
             }
+            if !any {
+                any = true;
+                first();
+            }
             w.write_all(&buf[..n])?;
         }
     }
-    let out = std::thread::spawn(move || copy(0, other));
-    copy(other, 0)?;
-    out.join().map_err(|_| Error::from(ErrorKind::Other))?
+    let tell = |c: &[u8; 1]| drop(cvt(unsafe { libc::write(state, c.as_ptr().cast(), 1) } as i32));
+    tell(b"-");
+    let call = new_call(desk)?;
+    let other = call.as_raw_fd();
+    std::thread::spawn(move || copy(0, other, || ()));
+    // Its end is the end: qtb-socks starts the next relay then.
+    let r = copy(other, 0, || tell(b"+"));
+    tell(b"-");
+    r
 }
 
 /// Connects a control connection of the browser with tor, through qtb-socks.
-/// That one drops connections for a moment after the gate has opened, so the
-/// first request is sent again until something answers it.
+/// That one refuses connections while it has none to the tor qube, and for a
+/// moment after the gate has opened, so the first request is sent again
+/// until something answers it or the browser gives up. When this connection
+/// ends, the browser says so in a bar with a button that makes a new one.
 pub fn control(mut browser: UnixStream, socks: &str) -> Result<()> {
     let (mut first, mut reply) = (vec![0; 4096], vec![0; 4096]);
     let n = browser.read(&mut first)?;
-    for _ in 0..100 {
-        let Ok(mut tor) = UnixStream::connect(socks) else { return Ok(()) };
+    if n == 0 {
+        return Ok(());
+    }
+    let mut pause = 20;
+    loop {
+        let mut tor = UnixStream::connect(socks)?;
         let answered = tor.write_all(&first[..n]).and_then(|()| tor.read(&mut reply)).unwrap_or(0);
         if answered == 0 {
-            std::thread::sleep(Duration::from_millis(20));
+            let mut gone = [pollfd(browser.as_raw_fd(), 0)];
+            poll(&mut gone, pause)?;
+            if gone[0].revents != 0 {
+                return Ok(());
+            }
+            pause = (pause + 20).min(500);
             continue;
         }
         browser.write_all(&reply[..answered])?;
@@ -156,5 +212,4 @@ pub fn control(mut browser: UnixStream, socks: &str) -> Result<()> {
         let _ = up.join();
         return Ok(());
     }
-    Ok(())
 }

@@ -2,20 +2,21 @@
 # Runs a test against real gVisor sessions on this machine, without Xen.
 #   sudo test/local.sh everyday         Tor Browser: everyday.py
 #   sudo test/local.sh control          Tor Browser and a control port: control.py
+#   sudo test/local.sh restart [plain]  the tor qube goes and comes: restart.py
 #   sudo test/local.sh pattern [COUNT]  a still picture, resized: pattern.py
 #
 # Needs what build.sh has made (steps backend, gvisor, root) in $GVP_BUILD and
 # QTB_IMAGE as build.sh does; pattern also needs bench/mk-image.sh to have run,
-# and control TOR_MUXD: _build/default/unix/regress/muxd.exe of qubes-mirage-tor
+# and control and restart TOR_MUXD: _build/default/unix/regress/muxd.exe of qubes-mirage-tor
 # (dune build ./unix). SHOTS=DIRECTORY keeps the screenshots.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/bench/env.sh"
 QTB_IMAGE=${QTB_IMAGE:-$QTB_BUILD/dist/qtb-root.img}
 MODE=${1:-everyday}
 case $MODE in
-    everyday | control) layers=$GVP_BUILD/layer ;;
+    everyday | control | restart) layers=$GVP_BUILD/layer ;;
     pattern) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
-    *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 shift || true
 
@@ -41,11 +42,19 @@ mount -t overlay overlay -o "ro,lowerdir=$layers:$W/image" "$W/root"
 mount -t cgroup2 none "$W/cg"
 
 control=() tor="$QTB/torvm/qtb-muxd --verbose --socks $W/tor.sock"
-if [ "$MODE" = control ]; then
+if [ "$MODE" != everyday ] && [ "$MODE" != pattern ]; then
     port=$((20000 + RANDOM % 10000))
     control=(--tor-control)
     tor="$(realpath "${TOR_MUXD:?}") 127.0.0.1:$port"
     export MUXD_VERBOSE=1
+fi
+if [ "$MODE" = restart ]; then
+    if [ "${1-}" = plain ]; then control=(); fi
+    # a call to a qube that may be off, as qrexec-client-vm and dom0 treat it
+    printf '#!/bin/sh\necho "tor call $$: $1" >&2\n[ ! -e %s ] || { echo "Request refused" >&2; exit 126; }\nexec %s\n' \
+        "$W/tor-off" "$tor" > "$W/tor"
+    chmod +x "$W/tor"
+    tor="$W/tor qtb.SocksMux"
 fi
 python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
 pids+=($!)
@@ -63,6 +72,8 @@ case $MODE in
         touch "$W/socks.log"
         timeout 200 python3 "$HERE/../everyday.py" "$W/display.sock" "$W/grants" "$W/socks.log" "$W/shots" || rc=$? ;;
     control) timeout 200 python3 "$HERE/../control.py" "$W/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" || rc=$? ;;
+    restart)
+        timeout 200 python3 "$HERE/../restart.py" "$W/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" "$W/tor-off" ${#control[@]} || rc=$? ;;
     pattern) timeout 600 python3 "$HERE/../pattern.py" "$W/display.sock" "$W/grants" "$@" || rc=$? ;;
 esac
 cat "$W/log"
