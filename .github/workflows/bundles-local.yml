@@ -81,7 +81,7 @@ jobs:
           s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
           rc=0
           case ${{ matrix.what }} in
-          local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; export SESSION_LOG=/tmp/session.log; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo tail -c 6000 /tmp/session.log; }; done ;;
+          local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; export SESSION_LOG=/tmp/slog; sudo rm -rf /tmp/slog; mkdir /tmp/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /tmp/slog/* | head -200"; }; done ;;
           xen-pattern) s test/bench/run.sh || rc=1 ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
