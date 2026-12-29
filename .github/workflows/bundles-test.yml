@@ -12,7 +12,7 @@ env:
   TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
-  REFS: >-
+  QUBES_REFS: >-
     qubes-core-vchan-xen:v4.2.8 qubes-core-qubesdb:v4.3.4 qubes-core-qrexec:v4.3.15
     qubes-core-agent-linux:v4.3.48 qubes-gui-daemon:v4.3.21 qubes-gui-common:v4.3.1 qubes-linux-utils:v4.3.20
 concurrency:
@@ -31,6 +31,10 @@ jobs:
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      # what a failed run had already built
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/bench, key: bench-part-none, restore-keys: bench-part- }
       - if: steps.have.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q
@@ -43,8 +47,8 @@ jobs:
           export QTB_BUILD=$HOME/out/bench/qtb HARNESS=$HOME/out/bench/harness JOBS=$(nproc)
           mkdir -p $QTB_BUILD/dl $QTB_BUILD/refs/guest-r43
           cp ~/out/qtb/linux-*.tar.xz $QTB_BUILD/dl/
-          for r in $REFS; do
-            git clone -q --depth 1 -b ${r#*:} https://github.com/QubesOS/${r%:*} $QTB_BUILD/refs/guest-r43/${r%:*}
+          for r in $QUBES_REFS; do
+            [ -d $QTB_BUILD/refs/guest-r43/${r%:*} ] || git clone -q --depth 1 -b ${r#*:} https://github.com/QubesOS/${r%:*} $QTB_BUILD/refs/guest-r43/${r%:*}
             ln -sfn guest-r43/${r%:*} $QTB_BUILD/refs/${r%:*}
           done
           cd fata-morgana/qtb
@@ -56,6 +60,9 @@ jobs:
           cp $HARNESS/linux/vmlinux $HARNESS/vmlinux
           find $HARNESS/linux -name '*.o' -delete
           du -sh ~/out/bench
+      - if: failure()
+        uses: actions/cache/save@v4
+        with: { path: ~/out/bench, key: 'bench-part-${{ github.run_id }}' }
   test:
     needs: bench-tools
     runs-on: ubuntu-24.04
