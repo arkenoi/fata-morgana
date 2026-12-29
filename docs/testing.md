@@ -53,9 +53,9 @@ then the image as "Build" in its README says. Result:
     sudo --preserve-env=$KEEP ./build.sh
 
 `sudo` may replace `PATH`; if it does not find `cargo` or `opam`, run
-`sudo --preserve-env=$KEEP env PATH="$PATH" ./build.sh`. The proxy is the part
-that has been compiled the least: this is its first build with the disposable
-template and the files. Result: two bundles in `$GVP_BUILD/dist`.
+`sudo --preserve-env=$KEEP env PATH="$PATH" ./build.sh`. If it says that nobody
+clears the .bss of `qubes-tor.xen`, that image is older than the fix in
+qubes-mirage-tor: build it again. Result: two bundles in `$GVP_BUILD/dist`.
 
 ## 5. Without Xen: real gVisor, real browser
 
@@ -89,8 +89,8 @@ checkouts of the tags that dom0 has:
     sudo --preserve-env=$KEEP test/bench/run.sh --scenario browser    # a quarter of an hour
     sudo --preserve-env=$KEEP test/bench/tor.sh
 
-If a branch `release4.3` does not exist, take the newest tag `v4.3.*`. The
-bench does not cover files; step 7 does.
+If a branch `release4.3` does not exist, take the newest tag `v4.3.*`. Of the
+files, the bench covers only copying in; sending them out is part of step 7.
 
 ## 7. On a real Qubes system
 

@@ -49,3 +49,4 @@ fi
 qtb-xprobe close -w "$w1"
 wait_until "$GVP_WAIT" gone gvp-proxy-1; check proxy-1-ends-with-browser $?
 all_over
+summary
