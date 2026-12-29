@@ -105,7 +105,7 @@ set_pref() {
         PREFS_OF=$1
     fi
     if ! grep -qE "^$2 +- +$want *\$" <<< "$PREFS"; then
-        run qvm-prefs "$1" "$2" "$3"
+        run qvm-prefs -- "$1" "$2" "$3"      # a value can begin with --
     fi
 }
 # set_feature VM NAME VALUE
