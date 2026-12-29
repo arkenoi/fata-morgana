@@ -15,6 +15,7 @@ env:
   QUBES_REFS: >-
     qubes-core-vchan-xen:v4.2.8 qubes-core-qubesdb:v4.3.4 qubes-core-qrexec:v4.3.15
     qubes-core-agent-linux:v4.3.48 qubes-gui-daemon:v4.3.21 qubes-gui-common:v4.3.1 qubes-linux-utils:v4.3.20
+  BENCH_REFS: qubes-core-vchan-xen:v4.2.8 qubes-core-qubesdb:v4.3.4 qubes-core-qrexec:v4.4.2
 concurrency:
   group: bundles-test
   cancel-in-progress: true
@@ -27,7 +28,7 @@ jobs:
         with: { path: fata-morgana }
       - id: have
         uses: actions/cache@v4
-        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-1" }
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2" }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
@@ -47,10 +48,10 @@ jobs:
           export QTB_BUILD=$HOME/out/bench/qtb HARNESS=$HOME/out/bench/harness JOBS=$(nproc)
           mkdir -p $QTB_BUILD/dl $QTB_BUILD/refs/guest-r43
           cp ~/out/qtb/linux-*.tar.xz $QTB_BUILD/dl/
-          for r in $QUBES_REFS; do
-            [ -d $QTB_BUILD/refs/guest-r43/${r%:*} ] || git clone -q --depth 1 -b ${r#*:} https://github.com/QubesOS/${r%:*} $QTB_BUILD/refs/guest-r43/${r%:*}
-            ln -sfn guest-r43/${r%:*} $QTB_BUILD/refs/${r%:*}
-          done
+          # refs/guest-r43 has R4.3's sources, refs what the bench itself runs
+          get() { rm -rf "$2"; git -c advice.detachedHead=false clone -q --depth 1 -b ${1#*:} https://github.com/QubesOS/${1%:*} "$2"; }
+          for r in $QUBES_REFS; do get $r $QTB_BUILD/refs/guest-r43/${r%:*}; done
+          for r in $BENCH_REFS; do get $r $QTB_BUILD/refs/${r%:*}; done
           cd fata-morgana/qtb
           test/xen-harness/run.sh build
           test/xen-harness/build-qemu.sh
@@ -83,7 +84,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: ~/out/gvp, key: gvp-none, restore-keys: gvp-, fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
-        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-1", fail-on-cache-miss: true }
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
       - name: Prepare
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
