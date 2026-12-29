@@ -1,0 +1,116 @@
+# Builds the two install bundles of gvpool from pinned commits, and tests them.
+# Started by a push to this branch. Intermediate results go from job to job in
+# the cache, because a private repository has little room for artifacts.
+name: bundles
+on:
+  push:
+    branches: [claude/project-thread-4fa2tb]
+    paths: [.github/workflows/bundles.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: 0b663ce
+  TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: bundles
+  cancel-in-progress: true
+jobs:
+  qtb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - id: have
+        uses: actions/cache@v4
+        with:
+          path: ~/out/qtb
+          key: qtb-image-${{ hashFiles('qtb/**') }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends linux-modules-extra-$(uname -r) \
+            flex bison bc lz4 patch xz-utils binutils libelf-dev debootstrap gpg gpgv gpg-agent file musl-tools \
+            linux-libc-dev strace xvfb xdotool openbox x11-apps imagemagick libx11-dev debian-archive-keyring openssl erofs-utils
+          export QTB_BUILD=$HOME/qtb-build
+          cd qtb
+          ./fetch.sh
+          sudo QTB_BUILD=$QTB_BUILD QTB_JOBS=$(nproc) ./build.sh --check
+          sudo QTB_BUILD=$QTB_BUILD QTB_JOBS=$(nproc) ./build.sh
+          mkdir -p ~/out/qtb/refs
+          sudo cp $QTB_BUILD/dist/qtb-root.img ~/out/qtb/
+          cp $QTB_BUILD/dl/linux-*.tar.xz ~/out/qtb/
+          sudo cp -a $QTB_BUILD/refs/. ~/out/qtb/refs/
+          sudo chown -R "$USER" ~/out
+          df -h /; du -sh ~/out/qtb
+  tor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - id: have
+        uses: actions/cache@v4
+        with:
+          path: ~/out/tor
+          key: tor-image-${{ env.TOR }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with: { repository: arkenoi/qubes-mirage-tor, ref: '${{ env.TOR }}', path: tor }
+      - if: steps.have.outputs.cache-hit != 'true'
+        working-directory: tor
+        run: |
+          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 bubblewrap wget
+          sed -i 's/^set -euxo/set -euo/' scripts/bootstrap-toolchain.sh
+          scripts/build-libseccomp.sh
+          export PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          scripts/bootstrap-toolchain.sh
+          . scripts/env.sh
+          scripts/vendor-tcpip.sh
+          dune build ./unix/regress/muxd.exe
+          mkdir -p ~/out/tor; cp _build/default/unix/regress/muxd.exe ~/out/tor/
+          cd unikernel
+          mirage configure -t xen --extra-repos=opam-overlays:https://github.com/dune-universe/opam-overlays.git#3320932b74afc1d049ceeaf60dfe501d664bb143,mirage-overlays:https://github.com/dune-universe/mirage-opam-overlays.git#797cb363df3ff763c43c8fbec5cd44de2878757e
+          make lock
+          opam install --no-depexts -y ./mirage/qubes-tor-xen.opam --deps-only
+          make pull
+          # README, "Build": the vendored dune sources have a duplicate rule
+          cat duniverse/dune
+          { echo "(data_only_dirs dune_ csexp)"; echo "(vendored_dirs $(cd duniverse; ls -d */ | tr -d / | grep -vxE 'dune_|csexp' | tr '\n' ' '))"; } > /tmp/dune
+          cp /tmp/dune duniverse/dune
+          make
+          cp dist/qubes-tor.xen ~/out/tor/
+          sha256sum ~/out/tor/*
+  gvpool:
+    needs: [qtb, tor]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/tor, key: 'tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
+      - name: Build
+        working-directory: gvpool
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends linux-modules-extra-$(uname -r) build-essential pkg-config m4 \
+            zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools
+          sudo modprobe erofs
+          sudo curl -fsSL -o /usr/local/bin/opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux
+          sudo chmod 755 /usr/local/bin/opam
+          (cd backend && cargo test --locked)
+          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,HOME env PATH="$PATH" ./build.sh
+          mkdir -p ~/out/gvp
+          sudo mv $GVP_BUILD/{cargo,gvisor,layer,gvp-proxy.xen,dist} ~/out/gvp/
+          sudo chown -R "$USER" ~/out
+          cat ~/out/gvp/dist/SHA256SUMS; ls -l ~/out/gvp/dist
+      - uses: actions/upload-artifact@v4
+        with: { name: bundles, path: ~/out/gvp/dist, retention-days: 3, compression-level: 0 }
+      - uses: actions/cache/save@v4
+        with: { path: ~/out/gvp, key: 'gvp-${{ github.run_id }}' }
