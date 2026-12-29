@@ -1,5 +1,5 @@
 # Builds the two install bundles of gvpool from pinned commits, and tests them.
-# Started by a push to this branch. Intermediate results go from job to job in
+# tor-image.yml has to run first. Started by a push to this branch. Intermediate results go from job to job in
 # the cache, because a private repository has little room for artifacts.
 name: bundles
 on:
@@ -30,9 +30,10 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends linux-modules-extra-$(uname -r) \
+          sudo apt-get install -yq --no-install-recommends \
             flex bison bc lz4 patch xz-utils binutils libelf-dev debootstrap gpg gpgv gpg-agent file musl-tools \
             linux-libc-dev strace xvfb xdotool openbox x11-apps imagemagick libx11-dev debian-archive-keyring openssl erofs-utils
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
           export QTB_BUILD=$HOME/qtb-build
           cd qtb
           ./fetch.sh
@@ -44,44 +45,8 @@ jobs:
           sudo cp -a $QTB_BUILD/refs/. ~/out/qtb/refs/
           sudo chown -R "$USER" ~/out
           df -h /; du -sh ~/out/qtb
-  tor:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - id: have
-        uses: actions/cache@v4
-        with:
-          path: ~/out/tor
-          key: tor-image-${{ env.TOR }}
-      - if: steps.have.outputs.cache-hit != 'true'
-        uses: actions/checkout@v4
-        with: { repository: arkenoi/qubes-mirage-tor, ref: '${{ env.TOR }}', path: tor }
-      - if: steps.have.outputs.cache-hit != 'true'
-        working-directory: tor
-        run: |
-          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 bubblewrap wget
-          sed -i 's/^set -euxo/set -euo/' scripts/bootstrap-toolchain.sh
-          scripts/build-libseccomp.sh
-          export PATH=$HOME/bin:$HOME/.local/bin:$PATH
-          scripts/bootstrap-toolchain.sh
-          . scripts/env.sh
-          scripts/vendor-tcpip.sh
-          dune build ./unix/regress/muxd.exe
-          mkdir -p ~/out/tor; cp _build/default/unix/regress/muxd.exe ~/out/tor/
-          cd unikernel
-          mirage configure -t xen --extra-repos=opam-overlays:https://github.com/dune-universe/opam-overlays.git#3320932b74afc1d049ceeaf60dfe501d664bb143,mirage-overlays:https://github.com/dune-universe/mirage-opam-overlays.git#797cb363df3ff763c43c8fbec5cd44de2878757e
-          make lock
-          opam install --no-depexts -y ./mirage/qubes-tor-xen.opam --deps-only
-          make pull
-          # README, "Build": the vendored dune sources have a duplicate rule
-          cat duniverse/dune
-          { echo "(data_only_dirs dune_ csexp)"; echo "(vendored_dirs $(cd duniverse; ls -d */ | tr -d / | grep -vxE 'dune_|csexp' | tr '\n' ' '))"; } > /tmp/dune
-          cp /tmp/dune duniverse/dune
-          make
-          cp dist/qubes-tor.xen ~/out/tor/
-          sha256sum ~/out/tor/*
   gvpool:
-    needs: [qtb, tor]
+    needs: qtb
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -98,9 +63,9 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends linux-modules-extra-$(uname -r) build-essential pkg-config m4 \
+          sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 \
             zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools
-          sudo modprobe erofs
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
           sudo curl -fsSL -o /usr/local/bin/opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux
           sudo chmod 755 /usr/local/bin/opam
           (cd backend && cargo test --locked)
