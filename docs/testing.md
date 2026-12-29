@@ -14,13 +14,12 @@ All in one directory, because the parts look for each other there:
     git clone https://github.com/arkenoi/fata-morgana
     git clone https://github.com/arkenoi/qubes-mirage-tor
     git clone https://github.com/arkenoi/gvpool
-    git -C gvpool checkout claude/project-thread-t5lguz    # until pull request 1 is merged
 
 ## 2. qtb: the image with Tor Browser, and the Xen bench
 
     cd ~/fm/fata-morgana/qtb
-    ./build.sh --check             # names what the machine lacks
     ./fetch.sh
+    ./build.sh --check             # names what the machine lacks
     sudo QTB_BUILD=$HOME/.cache/qtb-build ./build.sh
     test/xen-harness/run.sh build && test/xen-harness/run.sh selftest
     test/e2e/mk-dom0-layers.sh     # dom0 of the bench, with R4.3's qubes-guid
