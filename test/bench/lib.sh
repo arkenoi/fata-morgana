@@ -14,7 +14,7 @@ POLICY=/var/log/qubes/policy.log
 console() { echo "/var/log/xen/console/guest-$1.log"; }
 says() { grep -qE "$2" "$(console "$1")" 2>/dev/null; }
 gone() { ! xl domid "$1" > /dev/null 2>&1; }
-calls() { grep -c "$1" "$POLICY" 2>/dev/null || true; }
+calls() { grep -sc "$1" "$POLICY" || [ -e "$POLICY" ] || echo 0; }     # before the first call there is no file
 
 # proxy_start NAME: what qubesd does for a PVH qube without a netvm
 proxy_start() {
@@ -88,6 +88,23 @@ get_ready() {
     xl list | tee "$BLOG/xl-list-waiting.txt"
 }
 
+# no_browser NAME TEXT: one is wanted from the proxy NAME, and there is none.
+# The proxy says why in the title of a small window; closing that ends it.
+no_browser() {
+    local w=""
+    proxy_start "$1"; check "$1-starts" $?
+    start_app "$1" &
+    GUEST_NAME=$1 e2e_guid_start "$(xl domid "$1")"
+    told() { w=$(e2e_list_windows 0 "Fata Morgana: $2" 600x90 | cut -d' ' -f1); [ -n "$w" ]; }
+    wait_until 240 told "$1" "$2"; check "$1-says-why" $? "$2"
+    e2e_shot "$1"
+    [ -z "$w" ] || qtb-xprobe close -w "$w"
+    wait_until 60 gone "$1"; check "$1-ends-with-its-window" $?
+    wait_until 20 test -e "$BLOG/app-$1.code"
+    [ "$(cat "$BLOG/app-$1.code")" = 1 ]; check "$1-call-fails" $? "$(cat "$BLOG/app-$1.code")"
+    rm -f "$BLOG/app-$1.code"
+}
+
 # after the last window was closed
 all_over() {
     wait_until "$GVP_WAIT" gone "$BACKEND"; check backend-ends-after-last-browser $?
@@ -101,6 +118,9 @@ all_over() {
     done
     [ -z "$(e2e_browser_windows)" ]; check no-window-left $?
     ! grep deny "$POLICY"; check nothing-refused $?
+}
+
+summary() {
     cp "$POLICY" "$BLOG/"
     e2e_result fails "$fails"
     [ "$fails" = 0 ]

@@ -35,7 +35,7 @@ rc=0
     --file "$QTB/test/e2e/lib-e2e.sh:/bench/lib-e2e.sh" --file "$OUT/gvp.env:/bench/gvp.env" \
     --file "$HERE/lib.sh:/bench/gvp-lib.sh" \
     --file "$HERE/policy:/usr/bin/qrexec-policy-stub" --file "$HERE/../socks.py:/bench/socks.py" \
-    --file "$PROXY_KERNEL:/bench/gvp-proxy.xen" \
+    --file "$HERE/copy-in.py:/bench/copy-in.py" --file "$PROXY_KERNEL:/bench/gvp-proxy.xen" \
     --file "$QTB/torvm/qtb-muxd:/usr/lib/qtb/qtb-muxd" --file "$QTB/torvm/qubes-rpc/qtb.SocksMux:/etc/qubes-rpc/qtb.SocksMux" \
     --qdb "/vm-config/gvp-screen $GVP_SCREEN" --qdb "/vm-config/gvp-pool 1" --qdb "/vm-config/gvp-session-mib $SESSION_MIB" \
     --out "$OUT" --timeout $(( GVP_READY * 2 + GVP_WAIT * 6 )) --quiet > "$OUT/host.log" 2>&1 || rc=$?

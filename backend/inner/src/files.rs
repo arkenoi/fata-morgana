@@ -165,6 +165,10 @@ impl Incoming {
             }
             self.take(HEADER);
             self.last = self.take(name);
+            // qfile-agent counts the zero byte at the end of a C string
+            if self.last.last() == Some(&0) {
+                self.last.pop();
+            }
             let path = inside(&self.dir, &self.last).ok_or(libc::EILSEQ)?;
             std::fs::create_dir_all(&self.dir).map_err(|e| errno(&e))?;
             match mode & TYPE {
@@ -203,8 +207,9 @@ impl Outgoing {
         let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(path)?;
         let m = file.metadata()?;
         let name = path.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.as_encoded_bytes();
-        let mut next = header(name.len(), libc::S_IFREG | 0o644, m.len(), m.mtime() as u32);
+        let mut next = header(name.len() + 1, libc::S_IFREG | 0o644, m.len(), m.mtime() as u32);
         next.extend(name);
+        next.push(0); // as qfile-agent does
         Ok(Outgoing { path: path.into(), file, left: m.len(), crc: Crc::default(), next, ended: false, broken: false, credit, answer: vec![] })
     }
 
@@ -332,7 +337,7 @@ mod tests {
         }
     }
     fn entry(name: &str, mode: u32, data: &[u8]) -> Vec<u8> {
-        [header(name.len(), mode, data.len() as u64, 5), name.into(), data.into()].concat()
+        [header(name.len() + 1, mode, data.len() as u64, 5), name.into(), vec![0], data.into()].concat()
     }
     const REG: u32 = libc::S_IFREG | 0o644;
     const DIR: u32 = libc::S_IFDIR | 0o755;

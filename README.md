@@ -245,7 +245,7 @@ can be left out, and then there is no `--own-tor`. The header of
 | manager in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |
 | policy | `test/install.py PolicyTest` (1) | R4.3's policy parser |
-| everything together: two proxies, two sessions, handout, input, resizing, page loads, a program that takes all memory it can get, a user of its own for every sandbox, dom0's daemon restarted, the end | `test/bench/run.sh` (2) | Xen in QEMU with R4.3's qubes-guid, qrexec and qubesdb |
+| everything together: proxies, two sessions, handout, input, resizing, page loads, a third one that is refused, one without a backend, memory that nobody cleared, a file copied in, a program that takes all memory it can get, a user of its own for every sandbox, dom0's daemon restarted, the end | `test/bench/run.sh` (2) | Xen in QEMU with R4.3's qubes-guid, qrexec and qubesdb |
 | the tor unikernel's service through qrexec, before it has a tor network | `TOR_KERNEL=... test/bench/tor.sh` (2) | the same Xen, without a network |
 
 (1) with `PYTHONPATH` leading to R4.3's `qubes-core-admin-client` and
@@ -260,21 +260,13 @@ the emulated Xen crashed.
 [`docs/testing.md`](docs/testing.md) has every command from an empty machine
 to the checks on a real Qubes system.
 
-**Not run since the proxies became disposables:** the proxy as a real
-unikernel, `test/local.sh` other than `files`, and the bench, all of which need
-qtb. `files` ran with real gVisor, but in a small image of the host's programs,
-not in qtb's. The proxy's
-code has been compiled and run only against stand-ins for Mirage's Xen and
-Qubes libraries, and the installers and the manager only against stand-ins for
-R4.3's tools. The new policy has not been through R4.3's parser.
-
 Not tested, because it needs a real system: the menu entry, `qvm-run --dispvm`
 and preloading with a unikernel, a tor disposable for each call,
 `install.sh` against a real
 qubesd, the systemd unit in a real template, the kernel that Qubes gives the
-backend, real tor (with neither tor qube), files to and from a real qube (their
-format is written from knowledge of Qubes' `qfile-agent` and `qfile-unpacker`, not
-checked against them), several monitors, suspend and resume, and all timings on
+backend, real tor (with neither tor qube), files to and from a real qube (R4.3's
+`qfile-agent` and the code of `qfile-unpacker` have copied to and from a session
+in both directions, without qrexec between them), several monitors, suspend and resume, and all timings on
 real Xen. The clipboard is tested up to the bridge, not through dom0.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a

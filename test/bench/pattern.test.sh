@@ -36,6 +36,9 @@ e2e_shot resized
 # a second one beside it, while the first is in use
 wait_until "$GVP_WAIT" says "$BACKEND" 'session 2 ready'; check session-2-waits $?
 [ "$(calls qtb.SocksMux)" = 1 ]; check no-tor-for-session-2 $?
+# qvm-copy: not before there is a browser
+copy_in() { python3 -I /bench/copy-in.py "$@" > "$BLOG/copy-in.txt" 2>&1; }
+copy_in gvp-proxy-2 early 10; grep -q refused "$BLOG/copy-in.txt"; check no-file-without-browser $? "$(cat "$BLOG/copy-in.txt")"
 hand_out gvp-proxy-2; check window-2 $?
 w2=$window
 pattern "$w2" 0,0; check picture-2 $? "$(tail -1 "$BLOG/pattern-last.txt")"
@@ -44,6 +47,7 @@ e2e_key b; e2e_key b; pattern "$w2" 2,0; check keys-go-to-the-second $? "$(tail 
 xdotool windowactivate --sync "$w1"; sleep 1
 pattern "$w1" 1,1; check first-got-none $? "$(tail -1 "$BLOG/pattern-last.txt")"
 e2e_shot two
+no_browser gvp-proxy-3 'all browsers are in use'
 
 # Nothing in a sandbox is root in the backend qube, or the user of another
 # sandbox. (runsc itself, outside, waits for the end.)
@@ -84,6 +88,13 @@ wait_until 120 again; check tor-comes-back $?
 [ "$(calls "qtb.SocksMux+again")" -ge 1 ]; check asked-as-a-later-call $? "$(calls qtb.SocksMux) calls"
 wait_until 30 named "$w1" "^\(\[.*\] \)\?Tor Browser"; check title-as-before $? "$(name_of "$w1")"
 
+# Last, because the strip that names the file lies on the picture.
+copy_in gvp-proxy-1 report.bin 1000003; check file-comes-in $? "$(cat "$BLOG/copy-in.txt")"
+copy_in gvp-proxy-1 report.bin 5; [ "$(cat "$BLOG/copy-in.txt")" = 17 ]; check file-is-not-replaced $? "$(cat "$BLOG/copy-in.txt")"
+sleep 2; e2e_shot file
+
 qtb-xprobe close -w "$w1"
 wait_until "$GVP_WAIT" gone gvp-proxy-1; check proxy-1-ends-with-browser $?
 all_over
+no_browser gvp-proxy-4 'the backend does not answer'
+summary

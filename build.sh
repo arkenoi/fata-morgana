@@ -31,6 +31,13 @@ step_backend() {
     (cd "$HERE/backend" && CARGO_TARGET_DIR=$B/cargo cargo build --locked --release --target "$target")
 }
 
+# loader_clears_bss KERNEL: Xen's loader skips a segment without flags. Then the
+# unikernel's variables start with what another qube left in that memory.
+loader_clears_bss() {
+    readelf -lW "$1" | awk '$1 == "LOAD" && $7 !~ /^[RWE]/ { bad = 1 } END { exit bad }' ||
+        { echo "$1: nobody clears its .bss (linker script of solo5 before 0.13.1)" >&2; return 1; }
+}
+
 # proxy_tree DIR: OCaml, the mirage tool, and the proxy's sources in DIR
 proxy_tree() {
     export OPAMROOT=${OPAMROOT:-$B/opam} OPAMYES=1 OPAMROOTISOK=1 OPAMSWITCH=${OPAMSWITCH:-gvpool}
@@ -45,6 +52,8 @@ proxy_tree() {
         # mirage 4.11.2 takes solo5 below 0.13
         opam install mirage.4.11.2 opam-monorepo ocaml-solo5 solo5.0.12.1
     fi
+    # solo5 0.13.1 has this change; see loader_clears_bss
+    sed -i 's/^\( *bss PT_LOAD\) FLAGS(0);/\1 FLAGS(6);/' "$(opam var --switch="$OPAMSWITCH" lib)/x86_64-solo5-none-static/solo5_xen.lds"
     rm -rf "${1:?}"
     mkdir -p "$1"
     cp "$HERE"/proxy/*.ml "$1/"
@@ -67,8 +76,10 @@ step_proxy() {
         cp "$HERE/proxy/gvp-proxy-xen.opam.locked" mirage/
         opam exec -- env OPAMVAR_monorepo=opam-monorepo opam monorepo pull -l mirage/gvp-proxy-xen.opam.locked -r "$w"
         for p in "$HERE"/proxy/patches/*.patch; do patch -p1 -d duniverse < "$p"; done
-        opam exec -- make build
+        # dune's cache does not notice the changed linker script
+        opam exec -- env DUNE_CACHE=disabled make build
     )
+    loader_clears_bss "$w/dist/gvp-proxy.xen"
     cp "$w/dist/gvp-proxy.xen" "$B/gvp-proxy.xen"
 }
 
@@ -122,7 +133,10 @@ step_dist() {
     trap - EXIT
 
     install -m 0644 "$B/gvp-proxy.xen" "$w/dom0/vm-kernels/gvp-proxy/vmlinuz"
-    if [ -n "${TOR_KERNEL:-}" ]; then install -D -m 0644 "$TOR_KERNEL" "$w/dom0/vm-kernels/gvp-tor/vmlinuz"; fi
+    if [ -n "${TOR_KERNEL:-}" ]; then
+        loader_clears_bss "$TOR_KERNEL"
+        install -D -m 0644 "$TOR_KERNEL" "$w/dom0/vm-kernels/gvp-tor/vmlinuz"
+    fi
     cp "$HERE"/dom0/* "$w/dom0/"
     # shellcheck disable=SC2094
     (cd "$w/dom0" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
