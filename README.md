@@ -30,3 +30,9 @@ gvpool also needs `qtb/` to be built: its sandboxes run the image
 What the browser and the tor qube say to each other, the service
 `qtb.SocksMux`, is described in section 7 of
 [`qtb/DESIGN.md`](qtb/DESIGN.md).
+
+## Licence
+
+MIT for this project's own files. A few patches and two files have the licence
+of the code they come from, and the built image contains the work of many
+others: see [THIRD-PARTY.md](THIRD-PARTY.md).
