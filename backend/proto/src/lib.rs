@@ -35,6 +35,34 @@ pub const HELLO: u32 = 0x3001;
 /// proxy -> bridge: own domain id, then one grant reference per page of a
 /// width x height picture, 4 bytes per pixel, rows without gaps
 pub const GRANTS: u32 = 0x3002;
+/// bridge -> proxy: there are as many browsers as there may be; the
+/// connection ends
+pub const BUSY: u32 = 0x3003;
+
+// Files. Each direction has at most one transfer at a time, whose content the
+// bridge and the proxy pass on without a look: it is what Qubes' own
+// qubes.Filecopy says, between the session and another qube. No more than
+// FILE_WINDOW bytes of it are on the way without an acknowledgement, so a
+// transfer never holds up the picture or the keys for long.
+pub const FILE_WINDOW: usize = 131_072;
+pub const MAX_FILE_DATA: usize = 16_384;
+pub const MAX_FILE_REPLY: usize = 4096;
+/// proxy -> session: another qube copies something in; body = its name
+pub const IN_BEGIN: u32 = 0x4001;
+/// empty: the other qube has ended its side
+pub const IN_DATA: u32 = 0x4002;
+/// session -> proxy: so many bytes were taken
+pub const IN_ACK: u32 = 0x4003;
+/// session -> proxy: the answer; the transfer is over
+pub const IN_REPLY: u32 = 0x4004;
+/// session -> proxy: the user wants to send a file
+pub const OUT_BEGIN: u32 = 0x4011;
+/// empty: the session gives up, the call shall end
+pub const OUT_DATA: u32 = 0x4012;
+/// proxy -> session
+pub const OUT_ACK: u32 = 0x4013;
+/// proxy -> session: a part of the answer; empty: the transfer is over
+pub const OUT_REPLY: u32 = 0x4014;
 
 pub const VERSION: u32 = 1;
 pub const HDR: usize = 12;
@@ -70,6 +98,10 @@ fn allowed(link: Link, ty: u32) -> Option<Len> {
         KEYMAP_NOTIFY => Some(Exact(32)),
         WINDOW_FLAGS => Some(Exact(8)),
         CLIPBOARD_DATA => Some(Max(MAX_CLIPBOARD)),
+        IN_BEGIN => Some(Max(64)),
+        IN_DATA => Some(Max(MAX_FILE_DATA)),
+        OUT_ACK => Some(Exact(4)),
+        OUT_REPLY => Some(Max(MAX_FILE_REPLY)),
         _ => None,
     };
     match link {
@@ -80,7 +112,10 @@ fn allowed(link: Link, ty: u32) -> Option<Len> {
             CURSOR => Some(Exact(4)),
             WINDOW_FLAGS => Some(Exact(8)),
             CLIPBOARD_DATA => Some(Max(MAX_CLIPBOARD)),
-            READY => Some(Exact(0)),
+            READY | OUT_BEGIN => Some(Exact(0)),
+            IN_ACK => Some(Exact(4)),
+            IN_REPLY => Some(Max(MAX_FILE_REPLY)),
+            OUT_DATA => Some(Max(MAX_FILE_DATA)),
             _ => None,
         },
         Link::BridgeToSession => match ty {

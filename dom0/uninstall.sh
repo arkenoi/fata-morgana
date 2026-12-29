@@ -7,18 +7,23 @@ YES=0
 if [ "${1-}" = --yes ]; then YES=1; shift; fi
 [ $# = 0 ] || die "usage: uninstall.sh [--yes]"
 command -v qvm-prefs > /dev/null || die "this is not dom0 of Qubes OS"
-mapfile -t PROXIES < <(proxies)
-all=()
-for q in "${PROXIES[@]}" "$BACKEND" "$DVM"; do
-    if exists "$q" && managed "$q"; then all+=("$q"); fi
+stop_all
+remove_old
+# disposables that were killed are removed by Qubes itself, a moment later
+for ((i = 0; i < 20; i++)); do
+    [ -n "$(disposables "$GUI")$(disposables "$TOR")" ] || break
+    sleep 0.5
 done
-stop_all "${all[@]}"
-for q in "${all[@]}"; do run qvm-remove --force "$q"; done
-for f in "$AUTOSTART" "$MENU" "$BIN/gvpool-launch" "$BIN/gvpool-manager" "$POLICY"; do
+for q in "$GUI" "$BACKEND" "$DVM" "$TOR"; do
+    if exists "$q" && managed "$q"; then run qvm-remove --force "$q"; fi
+done
+for f in "$AUTOSTART" "$BIN/gvpool-manager" "$POLICY"; do
     if [ -e "$f" ] && grep -q "$FILE_MARK" "$f"; then run sudo rm -f "$f"; fi
 done
-if [ -e "$KERNEL_DIR/vmlinuz" ]; then
-    run sudo rm -f "$KERNEL_DIR/vmlinuz"
-    run sudo rmdir "$KERNEL_DIR"
-fi
+for k in gvp-proxy gvp-tor; do
+    if [ -e "$KERNELS/$k/vmlinuz" ]; then
+        run sudo rm -f "$KERNELS/$k/vmlinuz"
+        run sudo rmdir "$KERNELS/$k"
+    fi
+done
 echo "Removed."

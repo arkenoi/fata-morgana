@@ -1,21 +1,32 @@
 # gvpool-managed-file
-# Tor Browsers in the qube gvp-backend, shown by the qubes tagged gvp-proxy.
+# Tor Browsers in the qube gvp-backend, shown by the disposables of
+# fata-morgana, which have the tag gvp-proxy.
 # Written by gvpool's install.sh; read before the policies of Qubes itself.
 
-# Each proxy fetches the picture of one browser from the backend.
+# Each proxy fetches the picture of one browser from the backend, which is
+# started if it is off.
 gvp.Display           *  @tag:gvp-proxy  @default   allow target=gvp-backend
 # The backend opens one such call when a browser is handed out: its way to tor.
-# When that has ended, the browser asks again every few seconds. That must
-# not start a tor qube that was shut down on purpose.
-qtb.SocksMux     +again  gvp-backend     @default   allow target=@TORVM@ autostart=no
+# A target @dispvm:... is a tor qube of its own for this browser, which ends
+# with the call. When the call has ended before the browser, that asks again.
+qtb.SocksMux     +again  gvp-backend     @default   allow target=@TORVM@@AGAIN@
 qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@
 
 # Pasting out of a browser asks, as with any other qube.
 qubes.ClipboardPaste  *  @tag:gvp-proxy  @anyvm     ask
+
+# Sending a downloaded file asks for the qube, as with any other qube; the
+# parts of Fata Morgana itself are not offered.
+qubes.Filecopy        *  @tag:gvp-proxy  gvp-backend     deny notify=no
+qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-tor    deny notify=no
+qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-proxy  deny notify=no
+qubes.Filecopy        *  @tag:gvp-proxy  @anyvm          ask
 
 # Nothing else, and nothing for others to start or read here.
 *                     *  @tag:gvp-proxy  @anyvm     deny notify=no
 *                     *  @tag:gvp-proxy  @adminvm   deny notify=no
 *                     *  gvp-backend     @anyvm     deny notify=no
 *                     *  gvp-backend     @adminvm   deny notify=no
+*                     *  @tag:gvp-tor    @anyvm     deny notify=no
+*                     *  @tag:gvp-tor    @adminvm   deny notify=no
 gvp.Display           *  @anyvm          @anyvm     deny

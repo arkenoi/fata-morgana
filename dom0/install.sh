@@ -4,12 +4,21 @@
 #   ./install.sh --template NAME --tor NAME [options]
 #
 #   --template NAME    template in which backend/install.sh has been run
-#   --tor NAME         tor qube with the service qtb.SocksMux: qtb's torvm part,
-#                      or the unikernel of qubes-mirage-tor
-#   --tor-control      it answers control connections too (that unikernel does,
-#                      qtb's part does not): the browser shows its circuits
+# and one of
+#   --own-tor NETVM    every browser gets a tor of its own: a disposable qube
+#                      with the unikernel of qubes-mirage-tor, connected to
+#                      NETVM. For bundles built with TOR_KERNEL.
+#   --tor NAME         one tor qube for all, with the service qtb.SocksMux:
+#                      qtb's torvm part, or that unikernel
+# options
+#   --tor-guard ID     with --own-tor: the entry guard (40 hex digits) that all
+#                      of them use; otherwise each picks one at random
+#   --tor-control      with --tor: it answers control connections too (the
+#                      unikernel does, qtb's part does not), so the browser
+#                      shows its circuits. --own-tor implies it.
 #   --sessions N       browsers that can exist at once, open and waiting [3]
 #   --waiting N        of them kept ready and waiting [1]
+#   --preload N        proxy qubes that Qubes keeps started in advance [1]
 #   --session-mib M    memory limit of one browser, MiB [1500]
 #   --proxy-mib M      memory of one proxy qube [64; more than 1920x1080: 128]
 #   --yes              close browsers that are open without asking
@@ -21,18 +30,21 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TOR='' SESSIONS=3 WAITING=1 SESSION_MIB=1500 PROXY_MIB='' TOR_CONTROL=0
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1500 PROXY_MIB='' TOR_CONTROL=0
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
         --tor-control) TOR_CONTROL=1; shift; continue ;;
         --template) TEMPLATE=${2-} ;;
-        --tor) TOR=${2-} ;;
+        --tor) TORVM=${2-} ;;
+        --own-tor) TOR_NET=${2-} ;;
+        --tor-guard) GUARD=${2-} ;;
+        --preload) PRELOAD=${2-} ;;
         --sessions) SESSIONS=${2-} ;;
         --waiting) WAITING=${2-} ;;
         --session-mib) SESSION_MIB=${2-} ;;
         --proxy-mib) PROXY_MIB=${2-} ;;
-        *) sed -n '2,20s/^# \{0,1\}//p' "$0"; [ "$1" = --help ] && exit 0; exit 2 ;;
+        *) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; [ "$1" = --help ] && exit 0; exit 2 ;;
     esac
     [ $# -ge 2 ] || die "$1 needs a value"
     shift 2
@@ -42,29 +54,39 @@ for n in "$SESSIONS" "$WAITING" "$SESSION_MIB" "${PROXY_MIB:-64}"; do
 done
 [ "$SESSIONS" -le 30 ] || die "more than 30 sessions are not supported"
 [ "$WAITING" -le "$SESSIONS" ] || die "--waiting is larger than --sessions"
-if [ -z "$TEMPLATE" ] || [ -z "$TOR" ]; then die "--template and --tor are needed (see --help)"; fi
+[[ $PRELOAD =~ ^[0-9]$ ]] || die "--preload is a number from 0 to 9"
+[ -n "$TEMPLATE" ] || die "--template is needed (see --help)"
+if [ -n "$TORVM" ] && [ -n "$TOR_NET" ] || [ -z "$TORVM$TOR_NET" ]; then die "either --own-tor or --tor is needed (see --help)"; fi
+if [ -n "$TOR_NET" ]; then
+    TOR_CONTROL=1
+    [ -e "$HERE/vm-kernels/gvp-tor/vmlinuz" ] || die "this bundle was built without TOR_KERNEL and has no tor unikernel"
+fi
+if [ -n "$GUARD" ]; then
+    [ -n "$TOR_NET" ] || die "--tor-guard goes with --own-tor"
+    [[ $GUARD =~ ^[0-9A-F]{40}$ ]] || die "not the fingerprint of a guard: $GUARD"
+fi
 [ "$(id -u)" != 0 ] || [ -n "$DESTDIR" ] || die "run as the normal user, not as root"
 command -v qvm-prefs > /dev/null || die "this is not dom0 of Qubes OS"
-for q in "$TEMPLATE" "$TOR"; do
+for q in "$TEMPLATE" "${TORVM:-$TOR_NET}"; do
     exists "$q" || die "there is no qube $q"
 done
 [ "$(klass "$TEMPLATE")" = TemplateVM ] || die "$TEMPLATE is no template"
-mapfile -t PROXIES < <(proxies)
-for q in "$DVM" "$BACKEND" "${PROXIES[@]}"; do
+for q in "$DVM" "$BACKEND" "$GUI" "$TOR"; do
     if exists "$q" && ! managed "$q"; then
         die "there is a qube $q that was not made by this script"
     fi
 done
-for f in "$POLICY" "$BIN/gvpool-manager" "$BIN/gvpool-launch" "$MENU" "$AUTOSTART"; do
+for f in "$POLICY" "$BIN/gvpool-manager" "$AUTOSTART"; do
     if [ -e "$f" ] && ! grep -q "$FILE_MARK" "$f"; then
         die "there is a file $f that was not made by this script"
     fi
 done
 (cd "$HERE" && sha256sum --quiet -c SHA256SUMS) || die "the bundle is damaged"
 
+# A proxy holds one picture as large as all screens together.
+SCREEN=$(xrandr -q | sed -n 's/^Screen 0: .*current \([0-9]*\) x \([0-9]*\),.*/\1x\2/p')
 if [ -z "$PROXY_MIB" ]; then
-    # A proxy holds one picture as large as all screens together.
-    PIXELS=$(xrandr -q | sed -n 's/^Screen 0: .*current \([0-9]*\) x \([0-9]*\),.*/\1 * \2/p')
+    PIXELS=${SCREEN/x/ * }
     PROXY_MIB=64
     if [ $((${PIXELS:-0})) -gt $((1920 * 1080)) ]; then PROXY_MIB=128; fi
 fi
@@ -83,7 +105,7 @@ set_pref() {
         PREFS_OF=$1
     fi
     if ! grep -qE "^$2 +- +$want *\$" <<< "$PREFS"; then
-        run qvm-prefs "$1" "$2" "$3"
+        run qvm-prefs -- "$1" "$2" "$3"      # a value can begin with --
     fi
 }
 # set_feature VM NAME VALUE
@@ -109,17 +131,37 @@ put() {
     fi
 }
 
-stop_all "${PROXIES[@]}" "$BACKEND"
+# unikernel VM KERNEL MIB: settings of a qube that runs one
+unikernel() {
+    set_pref "$1" audiovm ''
+    set_pref "$1" virt_mode pvh
+    set_pref "$1" kernel "$2"
+    set_pref "$1" maxmem 0
+    set_pref "$1" memory "$3"
+    set_pref "$1" vcpus 1
+    set_pref "$1" include_in_backups False
+    set_feature "$1" no-default-kernelopts 1
+    set_feature "$1" no-monitor-layout 1
+    set_feature "$1" skip-update 1
+}
+
+stop_all
+remove_old
 
 echo "Files"
-put "$HERE/vm-kernels/gvp-proxy/vmlinuz" "$KERNEL_DIR/vmlinuz" 0644
+put "$HERE/vm-kernels/gvp-proxy/vmlinuz" "$KERNELS/gvp-proxy/vmlinuz" 0644
+if [ -n "$TOR_NET" ]; then
+    put "$HERE/vm-kernels/gvp-tor/vmlinuz" "$KERNELS/gvp-tor/vmlinuz" 0644
+    TARGET=@dispvm:$TOR AGAIN=''
+else
+    # Asking again must not start a tor qube that was shut down on purpose.
+    TARGET=$TORVM AGAIN=' autostart=no'
+fi
 WORK=$(mktemp)
 trap 'rm -f "$WORK"' EXIT
-sed "s/@TORVM@/$TOR/" "$HERE/30-gvpool.policy.in" > "$WORK"
+sed "s/@TORVM@/$TARGET/; s/@AGAIN@/$AGAIN/" "$HERE/30-gvpool.policy.in" > "$WORK"
 put "$WORK" "$POLICY" 0664
 put "$HERE/gvpool-manager" "$BIN/gvpool-manager" 0755
-put "$HERE/gvpool-launch" "$BIN/gvpool-launch" 0755
-put "$HERE/gvpool-tor-browser.desktop" "$MENU" 0644
 
 echo "Backend: $SESSIONS sessions of $SESSION_MIB MiB, $MEMORY MiB in all"
 make AppVM "$DVM" --template "$TEMPLATE"
@@ -127,6 +169,7 @@ set_pref "$DVM" template "$TEMPLATE"
 set_pref "$DVM" template_for_dispvms True
 set_pref "$DVM" netvm ''
 set_pref "$DVM" audiovm ''
+set_feature "$DVM" internal 1           # not in the menu; its disposable neither
 make DispVM "$BACKEND" --template "$DVM"
 set_pref "$BACKEND" netvm ''
 set_pref "$BACKEND" audiovm ''
@@ -135,33 +178,52 @@ set_pref "$BACKEND" memory "$MEMORY"
 set_pref "$BACKEND" vcpus 4
 set_pref "$BACKEND" include_in_backups False
 set_feature "$BACKEND" gui ''
+set_feature "$BACKEND" internal 1
+if [ -n "$SCREEN" ]; then set_feature "$BACKEND" vm-config.gvp-screen "$SCREEN"; fi
 set_feature "$BACKEND" vm-config.gvp-pool "$WAITING"
 set_feature "$BACKEND" vm-config.gvp-session-mib "$SESSION_MIB"
 set_feature "$BACKEND" vm-config.gvp-tor-control "$TOR_CONTROL"
 
-echo "Proxies: $SESSIONS with $PROXY_MIB MiB each"
-for ((i = 1; i <= SESSIONS; i++)); do
-    p=gvp-proxy-$i
-    make StandaloneVM "$p"
-    set_pref "$p" netvm ''
-    set_pref "$p" audiovm ''
-    set_pref "$p" virt_mode pvh
-    set_pref "$p" kernel gvp-proxy
-    set_pref "$p" kernelopts ''
-    set_pref "$p" maxmem 0
-    set_pref "$p" memory "$PROXY_MIB"
-    set_pref "$p" vcpus 1
-    set_pref "$p" include_in_backups False
-    set_feature "$p" no-default-kernelopts 1
-    set_feature "$p" gui ''             # only gvpool-manager starts qubes-guid
-    set_feature "$p" no-monitor-layout 1
-    set_feature "$p" skip-update 1
-    # last: with the tag the manager uses it, and the policy applies
-    qvm-tags "$p" list "$TAG" > /dev/null 2>&1 || run qvm-tags "$p" add "$TAG"
-done
-for p in "${PROXIES[@]}"; do
-    if [ "${p##*-}" -gt "$SESSIONS" ]; then run qvm-remove --force "$p"; fi
-done
+if [ -n "$TOR_NET" ]; then
+    echo "Tor: one disposable for each browser, 96 MiB, connected to $TOR_NET"
+    make AppVM "$TOR" --template "$TEMPLATE"
+    set_pref "$TOR" template "$TEMPLATE"
+    unikernel "$TOR" gvp-tor 96
+    set_pref "$TOR" kernelopts "${GUARD:+--guard=$GUARD}"
+    set_pref "$TOR" netvm "$TOR_NET"
+    set_feature "$TOR" gui ''
+    set_feature "$TOR" internal 1
+    qvm-tags "$TOR" list "$TOR" > /dev/null 2>&1 || run qvm-tags "$TOR" add "$TOR"
+    set_pref "$TOR" template_for_dispvms True
+elif exists "$TOR"; then
+    run qvm-remove --force "$TOR"
+fi
+
+echo "$GUI: a disposable of $PROXY_MIB MiB for each window"
+make AppVM "$GUI" --template "$TEMPLATE"
+set_pref "$GUI" template "$TEMPLATE"
+unikernel "$GUI" gvp-proxy "$PROXY_MIB"
+set_pref "$GUI" kernelopts ''
+set_pref "$GUI" netvm ''
+set_feature "$GUI" gui 1
+# without these two Qubes refuses preload-dispvm-max; the third is for later releases
+set_feature "$GUI" qrexec 1
+set_feature "$GUI" supported-rpc.qubes.WaitForRunningSystem 1
+set_feature "$GUI" supported-rpc.qubes.WaitForSession 1
+set_feature "$GUI" menu-items tor-browser.desktop
+set_feature "$GUI" appmenus-dispvm 1
+# the policy goes by the tag, and disposables get it from here
+qvm-tags "$GUI" list "$TAG" > /dev/null 2>&1 || run qvm-tags "$GUI" add "$TAG"
+set_pref "$GUI" template_for_dispvms True
+if [ ! -e "$HOME/.local/share/qubes-appmenus/$TEMPLATE/apps.templates/tor-browser.desktop" ]; then
+    # fetches the shortcut from the template, for which that is started
+    run qvm-sync-appmenus "$TEMPLATE" || die "the shortcut could not be fetched from $TEMPLATE; run this again when it starts"
+    run qvm-appmenus --update --force "$GUI" || true
+    run qvm-shutdown "$TEMPLATE" || true
+fi
+if [ "$PRELOAD" -gt 0 ]; then set_feature "$GUI" preload-dispvm-max "$PRELOAD"; fi
+
 put "$HERE/gvpool-manager.desktop" "$AUTOSTART" 0644
-echo "Done. The manager starts with your next login; to start it now:"
+echo "Done. In the menu there is now $GUI with one entry, Tor Browser."
+echo "gvpool-manager starts with your next login; to start it now:"
 echo "  (systemd-cat -t gvpool-manager gvpool-manager &)"

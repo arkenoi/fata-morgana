@@ -98,6 +98,8 @@ class Qubesd:
             self.event(name, "domain-stopped")
             self.event(name, "property-reset:xid", name="xid")
             self.event(name, "domain-shutdown")
+            if name.startswith("disp"):
+                del self.vms[name]
 
     def property(self, name, prop):
         """(is default, type, value)"""
@@ -166,7 +168,13 @@ class Qubesd:
         if method == "admin.vm.feature.List":
             return "".join(f + "\n" for f in vm["features"])
         if method == "admin.vm.feature.Set":
+            needed = "qrexec", "supported-rpc.qubes.WaitForRunningSystem"
+            if arg == "preload-dispvm-max" and not all(vm["features"].get(f) for f in needed):
+                raise Fault("does not support preloading: " + dest)
             vm["features"][arg] = text
+            return ""
+        if method == "admin.vm.feature.Remove":
+            vm["features"].pop(arg, None)
             return ""
         if method == "admin.vm.tag.Get":
             return "1" if arg in vm["tags"] else "0"

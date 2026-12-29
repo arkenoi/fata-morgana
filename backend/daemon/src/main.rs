@@ -1,10 +1,10 @@
 //! gvpoold: keeps started Tor Browsers waiting in the backend qube and shows
 //! each through a proxy qube.
 //!
-//! A proxy connects (qrexec service gvp.Display), learns the picture size,
-//! grants its pages and waits. When dom0's GUI daemon connects to the proxy,
-//! the proxy says ACTIVATE; only then a waiting session is taken, thawed and
-//! connected to tor. A session serves one proxy and is destroyed with the
+//! A proxy connects (qrexec service gvp.Display) when the user has asked it for
+//! a browser, learns the picture size and grants its pages. When dom0's GUI
+//! daemon is connected to the proxy too, it says ACTIVATE; only then a waiting
+//! session is taken, thawed and connected to tor. A session serves one proxy and is destroyed with the
 //! connection. After the last used session the whole qube is given up
 //! (`--recycle`), so that nothing outlives the sessions it saw.
 
@@ -153,14 +153,46 @@ fn sessions(total: u64, reserve: u64, each: u64, wanted: usize) -> std::result::
     Ok(if wanted == 0 { fit } else { wanted })
 }
 
+/// How long a proxy waits for the end of another's session when all are in
+/// use: closing one window and opening the next must work.
+const BUSY_AFTER: Duration = Duration::from_secs(5);
+/// From a proxy's connection to its ACTIVATE; it waits only for dom0.
+pub const PROXY_TIMEOUT: Duration = Duration::from_secs(60);
+
 #[derive(Default)]
 struct Pool {
     ready: VecDeque<Session>,
-    /// proxies that want a session now
+    count: Count,
+}
+
+#[derive(Default)]
+struct Count {
+    /// proxies that are connected and have not got a session yet
+    visitors: usize,
+    /// those of them that want one now
     waiting: usize,
     active: usize,
+    /// a session was in use
+    used: bool,
     /// no more sessions: the qube is about to go
     closing: bool,
+}
+
+impl Count {
+    /// Is it time to give up the qube? Not while a proxy is there: it was
+    /// told that it gets a browser.
+    fn spent(&self) -> bool {
+        self.used && self.active == 0 && self.visitors == 0
+    }
+    fn wants_more(&self, ready: usize, o: &Opts) -> bool {
+        ready < o.pool.max(self.waiting) && ready + self.active < o.max && !self.closing
+    }
+}
+
+/// Why there is no session for a proxy.
+pub enum Refusal {
+    Busy,
+    Other(Error),
 }
 
 pub struct Shared {
@@ -180,14 +212,14 @@ impl Shared {
         let (mut next, mut failures) = (1, 0);
         loop {
             let p = self.lock();
-            let short = |p: &mut Pool| p.ready.len() < self.o.pool.max(p.waiting) && p.ready.len() + p.active < self.o.max && !p.closing;
+            let short = |p: &mut Pool| p.count.wants_more(p.ready.len(), &self.o);
             drop(self.changed.wait_while(p, |p| !short(p)).unwrap());
             let t = Instant::now();
-            match Session::start(&self.o, next, &|| self.lock().waiting > 0) {
+            match Session::start(&self.o, next, &|| self.lock().count.waiting > 0) {
                 Ok(s) => {
                     failures = 0;
                     let mut p = self.lock();
-                    if p.closing {
+                    if p.count.closing {
                         drop(p);
                         s.end();
                     } else {
@@ -206,30 +238,48 @@ impl Shared {
         }
     }
 
-    /// Takes a waiting session, or waits for one.
-    pub fn take(&self) -> Result<Session> {
+    /// A proxy is here. False: this qube is about to go.
+    pub fn enter(&self) -> bool {
+        let c = &mut self.lock().count;
+        c.visitors += !c.closing as usize;
+        !c.closing
+    }
+
+    /// It is gone without a session.
+    pub fn leave(&self) {
         let mut p = self.lock();
-        p.waiting += 1;
+        p.count.visitors -= 1;
+        self.settle(p);
+    }
+
+    /// Takes a waiting session for a proxy that has entered, or waits for one.
+    /// With a session the proxy is no visitor any more.
+    pub fn take(&self) -> std::result::Result<Session, Refusal> {
+        let mut p = self.lock();
+        p.count.waiting += 1;
         self.changed.notify_all();
-        let end = Instant::now() + self.o.start_timeout * 2;
+        let begin = Instant::now();
         let got = loop {
-            match p.ready.pop_front() {
-                Some(mut s) => {
-                    if s.alive() {
-                        p.active += 1;
-                        break Ok(s);
-                    }
-                    eprintln!("gvpoold: session {} died while waiting", s.id);
-                    s.end();
+            if let Some(mut s) = p.ready.pop_front() {
+                if s.alive() {
+                    p.count.active += 1;
+                    p.count.visitors -= 1;
+                    p.count.used = true;
+                    break Ok(s);
                 }
-                None if p.closing => break Err(Error::other("qube is being given up")),
-                None => match end.checked_duration_since(Instant::now()) {
-                    Some(left) => p = self.changed.wait_timeout(p, left).unwrap().0,
-                    None => break Err(Error::new(ErrorKind::TimedOut, "no session")),
-                },
+                eprintln!("gvpoold: session {} died while waiting", s.id);
+                s.end();
+                continue;
+            }
+            let full = p.count.active >= self.o.max;
+            let limit = if full { BUSY_AFTER } else { self.o.start_timeout * 2 };
+            match limit.checked_sub(begin.elapsed()) {
+                Some(left) => p = self.changed.wait_timeout(p, left).unwrap().0,
+                None if full => break Err(Refusal::Busy),
+                None => break Err(Refusal::Other(Error::new(ErrorKind::TimedOut, "no session"))),
             }
         };
-        p.waiting -= 1;
+        p.count.waiting -= 1;
         self.changed.notify_all();
         got
     }
@@ -239,9 +289,13 @@ impl Shared {
         eprintln!("gvpoold: session {} over", s.id);
         s.end();
         let mut p = self.lock();
-        p.active -= 1;
-        if p.active == 0 && !self.o.recycle.is_empty() {
-            p.closing = true;
+        p.count.active -= 1;
+        self.settle(p);
+    }
+
+    fn settle(&self, mut p: MutexGuard<'_, Pool>) {
+        if p.count.spent() && !p.count.closing && !self.o.recycle.is_empty() {
+            p.count.closing = true;
             p.ready.drain(..).for_each(Session::end);
             eprintln!("gvpoold: recycling");
             match Command::new(&self.o.recycle[0]).args(&self.o.recycle[1..]).status() {
@@ -301,7 +355,7 @@ fn run(o: Opts) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::sessions;
+    use super::*;
 
     #[test]
     fn sessions_fit_into_memory() {
@@ -311,5 +365,19 @@ mod tests {
         assert!(sessions(3900, 700, 1500, 3).is_err());
         assert!(sessions(2000, 700, 1500, 0).is_err());
         assert!(sessions(500, 700, 1500, 0).is_err());
+    }
+
+    #[test]
+    fn the_qube_is_given_up_after_the_last_browser_and_not_under_a_visitor() {
+        let mut c = Count { visitors: 1, ..Count::default() };
+        assert!(!c.spent());
+        c.visitors = 0; // it went away unused: nothing to clean up
+        assert!(!c.spent());
+        (c.active, c.used) = (1, true);
+        assert!(!c.spent());
+        (c.active, c.visitors) = (0, 1); // closed while the next one was asked for
+        assert!(!c.spent());
+        c.visitors = 0;
+        assert!(c.spent());
     }
 }

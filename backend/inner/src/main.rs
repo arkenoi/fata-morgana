@@ -8,9 +8,13 @@
 //! descriptor 4.
 
 mod cursors;
+mod files;
+mod panel;
 mod sys;
 mod wm;
 
+use files::{Downloads, Incoming, Outgoing};
+use panel::Click;
 use proto::{Decoder, Link, Msg};
 use std::io::{BufRead, ErrorKind, Read, Write};
 use std::mem::ManuallyDrop;
@@ -174,6 +178,7 @@ fn session(args: &[String]) -> Res<()> {
     let browser = start_browser(control)?;
     let own_children = [std::process::id() as i32, x, socks];
 
+    let mut files = Files::new();
     let mut input = Decoder::new(Link::BridgeToSession);
     let mut out: Vec<u8> = Vec::new();
     let mut buf = vec![0; 65536];
@@ -188,6 +193,11 @@ fn session(args: &[String]) -> Res<()> {
         // Asking the server for the damage can bring the next event along.
         // The socket is silent about that one, so it must not be slept over.
         let more = wm.damaged;
+        if handed_out {
+            // one piece at a time and only then, so the picture is not held up
+            let idle = out.is_empty() && wm.out.is_empty();
+            files.work(&mut wm, idle)?;
+        }
         wm.out.drain(..).for_each(|m| m.encode(&mut out));
         if !out.is_empty() {
             match bridge.write(&out) {
@@ -202,6 +212,8 @@ fn session(args: &[String]) -> Res<()> {
             sys::pollfd(state.as_raw_fd(), libc::POLLIN),
         ];
         let patience = without_tor.map(|t| PATIENCE.saturating_sub(t.elapsed()));
+        let patience = patience.into_iter().chain(handed_out.then_some(Downloads::EVERY)).min();
+        let more = more || files.more();
         sys::poll(&mut fds, if more && out.is_empty() { 0 } else { patience.map_or(-1, |p| p.as_millis() as i32 + 1) })?;
 
         if fds[3].revents != 0 {
@@ -222,7 +234,7 @@ fn session(args: &[String]) -> Res<()> {
                     activate(&mut wm, &m)?;
                     let _ = active.send(());
                     handed_out = true;
-                } else {
+                } else if !files.message(&mut wm, &m)? {
                     wm.message(&m)?;
                 }
             }
@@ -249,6 +261,128 @@ fn session(args: &[String]) -> Res<()> {
                 return Ok(());
             }
         }
+    }
+}
+
+/// What was copied in, what is sent out, and what the panel says about it.
+struct Files {
+    downloads: Downloads,
+    coming: Option<Incoming>,
+    room: u64,
+    going: Option<(u32, Outgoing)>,
+}
+
+fn name_of(p: &Path) -> String {
+    p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+fn size(n: u64) -> String {
+    match n {
+        0..1_000 => format!("{n} bytes"),
+        1_000..1_000_000 => format!("{} kB", n.div_ceil(1000)),
+        _ => format!("{}.{} MB", n / 1_000_000, n / 100_000 % 10),
+    }
+}
+
+impl Files {
+    fn new() -> Files {
+        Files { downloads: Downloads::new(files::DOWNLOADS), coming: None, room: files::MAX_IN, going: None }
+    }
+
+    /// Is there something to send right away?
+    fn more(&self) -> bool {
+        self.going.as_ref().is_some_and(|(_, o)| o.pending())
+    }
+
+    fn work(&mut self, wm: &mut Wm, idle: bool) -> Res<()> {
+        let mut changed = false;
+        for (path, len) in self.downloads.look() {
+            wm.panel.add(format!("Downloaded: {} ({})", name_of(&path), size(len)), Some(path));
+            changed = true;
+        }
+        for c in std::mem::take(&mut wm.clicks) {
+            changed = true;
+            match c {
+                // One that is being sent goes on without its line.
+                Click::Close(id) => wm.panel.close(id),
+                Click::Send(_) if self.going.is_some() => changed = false,
+                Click::Send(id) => {
+                    let Some(l) = wm.panel.line(id) else { continue };
+                    let Some(path) = l.send.take() else { continue };
+                    match Outgoing::new(&path, proto::FILE_WINDOW) {
+                        Ok(o) => {
+                            l.text = format!("Sending {}: choose the qube in the window that dom0 shows", name_of(&path));
+                            wm.out.push(Msg::new(proto::OUT_BEGIN, vec![]));
+                            self.going = Some((id, o));
+                        }
+                        Err(e) => l.text = format!("{} cannot be read: {e}", name_of(&path)),
+                    }
+                }
+            }
+        }
+        if let Some((_, o)) = self.going.as_mut().filter(|_| idle) {
+            match o.piece(proto::MAX_FILE_DATA) {
+                Ok(Some(d)) => wm.out.push(Msg::new(proto::OUT_DATA, d)),
+                Ok(None) => {}
+                Err(_) => {
+                    o.give_up();
+                    wm.out.push(Msg::new(proto::OUT_DATA, vec![]));
+                }
+            }
+        }
+        if changed {
+            wm.show_panel()?;
+        }
+        Ok(())
+    }
+
+    /// false: the message is not about files
+    fn message(&mut self, wm: &mut Wm, m: &Msg) -> Res<bool> {
+        match m.ty {
+            proto::IN_BEGIN => self.coming = Some(Incoming::new(files::INCOMING.as_ref(), &m.body, self.room)),
+            proto::IN_DATA => {
+                let Some(i) = self.coming.as_mut() else { return Ok(true) };
+                let answer = if m.body.is_empty() {
+                    i.drop_partial();
+                    Some(vec![])
+                } else {
+                    wm.out.push(Msg::words(proto::IN_ACK, &[m.body.len() as u32]));
+                    i.push(&m.body)
+                };
+                if let Some(a) = answer {
+                    wm.out.push(Msg::new(proto::IN_REPLY, a));
+                    self.room = i.room();
+                    if i.files > 0 {
+                        let what = if i.files == 1 { "1 file".into() } else { format!("{} files", i.files) };
+                        wm.panel.add(format!("{what} from {}, in the folder {}/{}", i.source, files::INCOMING, i.source), None);
+                        wm.show_panel()?;
+                    }
+                    self.coming = None;
+                }
+            }
+            proto::OUT_ACK => {
+                if let Some((_, o)) = &mut self.going {
+                    o.credit = (o.credit + m.u(0) as usize).min(proto::FILE_WINDOW);
+                }
+            }
+            proto::OUT_REPLY => {
+                if let Some(r) = self.going.as_mut().and_then(|(_, o)| o.answered(&m.body)) {
+                    let (id, o) = self.going.take().unwrap();
+                    if let Some(l) = wm.panel.line(id) {
+                        match r {
+                            Ok(()) => l.text = format!("{} was sent", name_of(&o.path)),
+                            Err(why) => {
+                                l.text = format!("{} was not sent: {why}", name_of(&o.path));
+                                l.send = Some(o.path);
+                            }
+                        }
+                        wm.show_panel()?;
+                    }
+                }
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
     }
 }
 

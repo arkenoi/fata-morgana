@@ -1,8 +1,0 @@
-# gvpool-managed-file
-[Desktop Entry]
-Type=Application
-Name=Tor Browser (Fata Morgana)
-Comment=Opens a sandboxed Tor Browser that is already waiting
-Exec=/usr/local/bin/gvpool-launch
-Icon=web-browser
-Categories=Network;WebBrowser;

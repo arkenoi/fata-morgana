@@ -4,9 +4,10 @@
 #   sudo test/local.sh control          Tor Browser and a control port: control.py
 #   sudo test/local.sh restart [plain]  the tor qube goes and comes: restart.py
 #   sudo test/local.sh pattern [COUNT]  a still picture, resized: pattern.py
+#   sudo test/local.sh files            files in and out: files.py
 #
 # Needs what build.sh has made (steps backend, gvisor, root) in $GVP_BUILD and
-# QTB_IMAGE as build.sh does; pattern also needs bench/mk-image.sh to have run,
+# QTB_IMAGE as build.sh does; pattern and files also need bench/mk-image.sh to have run,
 # and control and restart TOR_MUXD: _build/default/unix/regress/muxd.exe of qubes-mirage-tor
 # (dune build ./unix). SHOTS=DIRECTORY keeps the screenshots.
 set -euo pipefail
@@ -15,8 +16,8 @@ QTB_IMAGE=${QTB_IMAGE:-$QTB_BUILD/dist/qtb-root.img}
 MODE=${1:-everyday}
 case $MODE in
     everyday | control | restart) layers=$GVP_BUILD/layer ;;
-    pattern) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
-    *) sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    pattern | files) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
+    *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 shift || true
 
@@ -37,12 +38,20 @@ end() {
 trap end EXIT
 chmod 711 "$W"
 mkdir "$W"/{image,root,cg,run,grants,shots}
+if [ "$MODE" = files ]; then
+    # a "browser" that downloads what it finds in the folder of files copied in
+    mkdir -p "$W/files"/{etc/qtb,gvp/bin}
+    install -m 0755 "$(command -v busybox)" "$W/files/gvp/bin/"
+    install -m 0755 "$HERE/../files.sh" "$W/files/gvp/bin/"
+    printf '%s\n' / /gvp/bin/busybox sh /gvp/bin/files.sh > "$W/files/etc/qtb/browser.cmd"
+    layers=$W/files:$layers
+fi
 mount -o loop,ro "$QTB_IMAGE" "$W/image"
 mount -t overlay overlay -o "ro,lowerdir=$layers:$W/image" "$W/root"
 mount -t cgroup2 none "$W/cg"
 
 control=() tor="$QTB/torvm/qtb-muxd --verbose --socks $W/tor.sock"
-if [ "$MODE" != everyday ] && [ "$MODE" != pattern ]; then
+if [ "$MODE" = control ] || [ "$MODE" = restart ]; then
     port=$((20000 + RANDOM % 10000))
     control=(--tor-control)
     tor="$(realpath "${TOR_MUXD:?}") 127.0.0.1:$port"
@@ -74,6 +83,7 @@ case $MODE in
     control) timeout 200 python3 "$HERE/../control.py" "$W/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" || rc=$? ;;
     restart)
         timeout 200 python3 "$HERE/../restart.py" "$W/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" "$W/tor-off" ${#control[@]} || rc=$? ;;
+    files) timeout 100 python3 "$HERE/../files.py" "$W/display.sock" "$W/grants" "$W/shots" || rc=$? ;;
     pattern) timeout 600 python3 "$HERE/../pattern.py" "$W/display.sock" "$W/grants" "$@" || rc=$? ;;
 esac
 cat "$W/log"

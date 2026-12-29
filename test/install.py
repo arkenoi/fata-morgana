@@ -37,6 +37,8 @@ class InstallTest(unittest.TestCase):
         shutil.copytree(DOM0, self.bundle)
         (self.bundle / "vm-kernels/gvp-proxy").mkdir(parents=True)
         (self.bundle / "vm-kernels/gvp-proxy/vmlinuz").write_bytes(b"kernel")
+        (self.bundle / "vm-kernels/gvp-tor").mkdir()
+        (self.bundle / "vm-kernels/gvp-tor/vmlinuz").write_bytes(b"tor kernel")
         subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=self.bundle, check=True)
         (t / "bin").mkdir()
         for tool in TOOLS:
@@ -47,8 +49,14 @@ class InstallTest(unittest.TestCase):
         self.program("sudo", '#!/bin/sh\nexec "$@"\n')
         self.program("pkill", f'#!/bin/sh\necho "$*" >> {t}/pkill\n')
         self.program("xrandr", "#!/bin/sh\necho 'Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384'\n")
+        # what they do is up to Qubes; here only that they are called
+        self.home = t / "home"
+        menu = self.home / ".local/share/qubes-appmenus/gvp-template/apps.templates"
+        self.program("qvm-sync-appmenus", f"#!/bin/sh\necho sync $1 >> {t}/menu\nmkdir -p {menu}\ntouch {menu}/tor-browser.desktop\n")
+        self.program("qvm-appmenus", f"#!/bin/sh\necho $* >> {t}/menu\n")
+        self.program("qvm-shutdown", "#!/bin/sh\n")
         self.root = t / "root"
-        self.env = {**os.environ, "PATH": f"{t}/bin:{os.environ['PATH']}", "GVP_DESTDIR": str(self.root)}
+        self.env = {**os.environ, "HOME": str(self.home), "PATH": f"{t}/bin:{os.environ['PATH']}", "GVP_DESTDIR": str(self.root)}
 
     def tearDown(self):
         self.q.stop_serving()
@@ -77,35 +85,52 @@ class InstallTest(unittest.TestCase):
     def files(self):
         return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file())
 
+    def settings(self, vm, *names):
+        return [self.value(vm, n) for n in names]
+
+    def policy(self):
+        return (self.root / "etc/qubes/policy.d/30-gvpool.policy").read_text()
+
     def test_install_repeat_shrink_remove(self):
         before = copy.deepcopy(self.q.vms)
         self.script("install.sh", *ARGS)
-        proxies = [f"gvp-proxy-{i}" for i in (1, 2, 3)]
-        self.assertEqual(set(self.q.vms) - set(before), {"gvp-dvm", "gvp-backend", *proxies})
-        for vm in ("gvp-dvm", "gvp-backend", *proxies):
+        self.assertEqual(set(self.q.vms) - set(before), {"gvp-dvm", "gvp-backend", "fata-morgana"})
+        for vm in ("gvp-dvm", "gvp-backend", "fata-morgana"):
             self.assertIn(self.value(vm, "netvm"), ("", "None"))
             self.assertIn(self.value(vm, "audiovm"), ("", "None"))
         self.assertEqual(self.value("gvp-dvm", "template_for_dispvms"), "True")
+        self.assertEqual(self.q.vms["gvp-dvm"]["features"]["internal"], "1")
         backend = self.q.vms["gvp-backend"]
         self.assertEqual((backend["class"], backend["props"]["template"]), ("DispVM", "gvp-dvm"))
         self.assertEqual(self.value("gvp-backend", "maxmem"), "0")
         self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 3 * 1500) * 103 // 100 + 100))
-        self.assertEqual(backend["features"], {"gvpool-managed": "1", "gui": "", "vm-config.gvp-pool": "1", "vm-config.gvp-session-mib": "1500",
-                                               "vm-config.gvp-tor-control": "0"})
-        for p in proxies:
-            self.assertEqual([self.value(p, x) for x in ("kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus")],
-                             ["gvp-proxy", "", "pvh", "64", "0", "1"])
-            self.assertEqual(self.q.vms[p]["tags"], ["gvp-proxy"])
-            self.assertEqual(self.q.vms[p]["features"]["gui"], "")
+        self.assertEqual(backend["features"], {
+            "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
+            "vm-config.gvp-session-mib": "1500", "vm-config.gvp-tor-control": "0"})
+
+        # the one qube that is in the menu
+        self.assertEqual(self.settings("fata-morgana", "template", "template_for_dispvms", "kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus"),
+                         ["gvp-template", "True", "gvp-proxy", "", "pvh", "64", "0", "1"])
+        gui = self.q.vms["fata-morgana"]
+        self.assertEqual((gui["class"], gui["tags"]), ("AppVM", ["gvp-proxy"]))
+        self.assertEqual({k: gui["features"].get(k) for k in ("gui", "internal", "appmenus-dispvm", "menu-items", "preload-dispvm-max")},
+                         {"gui": "1", "internal": None, "appmenus-dispvm": "1", "menu-items": "tor-browser.desktop", "preload-dispvm-max": "1"})
+        for f in "qrexec", "supported-rpc.qubes.WaitForRunningSystem":      # or qubesd refuses the preload
+            self.assertEqual(gui["features"][f], "1")
+        menu = pathlib.Path(self.tmp.name, "menu")
+        self.assertEqual(menu.read_text(), "sync gvp-template\n--update --force fata-morgana\n")
         files = self.files()
-        self.assertEqual(len(files), 6, files)
-        self.assertIn("allow target=sys-whonix", (self.root / "etc/qubes/policy.d/30-gvpool.policy").read_text())
+        self.assertEqual(len(files), 4, files)
+        self.assertEqual(self.policy().count("allow target=sys-whonix"), 2)
+        self.assertIn("allow target=sys-whonix autostart=no", self.policy())
         self.assertTrue((self.root / "usr/local/bin/gvpool-manager").stat().st_mode & stat.S_IXUSR)
 
-        # the same again changes nothing
+        # the same again only throws away the proxies made in advance
         self.calls.clear()
-        self.assertNotIn("  ", self.script("install.sh", *ARGS).split("Done")[0])
-        self.assertEqual(self.changes(), [])
+        self.script("install.sh", *ARGS)
+        self.assertEqual({(m, a) for m, a, _ in self.changes()},
+                         {("admin.vm.feature.Remove", "preload-dispvm-max"), ("admin.vm.feature.Set", "preload-dispvm-max")})
+        self.assertEqual(menu.read_text().count("sync"), 1)
 
         # a tor qube with a control port, and back
         for args, want in ([*ARGS, "--tor-control"], "1"), (ARGS, "0"):
@@ -115,11 +140,17 @@ class InstallTest(unittest.TestCase):
 
         # smaller, with everything running; it asks first
         self.q.run(self.q.start("gvp-backend"))
-        self.q.run(self.q.start("gvp-proxy-3"))
+        self.q.add("disp1", klass="DispVM", gvpool_managed="1")
+        self.q.vms["disp1"]["props"]["template"] = "fata-morgana"
+        self.q.add("disp2", klass="DispVM")
+        self.q.vms["disp2"]["props"]["template"] = "gvp-template"
+        self.q.run(self.q.start("disp1"))
+        self.q.run(self.q.start("disp2"))
         self.script("install.sh", *ARGS, "--sessions", "2", answer="n\n", fails=True)
         self.assertEqual(self.changes(), [])
         self.script("install.sh", *ARGS, "--sessions", "2", "--yes")
-        self.assertNotIn("gvp-proxy-3", self.q.vms)
+        self.assertNotIn("disp1", self.q.vms)
+        self.assertEqual(self.q.vms.pop("disp2")["state"], "Running")   # somebody else's
         self.assertEqual(self.q.vms["gvp-backend"]["state"], "Halted")
         self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 2 * 1500) * 103 // 100 + 100))
 
@@ -127,13 +158,47 @@ class InstallTest(unittest.TestCase):
         self.assertEqual({n: v["class"] for n, v in self.q.vms.items()}, {n: v["class"] for n, v in before.items()})
         self.assertEqual(self.files(), [])
 
+    def test_a_tor_for_each_browser(self):
+        before = set(self.q.vms)
+        self.q.add("fw-net", klass="AppVM", state="Running")
+        guard = "0123456789ABCDEF" * 2 + "01234567"
+        own = ["--template", "gvp-template", "--own-tor", "fw-net"]
+        self.script("install.sh", *own)
+        self.assertEqual(self.settings("gvp-tor", "template_for_dispvms", "kernel", "kernelopts", "netvm", "memory", "maxmem"),
+                         ["True", "gvp-tor", "", "fw-net", "96", "0"])
+        self.assertEqual(self.q.vms["gvp-tor"]["tags"], ["gvp-tor"])
+        self.assertEqual(self.q.vms["gvp-tor"]["features"]["internal"], "1")
+        self.assertEqual(self.q.vms["gvp-backend"]["features"]["vm-config.gvp-tor-control"], "1")
+        self.assertEqual(self.policy().count("allow target=@dispvm:gvp-tor\n"), 2)     # none with autostart=no
+        self.assertNotIn("@TORVM@", self.policy())
+        self.script("install.sh", *own, "--tor-guard", guard)
+        self.assertEqual(self.value("gvp-tor", "kernelopts"), "--guard=" + guard)
+        # from one to the other
+        self.script("install.sh", *ARGS)
+        self.assertNotIn("gvp-tor", self.q.vms)
+        self.script("install.sh", *own)
+        self.script("uninstall.sh")
+        self.assertEqual(set(self.q.vms), before | {"fw-net"})
+        self.assertEqual(self.files(), [])
+
+    def test_replaces_the_first_version(self):
+        self.q.add("gvp-proxy-1", state="Running", gvpool_managed="1")
+        self.q.add("gvp-proxy-2")       # not ours
+        old = self.root / "usr/local/bin/gvpool-launch"
+        old.parent.mkdir(parents=True)
+        old.write_text("# gvpool-managed-file\n")
+        self.script("install.sh", *ARGS)
+        self.assertNotIn("gvp-proxy-1", self.q.vms)
+        self.assertIn("gvp-proxy-2", self.q.vms)
+        self.assertFalse(old.exists())
+
     def test_refuses_what_it_did_not_make(self):
-        self.q.add("gvp-proxy-1", klass="AppVM", state="Running")
+        self.q.add("fata-morgana", klass="AppVM", state="Running")
         self.q.add("gvp-backend", klass="AppVM", state="Running")
         self.assertIn("not made by this script", self.script("install.sh", *ARGS, fails=True))
         self.script("uninstall.sh")
         self.assertEqual(self.changes(), [])
-        del self.q.vms["gvp-proxy-1"], self.q.vms["gvp-backend"]
+        del self.q.vms["fata-morgana"], self.q.vms["gvp-backend"]
         policy = self.root / "etc/qubes/policy.d/30-gvpool.policy"
         policy.parent.mkdir(parents=True)
         policy.write_text("mine")
@@ -144,9 +209,11 @@ class InstallTest(unittest.TestCase):
 
     def test_bad_arguments(self):
         for args in ([], ["--template", "nope", "--tor", "sys-whonix"], [*ARGS, "--sessions", "0"], [*ARGS, "--waiting", "9"],
-                     ["--template", "sys-whonix", "--tor", "sys-whonix"], [*ARGS, "--sessions"]):
+                     ["--template", "sys-whonix", "--tor", "sys-whonix"], [*ARGS, "--sessions"],
+                     [*ARGS, "--own-tor", "sys-whonix"], [*ARGS, "--tor-guard", "0" * 40], ["--template", "gvp-template"],
+                     ["--template", "gvp-template", "--own-tor", "sys-whonix", "--tor-guard", "x"]):
             self.script("install.sh", *args, fails=True)
-        (self.bundle / "gvpool-launch").write_text("changed")
+        (self.bundle / "gvpool-manager").write_text("changed")
         self.script("install.sh", *ARGS, fails=True)
         self.assertEqual(self.changes(), [])
 
@@ -161,6 +228,7 @@ class BackendTest(unittest.TestCase):
             (bundle / "lib/root/gvp").mkdir(parents=True)
             shutil.copy(backend / "install.sh", bundle)
             shutil.copy(backend / "qubes/gvpool.service", bundle)
+            shutil.copy(backend / "qubes/tor-browser.desktop", bundle)
             shutil.copytree(backend / "qubes/rpc-config", bundle / "rpc-config")
             shutil.copy(backend / "qubes/gvpool-start", bundle / "lib")
 
@@ -187,7 +255,7 @@ class PolicyTest(unittest.TestCase):
     def test_policy(self):
         from qrexec.policy.parser import Request, StringPolicy
         from qrexec import exc
-        text = (DOM0 / "30-gvpool.policy.in").read_text().replace("@TORVM@", "sys-whonix")
+        text = (DOM0 / "30-gvpool.policy.in").read_text().replace("@TORVM@", "sys-whonix").replace("@AGAIN@", " autostart=no")
         policy = StringPolicy(policy={"__main__": text + "\n* * @anyvm @anyvm allow\n* * @anyvm @adminvm allow\n"})
         def vm(kind, tags=()):
             return {"tags": list(tags), "type": kind, "default_dispvm": None, "dispvm_allowed": False, "template_for_dispvms": False,
@@ -221,11 +289,22 @@ class PolicyTest(unittest.TestCase):
                 for service in ("qubes.VMShell", "qubes.Filecopy", "admin.vm.List", "qubes.OpenURL", "gvp.Display", "qtb.SocksMux"):
                     if source == target or (target == "@default" and service in ("gvp.Display", "qtb.SocksMux")):
                         continue
-                    self.assertEqual(ask(source, service, target), "deny", (source, service, target))
+                    asks = (source, service) == ("gvp-proxy-1", "qubes.Filecopy") and target in ("@default", "work", "sys-whonix")
+                    self.assertEqual(ask(source, service, target), "AskResolution" if asks else "deny", (source, service, target))
         self.assertEqual(ask("gvp-proxy-1", "qtb.SocksMux", "@default"), "deny")
         self.assertEqual(ask("gvp-backend", "gvp.Display", "@default"), "deny")
         self.assertEqual(ask("work", "gvp.Display", "gvp-backend"), "deny")
         self.assertEqual(ask("work", "gvp.Display", "@default"), "deny")
+
+        # a tor for each browser
+        text = (DOM0 / "30-gvpool.policy.in").read_text().replace("@TORVM@", "@dispvm:gvp-tor").replace("@AGAIN@", "")
+        policy = StringPolicy(policy={"__main__": text + "\n* * @anyvm @anyvm allow\n* * @anyvm @adminvm allow\n"})
+        info["domains"]["gvp-tor"] = {**vm("AppVM", ["gvp-tor"]), "template_for_dispvms": True, "power_state": "Halted"}
+        info["domains"]["disp7"] = vm("DispVM", ["gvp-tor"])
+        for arg in "+", "+again":
+            self.assertEqual(ask("gvp-backend", "qtb.SocksMux", "@default", arg), "@dispvm:gvp-tor")
+        for target in "work", "@adminvm", "gvp-backend", "@dispvm":
+            self.assertEqual(ask("disp7", "liteqube.SignalTor", target), "deny")
 
 
 if __name__ == "__main__":

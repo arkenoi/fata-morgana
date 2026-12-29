@@ -5,6 +5,7 @@
 //! and other override-redirect windows are left alone. So the whole screen
 //! is the window's content, and nothing outside has to know X windows.
 
+use crate::panel::{Click, Panel};
 use proto::Msg;
 use std::error::Error;
 use std::os::fd::{AsRawFd, RawFd};
@@ -77,6 +78,8 @@ pub struct Wm {
     time: Timestamp,
     /// messages for the bridge
     pub out: Vec<Msg>,
+    pub panel: Panel,
+    pub clicks: Vec<Click>,
 }
 
 impl Wm {
@@ -116,10 +119,12 @@ impl Wm {
         let (damage, region) = (c.generate_id()?, c.generate_id()?);
         c.xfixes_create_region(region, &[])?;
         c.damage_create(damage, root, damage::ReportLevel::NON_EMPTY)?;
+        let panel = Panel::new(&c, root)?;
         c.sync()?;
         let mut wm = Wm {
             c, a, root, helper, stub, max, size: max, mode: None, wins: Vec::new(), sized: false, focused: false, damage, region,
             damaged: false, ready: false, title: Vec::new(), note: None, cursor: 0, clip: Vec::new(), time: CURRENT_TIME, out: Vec::new(),
+            panel, clicks: Vec::new(),
         };
         wm.keyboard_changed()?;
         Ok(wm)
@@ -151,6 +156,12 @@ impl Wm {
         }
     }
 
+    /// To be called when the lines of the panel or the screen have changed.
+    pub fn show_panel(&mut self) -> Res<()> {
+        self.panel.show(&self.c, self.size)?;
+        Ok(self.c.flush()?)
+    }
+
     fn tolerate(&self, r: Res<()>) -> Res<()> {
         match r {
             Err(e) if e.downcast_ref::<x11rb::errors::ReplyError>().is_some_and(|e| matches!(e, x11rb::errors::ReplyError::X11Error(_))) => Ok(()),
@@ -165,6 +176,8 @@ impl Wm {
             Event::UnmapNotify(e) if e.event == self.root => self.forget(e.window)?,
             Event::DestroyNotify(e) => self.forget(e.window)?,
             Event::DamageNotify(_) => self.damaged = true,
+            Event::Expose(e) if e.window == self.panel.win => self.panel.draw(&self.c)?,
+            Event::ButtonPress(e) if e.event == self.panel.win && e.detail == 1 => self.clicks.extend(self.panel.click(e.event_x, e.event_y)),
             Event::XfixesCursorNotify(e) => {
                 let name = if e.name == NONE { Vec::new() } else { self.c.get_atom_name(e.name)?.reply()?.name };
                 let id = crate::cursors::id(std::str::from_utf8(&name).unwrap_or(""));
@@ -317,6 +330,7 @@ impl Wm {
                 self.c.configure_window(id, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE))?;
             }
         }
+        self.show_panel()?;
         self.focus()?;
         self.update_title()
     }
@@ -423,7 +437,7 @@ impl Wm {
             let r = self.place(i);
             self.tolerate(r)?;
         }
-        Ok(())
+        self.show_panel()
     }
 
     /// The server keeps its frame buffer, with rows as long as at the start,

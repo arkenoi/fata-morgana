@@ -35,6 +35,20 @@ let cursor = 148
 let activate = 0x2002
 let hello = 0x3001
 let grants = 0x3002
+let busy = 0x3003
+
+(* files *)
+let in_begin = 0x4001
+let in_data = 0x4002
+let in_ack = 0x4003
+let in_reply = 0x4004
+let out_begin = 0x4011
+let out_data = 0x4012
+let out_ack = 0x4013
+let out_reply = 0x4014
+let file_window = 131_072
+let max_file_data = 16_384
+let max_file_reply = 4096
 
 let header_size = 12
 let max_clipboard = 256_000
