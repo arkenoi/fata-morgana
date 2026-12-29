@@ -1,0 +1,53 @@
+# The tor unikernel for bundles.yml, from qubes-mirage-tor.
+name: tor-image
+on:
+  push:
+    branches: [claude/project-thread-4fa2tb]
+    paths: [.github/workflows/tor-image.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: 0b663ce
+  TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: tor-image
+  cancel-in-progress: true
+jobs:
+  tor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - id: have
+        uses: actions/cache@v4
+        with:
+          path: ~/out/tor
+          key: tor-image-${{ env.TOR }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with: { repository: arkenoi/qubes-mirage-tor, ref: '${{ env.TOR }}', path: tor }
+      - if: steps.have.outputs.cache-hit != 'true'
+        working-directory: tor
+        run: |
+          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 bubblewrap wget
+          sed -i 's/^set -euxo/set -euo/' scripts/bootstrap-toolchain.sh
+          export PKG_CONFIG_PATH=$HOME/.local/lib/pkgconfig
+          scripts/build-libseccomp.sh
+          export PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          scripts/bootstrap-toolchain.sh
+          . scripts/env.sh
+          scripts/vendor-tcpip.sh
+          dune build ./unix/regress/muxd.exe
+          mkdir -p ~/out/tor; cp _build/default/unix/regress/muxd.exe ~/out/tor/
+          cd unikernel
+          mirage configure -t xen --extra-repos=opam-overlays:https://github.com/dune-universe/opam-overlays.git#3320932b74afc1d049ceeaf60dfe501d664bb143,mirage-overlays:https://github.com/dune-universe/mirage-opam-overlays.git#797cb363df3ff763c43c8fbec5cd44de2878757e
+          make lock
+          opam install --no-depexts -y ./mirage/qubes-tor-xen.opam --deps-only
+          make pull
+          # README, "Build": the vendored dune sources have a duplicate rule
+          cat duniverse/dune
+          { echo "(data_only_dirs dune_ csexp)"; echo "(vendored_dirs $(cd duniverse; ls -d */ | tr -d / | grep -vxE 'dune_|csexp' | tr '\n' ' '))"; } > /tmp/dune
+          cp /tmp/dune duniverse/dune
+          make
+          cp dist/qubes-tor.xen ~/out/tor/
+          sha256sum ~/out/tor/*
