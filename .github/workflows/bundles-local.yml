@@ -72,8 +72,9 @@ jobs:
           sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
       - name: What Ubuntu's runners forbid
         run: |
-          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone || true
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # sessions run as a user of their own, which has to get to the programs
+          ls -ld ~ ~/out ~/out/gvp ~/out/gvp/gvisor; ls -lR ~/out/gvp/gvisor | head -20
+          chmod o+x ~ ~/out ~/out/gvp ~/out/tor ~/out/qtb
       - name: Test
         if: success() || failure()
         working-directory: gvpool
