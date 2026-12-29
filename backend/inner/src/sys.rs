@@ -2,7 +2,10 @@
 
 use std::ffi::CString;
 use std::io::{Error, ErrorKind, Read, Result, Write};
+use std::net::Shutdown;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::net::UnixStream;
+use std::time::Duration;
 
 pub fn cvt(r: libc::c_int) -> Result<libc::c_int> {
     if r < 0 {
@@ -127,4 +130,31 @@ pub fn relay(other: RawFd) -> Result<()> {
     let out = std::thread::spawn(move || copy(0, other));
     copy(other, 0)?;
     out.join().map_err(|_| Error::from(ErrorKind::Other))?
+}
+
+/// Connects a control connection of the browser with tor, through qtb-socks.
+/// That one drops connections for a moment after the gate has opened, so the
+/// first request is sent again until something answers it.
+pub fn control(mut browser: UnixStream, socks: &str) -> Result<()> {
+    let (mut first, mut reply) = (vec![0; 4096], vec![0; 4096]);
+    let n = browser.read(&mut first)?;
+    for _ in 0..100 {
+        let Ok(mut tor) = UnixStream::connect(socks) else { return Ok(()) };
+        let answered = tor.write_all(&first[..n]).and_then(|()| tor.read(&mut reply)).unwrap_or(0);
+        if answered == 0 {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+        browser.write_all(&reply[..answered])?;
+        let (mut from, mut to) = (browser.try_clone()?, tor.try_clone()?);
+        let up = std::thread::spawn(move || {
+            let _ = std::io::copy(&mut from, &mut to);
+            to.shutdown(Shutdown::Write)
+        });
+        let _ = std::io::copy(&mut tor, &mut browser);
+        let _ = browser.shutdown(Shutdown::Both);
+        let _ = up.join();
+        return Ok(());
+    }
+    Ok(())
 }

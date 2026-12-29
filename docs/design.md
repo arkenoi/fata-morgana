@@ -1,5 +1,8 @@
 # How gvpool works
 
+gvpool is the browser half of Fata Morgana; the names of its qubes, files
+and services begin with `gvp`.
+
 ## Parts
 
 | part | where | language |
@@ -56,6 +59,20 @@ the relay in the session drops every connection until then.
 
 dom0's daemon can go away and come back (`qvm-start-daemon`, a new login): the
 proxy accepts it again and sends ACTIVATE again, and the session goes on.
+
+## The control port
+
+Without `--tor-control` the browser runs with `TOR_PROVIDER=none` and never
+asks. With it, it uses a control port (`TOR_SKIP_LAUNCH`,
+`TOR_CONTROL_IPC_PATH`) and applies its SOCKS settings only when that has
+answered. A waiting browser has no way to tor, so gvp-inner listens on the
+control socket but accepts nothing before ACTIVATE: the browser paints its
+window, is counted as ready, and its first request waits in the queue.
+
+After ACTIVATE each control connection becomes one more stream of the same
+`qtb.SocksMux` call. The tor unikernel tells them from SOCKS ones by the
+first byte: a letter, not 5. What it shows is this call's: other browsers'
+circuits and the guard stay hidden (see its README).
 
 ## Users and files
 

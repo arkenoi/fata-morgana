@@ -16,7 +16,9 @@ use std::io::{BufRead, ErrorKind, Read, Write};
 use std::mem::ManuallyDrop;
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
 use std::path::Path;
+use std::sync::mpsc;
 use wm::{Res, Wm};
 
 const BRIDGE: RawFd = 3;
@@ -24,6 +26,10 @@ const TOR: RawFd = 4;
 const DISPLAY: &str = ":0";
 const GATE: &str = "/run/qtb/activated";
 const SOCKS: &str = "/run/qtb/socks/socks.sock";
+const CONTROL: &str = "/run/qtb/control.sock";
+/// Set by gvpoold when the tor qube answers control connections beside SOCKS
+/// ones: a connection that begins with a letter instead of 5.
+const CONTROL_WANTED: &str = "GVP_TOR_CONTROL";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -56,12 +62,17 @@ fn start_x(size: &str) -> Res<libc::pid_t> {
     }
 }
 
-fn start_browser() -> Res<libc::pid_t> {
+fn start_browser(control: bool) -> Res<libc::pid_t> {
     let read = |f: &str| std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"));
     let mut env: Vec<String> = [
-        "PATH=/usr/bin:/bin", "HOME=/home/user", "USER=user", "LOGNAME=user", "DISPLAY=:0", "TOR_PROVIDER=none",
+        "PATH=/usr/bin:/bin", "HOME=/home/user", "USER=user", "LOGNAME=user", "DISPLAY=:0",
         "TOR_SOCKS_IPC_PATH=/run/qtb/socks/socks.sock", "DBUS_SESSION_BUS_ADDRESS=disabled:",
     ].map(String::from).into();
+    if control {
+        env.extend(["TOR_SKIP_LAUNCH=1".into(), format!("TOR_CONTROL_IPC_PATH={CONTROL}")]);
+    } else {
+        env.push("TOR_PROVIDER=none".into());
+    }
     env.extend(read("/etc/qtb/browser.env")?.lines().filter(|l| !l.is_empty()).map(String::from));
     let cmd = read("/etc/qtb/browser.cmd")?;
     let mut lines = cmd.lines().filter(|l| !l.is_empty());
@@ -133,7 +144,19 @@ fn session(args: &[String]) -> Res<()> {
     })?;
     let own = "/gvp/bin/gvp-inner";
     let socks = sys::spawn(&["/usr/lib/qtb/qtb-socks", "-m", "mux", "-q", own, "-g", GATE, "-l", SOCKS], &[], "/", &[TOR])?;
-    let browser = start_browser()?;
+    let control = std::env::var_os(CONTROL_WANTED).is_some();
+    let (active, wait) = mpsc::channel();
+    if control {
+        let listener = UnixListener::bind(CONTROL)?;
+        std::thread::spawn(move || {
+            // The browser asks for its circuits as soon as it starts, and
+            // only paints until then. It waits in the queue of the listener.
+            if wait.recv().is_ok() {
+                listener.incoming().flatten().for_each(|c| drop(std::thread::spawn(move || sys::control(c, SOCKS))));
+            }
+        });
+    }
+    let browser = start_browser(control)?;
     let own_children = [std::process::id() as i32, x, socks];
 
     let mut input = Decoder::new(Link::BridgeToSession);
@@ -172,6 +195,7 @@ fn session(args: &[String]) -> Res<()> {
             while let Some(m) = input.pop().map_err(|e| format!("bad message {e:?}"))? {
                 if m.ty == proto::ACTIVATE {
                     activate(&mut wm, &m)?;
+                    let _ = active.send(());
                 } else {
                     wm.message(&m)?;
                 }

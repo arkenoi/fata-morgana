@@ -1,8 +1,15 @@
-# gvpool
+# Fata Morgana
 
-Tor Browser on Qubes OS R4.3 in gVisor sandboxes. One backend qube holds all
-browsers and keeps one ready and waiting; every browser window belongs to a
-proxy qube of its own, a unikernel with 64 MiB. Tor runs in another qube.
+Disposable Tor Browsers for Qubes OS R4.3 that are already waiting when you
+click. Browser and tor are in different qubes, as with Whonix, but this is
+built to be fast and convenient, and **it protects you less than Whonix
+does**; "Compared with Whonix" below says where. It has two halves:
+
+* **gvpool**, in this repository: the browsers, in gVisor sandboxes. One
+  backend qube holds all of them and keeps one ready and waiting; every
+  browser window belongs to a proxy qube of its own, a unikernel with 64 MiB.
+* **the tor qube**: [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor),
+  a tor client that is a unikernel too, or `sys-whonix`.
 
     dom0        gvpool-launch -> gvpool-manager -> qubes-guid
                                                       |  GUI protocol, picture (read only)
@@ -10,7 +17,8 @@ proxy qube of its own, a unikernel with 64 MiB. Tor runs in another qube.
                                                       |  qrexec gvp.Display, picture (writable)
     gvp-backend gvpoold -- gVisor sandbox: X server + Tor Browser
                                                       |  qrexec qtb.SocksMux, from the handout on
-    sys-whonix  qtb-muxd -> tor                    ---+
+    core-tor-u  Mirage unikernel, tor client       ---+
+    or sys-whonix  qtb-muxd -> tor
 
 **It has never run on a real Qubes system.** What has been tested, and where,
 is under "Tests" below.
@@ -34,8 +42,22 @@ ballooning, and gvpoold refuses to start more sessions than fit.
 ## Installing
 
 You need the bundles `gvpool-backend.tar.gz` and `gvpool-dom0.tar.gz` (see
-"Building"). The tor qube, here `sys-whonix`, needs the service `qtb.SocksMux`:
-set it up as `torvm/README.md` in the project qtb says.
+"Building"), and a tor qube with the service `qtb.SocksMux`:
+
+| | `core-tor-u` (qubes-mirage-tor) | `sys-whonix` |
+|---|---|---|
+| tor | a new client in OCaml that nobody has reviewed; an observer can tell it from the usual one | C tor, as in Tor Browser itself |
+| onion sites | **no** | yes |
+| circuit display, `NEWNYM` | yes, with `--tor-control` | no; New Identity still works, by new SOCKS names |
+| circuits of two browsers | never shared: each browser is a client of its own | not shared, because their SOCKS names differ |
+| set up | as its README says; the image has to be built from a version with `qtb.SocksMux`, which release v0.2.0 does not have | as `torvm/README.md` in the project qtb says |
+| browsers at once | 30, gvpool's own maximum | 2, until the tor qube allows more: see below |
+
+For anonymity that matters take `sys-whonix`. It lets a qube have two
+browsers; for more, write the number into the file `sessions` beside
+`qtb-muxd`, in dom0:
+
+    qvm-run -u root sys-whonix 'echo 30 > /usr/local/lib/qtb/sessions'
 
 **1. The template.** In dom0; the minimal one leaves the most memory for
 browsers:
@@ -55,10 +77,16 @@ Copy the backend bundle into it from the qube where you built it, here called
     sha256sum gvpool-dom0.tar.gz      # compare with dist/SHA256SUMS
     tar -xzf gvpool-dom0.tar.gz
     ./gvpool-dom0/install.sh --template gvp-template --tor sys-whonix
+    # or, with the unikernel:
+    ./gvpool-dom0/install.sh --template gvp-template --tor core-tor-u --tor-control
+
+`--tor-control` is only for a tor qube that has a control port behind
+`qtb.SocksMux`. With `sys-whonix` the browser would wait for it and load
+nothing.
 
 It makes `gvp-dvm`, `gvp-backend` and `gvp-proxy-1` to `-3`, a policy file, a
 kernel directory for the proxies, `gvpool-manager` (started at login) and the
-menu entry "Tor Browser (gVisor pool)". `--help` lists the options, among
+menu entry "Tor Browser (Fata Morgana)". `--help` lists the options, among
 them the number of sessions. Run it again to change something;
 `uninstall.sh` removes everything but the template.
 
@@ -91,6 +119,24 @@ proxy's libraries are pinned there too; for newer ones, put new commits into
 * No support for a GUI qube (sys-gui); the window is shown by dom0.
 * dom0's desktop has to read `/etc/xdg/autostart` (Xfce and KDE do; with i3
   start `gvpool-manager` from its configuration).
+
+## Compared with Whonix
+
+What is the same: the browser's qube has no network, only a line to the tor
+qube, so a browser that is taken over does not learn your address from it.
+
+What is weaker:
+
+* All browsers are in one qube, held apart by gVisor and not by Xen (next
+  section). In Whonix, each disposable is a qube.
+* Whonix's workstation is hardened and maintained by a team and used by many
+  people. This is an experiment that has never run on a real Qubes system.
+* With the unikernel as tor qube, anonymity itself rests on an unreviewed
+  tor client. Its traffic differs from that of C tor.
+* No Tor Browser updates by themselves: an old browser stays old until you
+  build new bundles.
+
+This project is not connected with Whonix or the Tor Project.
 
 ## Security compared with a disposable per browser
 
@@ -126,11 +172,13 @@ disposable per browser.
 |---|---|---|
 | message formats, limits, rectangles | `cargo test` in `backend/` | anywhere |
 | daily use of the real browser: typing, layouts, clipboard, menus, resizing, full screen, closing | `sudo test/local.sh everyday` | real gVisor, simulated proxy |
+| circuit display, new circuit, New Identity, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |
 | manager and launcher in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |
 | policy | `test/install.py PolicyTest` (1) | R4.3's policy parser |
 | everything together: two proxies, two sessions, handout, input, resizing, page loads, a program that takes all memory it can get, a user of its own for every sandbox, dom0's daemon restarted, the end | `test/bench/run.sh` (2) | Xen in QEMU with R4.3's qubes-guid, qrexec and qubesdb |
+| the tor unikernel's service through qrexec, before it has a tor network | `TOR_KERNEL=... test/bench/tor.sh` (2) | the same Xen, without a network |
 
 (1) with `PYTHONPATH` leading to R4.3's `qubes-core-admin-client` and
 `qubes-core-qrexec`, and to `xcffib` and `python-xlib`. (2) needs qtb's bench
@@ -142,7 +190,7 @@ the emulated Xen crashed.
 
 Not tested, because it needs a real system: `install.sh` against a real
 qubesd, the systemd unit in a real template, the kernel that Qubes gives the
-backend, real tor, several monitors, suspend and resume, and all timings on
+backend, real tor (with neither tor qube), several monitors, suspend and resume, and all timings on
 real Xen. The clipboard is tested up to the bridge, not through dom0.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a

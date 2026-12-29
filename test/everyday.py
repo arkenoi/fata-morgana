@@ -10,11 +10,10 @@ import time
 
 from fakeproxy import (CLIPBOARD_DATA, CLIPBOARD_REQ, CLOSE, CONFIGURE, CURSOR, KEYMAP_NOTIFY, KEYPRESS, SHMIMAGE,
                        WINDOW_FLAGS, WMNAME, ACTIVATE, Closed, Proxy)
+from keys import CTRL, KEYS, SHIFT, type_text
 
 sock, grants, socks_log, out = sys.argv[1:]
-KEYS = dict(zip("1234567890", range(10, 20))) | dict(zip("qwertyuiop", range(24, 34))) | dict(zip("asdfghjkl", range(38, 47))) | \
-    dict(zip("zxcvbnm", range(52, 59))) | {".": 60, "/": 61, " ": 65, "-": 20, "\n": 36, "\t": 23}
-CTRL, SHIFT, ALT, ESC, F11, CAPS = 37, 50, 64, 9, 95, 66
+ALT, ESC, F11, CAPS = 64, 9, 95, 66
 failed = 0
 SITE = "one" + "a" * 53 + ".onion"
 
@@ -23,16 +22,6 @@ def check(name, ok, note=""):
     global failed
     failed += not ok
     print(f"{'ok  ' if ok else 'FAIL'} {name}{f': {note}' if note != '' else ''}", flush=True)
-
-
-def type_text(p, s):
-    for c in s:
-        if c == ":":
-            p.words(KEYPRESS, 2, 0, 0, 0, SHIFT)
-            p.key(47)
-            p.words(KEYPRESS, 3, 0, 0, 0, SHIFT)
-        else:
-            p.key(KEYS[c])
 
 
 def colour(p, x, y):

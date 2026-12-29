@@ -4,7 +4,10 @@
 #   ./install.sh --template NAME --tor NAME [options]
 #
 #   --template NAME    template in which backend/install.sh has been run
-#   --tor NAME         tor qube with qtb's torvm part (service qtb.SocksMux)
+#   --tor NAME         tor qube with the service qtb.SocksMux: qtb's torvm part,
+#                      or the unikernel of qubes-mirage-tor
+#   --tor-control      it answers control connections too (that unikernel does,
+#                      qtb's part does not): the browser shows its circuits
 #   --sessions N       browsers that can exist at once, open and waiting [3]
 #   --waiting N        of them kept ready and waiting [1]
 #   --session-mib M    memory limit of one browser, MiB [1500]
@@ -18,10 +21,11 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TOR='' SESSIONS=3 WAITING=1 SESSION_MIB=1500 PROXY_MIB=''
+YES=0 TEMPLATE='' TOR='' SESSIONS=3 WAITING=1 SESSION_MIB=1500 PROXY_MIB='' TOR_CONTROL=0
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
+        --tor-control) TOR_CONTROL=1; shift; continue ;;
         --template) TEMPLATE=${2-} ;;
         --tor) TOR=${2-} ;;
         --sessions) SESSIONS=${2-} ;;
@@ -133,6 +137,7 @@ set_pref "$BACKEND" include_in_backups False
 set_feature "$BACKEND" gui ''
 set_feature "$BACKEND" vm-config.gvp-pool "$WAITING"
 set_feature "$BACKEND" vm-config.gvp-session-mib "$SESSION_MIB"
+set_feature "$BACKEND" vm-config.gvp-tor-control "$TOR_CONTROL"
 
 echo "Proxies: $SESSIONS with $PROXY_MIB MiB each"
 for ((i = 1; i <= SESSIONS; i++)); do

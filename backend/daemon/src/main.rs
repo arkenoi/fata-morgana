@@ -35,6 +35,7 @@ pub struct Opts {
     pub runsc: PathBuf,
     listen: PathBuf,
     pub tor_command: Vec<String>,
+    pub tor_control: bool,
     recycle: Vec<String>,
     pub start_timeout: Duration,
     pub session_log: Option<PathBuf>,
@@ -55,6 +56,8 @@ const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --listen SOCKET       where proxies connect (/run/gvpool/display.sock)
   --tor-command 'CMD'   run with the session's tor connection as stdin and stdout
                         (/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux)
+  --tor-control         the other end of that has a control port too (the tor
+                        unikernel, not qtb-muxd): the browser shows circuits
   --recycle 'CMD'       run when the last used session has ended (nothing)
   --start-timeout S     (60)
   --session-log DIR     keep what sessions print; it can tell what was browsed
@@ -69,7 +72,7 @@ impl Opts {
         let mut o = Opts {
             width: 0, height: 0, pool: 1, max: 0, session_mib: 1500, reserve_mib: 700, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
-            tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), recycle: vec![],
+            tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, recycle: vec![],
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
             cgroup: cgroup::Parent::default(),
         };
@@ -78,6 +81,10 @@ impl Opts {
         while let Some(a) = args.next() {
             if a == "--no-memory-limit" {
                 limits = false;
+                continue;
+            }
+            if a == "--tor-control" {
+                o.tor_control = true;
                 continue;
             }
             let v = args.next().ok_or(USAGE)?;

@@ -1,18 +1,21 @@
 #!/bin/bash
 # Runs a test against real gVisor sessions on this machine, without Xen.
 #   sudo test/local.sh everyday         Tor Browser: everyday.py
+#   sudo test/local.sh control          Tor Browser and a control port: control.py
 #   sudo test/local.sh pattern [COUNT]  a still picture, resized: pattern.py
 #
 # Needs what build.sh has made (steps backend, gvisor, root) in $GVP_BUILD and
-# QTB_IMAGE as build.sh does; pattern also needs bench/mk-image.sh to have run.
+# QTB_IMAGE as build.sh does; pattern also needs bench/mk-image.sh to have run,
+# and control TOR_MUXD: _build/default/unix/regress/muxd.exe of qubes-mirage-tor
+# (dune build ./unix). SHOTS=DIRECTORY keeps the screenshots.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/bench/env.sh"
 QTB_IMAGE=${QTB_IMAGE:-$QTB_BUILD/dist/qtb-root.img}
 MODE=${1:-everyday}
 case $MODE in
-    everyday) layers=$GVP_BUILD/layer ;;
+    everyday | control) layers=$GVP_BUILD/layer ;;
     pattern) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
-    *) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 shift || true
 
@@ -31,16 +34,24 @@ end() {
     if grep -q " $W/" /proc/mounts; then echo "still mounted under $W" >&2; else rm -rf "${W:?}"; fi
 }
 trap end EXIT
+chmod 711 "$W"
 mkdir "$W"/{image,root,cg,run,grants,shots}
 mount -o loop,ro "$QTB_IMAGE" "$W/image"
 mount -t overlay overlay -o "ro,lowerdir=$layers:$W/image" "$W/root"
 mount -t cgroup2 none "$W/cg"
 
+control=() tor="$QTB/torvm/qtb-muxd --verbose --socks $W/tor.sock"
+if [ "$MODE" = control ]; then
+    port=$((20000 + RANDOM % 10000))
+    control=(--tor-control)
+    tor="$(realpath "${TOR_MUXD:?}") 127.0.0.1:$port"
+    export MUXD_VERBOSE=1
+fi
 python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
 pids+=($!)
 "$GVPOOLD" --screen 1920x1080 --root "$W/root" --run "$W/run" --runsc "$RUNSC_DIR/runsc" --listen "$W/display.sock" \
-    --cgroup "$W/cg/gvpool-${W##*.}" --no-memory-limit --fake-grants "$W/grants" \
-    --tor-command "$QTB/torvm/qtb-muxd --verbose --socks $W/tor.sock" > "$W/log" 2>&1 &
+    --cgroup "$W/cg/gvpool-${W##*.}" --no-memory-limit --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} \
+    "${control[@]}" --tor-command "$tor" > "$W/log" 2>&1 &
 pids+=($!)
 until [ -S "$W/display.sock" ] && [ -S "$W/tor.sock" ]; do
     kill -0 "${pids[@]}" 2> /dev/null || { cat "$W/log" "$W/socks.err" >&2; exit 1; }
@@ -51,7 +62,9 @@ case $MODE in
     everyday)
         touch "$W/socks.log"
         timeout 200 python3 "$HERE/../everyday.py" "$W/display.sock" "$W/grants" "$W/socks.log" "$W/shots" || rc=$? ;;
+    control) timeout 200 python3 "$HERE/../control.py" "$W/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" || rc=$? ;;
     pattern) timeout 600 python3 "$HERE/../pattern.py" "$W/display.sock" "$W/grants" "$@" || rc=$? ;;
 esac
 cat "$W/log"
+if [ -n "${SHOTS-}" ]; then cp "$W"/shots/* "$SHOTS/" || true; fi
 exit "$rc"

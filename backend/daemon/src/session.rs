@@ -78,9 +78,9 @@ fn oci_config(o: &Opts, dir: &std::path::Path, first_id: u32) -> String {
     format!(
         r#"{{"ociVersion":"1.0.2","hostname":"localhost","root":{{"path":{},"readonly":false}},
 "process":{{"terminal":false,"user":{{"uid":{USER},"gid":{USER}}},"cwd":"/","args":["/gvp/bin/gvp-inner","{}x{}x24",{}],
-"env":["PATH=/usr/bin:/bin"],"noNewPrivileges":true,"capabilities":{{}}}},
+"env":["PATH=/usr/bin:/bin"{}],"noNewPrivileges":true,"capabilities":{{}}}},
 "mounts":[{}],"linux":{{"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}]}}}}"#,
-        json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","), mounts.join(","), ns.join(",")
+        json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","), if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), ns.join(",")
     )
 }
 

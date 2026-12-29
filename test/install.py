@@ -90,7 +90,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((backend["class"], backend["props"]["template"]), ("DispVM", "gvp-dvm"))
         self.assertEqual(self.value("gvp-backend", "maxmem"), "0")
         self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 3 * 1500) * 103 // 100 + 100))
-        self.assertEqual(backend["features"], {"gvpool-managed": "1", "gui": "", "vm-config.gvp-pool": "1", "vm-config.gvp-session-mib": "1500"})
+        self.assertEqual(backend["features"], {"gvpool-managed": "1", "gui": "", "vm-config.gvp-pool": "1", "vm-config.gvp-session-mib": "1500",
+                                               "vm-config.gvp-tor-control": "0"})
         for p in proxies:
             self.assertEqual([self.value(p, x) for x in ("kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus")],
                              ["gvp-proxy", "", "pvh", "64", "0", "1"])
@@ -105,6 +106,12 @@ class InstallTest(unittest.TestCase):
         self.calls.clear()
         self.assertNotIn("  ", self.script("install.sh", *ARGS).split("Done")[0])
         self.assertEqual(self.changes(), [])
+
+        # a tor qube with a control port, and back
+        for args, want in ([*ARGS, "--tor-control"], "1"), (ARGS, "0"):
+            self.script("install.sh", *args)
+            self.assertEqual(self.q.vms["gvp-backend"]["features"]["vm-config.gvp-tor-control"], want)
+        self.calls.clear()
 
         # smaller, with everything running; it asks first
         self.q.run(self.q.start("gvp-backend"))
