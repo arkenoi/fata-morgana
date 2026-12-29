@@ -26,7 +26,8 @@ def check(name, ok, note=""):
 
 
 def entry(name, data, mode=stat.S_IFREG | 0o644):
-    return struct.pack("<2IQ4I", len(name), mode, len(data), 1, 0, 1, 0) + name + data
+    # the name with its zero byte, as qfile-agent sends it
+    return struct.pack("<2IQ4I", len(name) + 1, mode, len(data), 1, 0, 1, 0) + name + b"\0" + data
 
 
 def copy_in(p, source, stream):
@@ -117,8 +118,8 @@ send(p, download, None)
 p.settle(0.5)
 got = send(p, download, right, hold=True)
 head = struct.unpack("<2IQ4I", got[:32])
-check("refused once, the file goes out the second time", got[32:42] == b"report.pdf" and got[42:-32] == big)
-check("as a plain file", (head[0], head[1], head[2]) == (10, stat.S_IFREG | 0o644, len(big)), head[:3])
+check("refused once, the file goes out the second time", got[32:43] == b"report.pdf\0" and got[43:-32] == big)
+check("as a plain file", (head[0], head[1], head[2]) == (11, stat.S_IFREG | 0o644, len(big)), head[:3])
 p.settle(0.5)
 row = p.pixels()[p.size[1] - (2 - download) * LINE + 5]
 check("it is not offered again", row[(p.size[0] - 170) * 4:][:3] != b"\xd0\xd0\xd0")
