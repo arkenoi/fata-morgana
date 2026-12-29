@@ -62,6 +62,21 @@ let picture ~backend width height =
 
 type gui = { write : string -> unit Lwt.t; screen : int * int }
 
+(* One transfer of a file, in either direction: what Qubes' qubes.Filecopy
+   says goes through unread. *)
+type coming = {
+  mutable credit : int;  (** what the session takes without an acknowledgement *)
+  more_credit : unit Lwt_condition.t;
+  reply : string Lwt.t;
+  replied : string Lwt.u;
+}
+
+type going = {
+  queue : string Queue.t;  (** for the other qube; an empty one: give up *)
+  queued : unit Lwt_condition.t;
+  mutable owed : int;  (** bytes that were not acknowledged yet *)
+}
+
 type t = {
   mutable picture : picture option;
   mutable link : (string -> unit Lwt.t) option;  (** the bridge, once it has the picture's pages *)
@@ -73,6 +88,10 @@ type t = {
   mutable title : string;
   mutable cursor : int;
   mutable paste_asked : bool;
+  mutable coming : coming option;
+  mutable going : going option;
+  mutable last_click : float;
+  mutable send : unit -> unit;  (** calls the other qube for [going] *)
   gui_came : unit Lwt_condition.t;
   notice_closed : unit Lwt_condition.t;
   mutable heard : int;  (** messages from the bridge so far *)
@@ -123,12 +142,51 @@ let from_bridge ty =
   else if ty = cursor then Some 4
   else if ty = window_flags then Some 8
   else if ty = clipboard_data then Some max_clipboard
-  else if ty = busy then Some 0
+  else if ty = busy || ty = out_begin then Some 0
+  else if ty = in_ack then Some 4
+  else if ty = in_reply then Some max_file_reply
+  else if ty = out_data then Some max_file_data
   else None
 
 exception Busy
 
 let exact ty body n = if String.length body <> n then violation "message %d has %d bytes instead of %d" ty (String.length body) n
+
+(* A click on the button for it was just passed on. This keeps a browser that
+   was taken over from asking again and again; what is sent and where to, the
+   user decides in dom0's question, as with any other qube. *)
+let click_counts = 5.
+
+let file_message t (ty, body) =
+  (if ty = in_ack then (
+     exact ty body 4;
+     match t.coming with
+     | Some c ->
+         c.credit <- min file_window (c.credit + u32 body 0);
+         Lwt_condition.broadcast c.more_credit ()
+     | None -> ())
+   else if ty = in_reply then (
+     match t.coming with
+     | Some c ->
+         t.coming <- None;
+         Lwt.wakeup_later c.replied body
+     | None -> ())
+   else if ty = out_data then
+     match t.going with
+     | Some g ->
+         g.owed <- g.owed + String.length body;
+         if g.owed > file_window then violation "more of a file than was asked for";
+         Queue.push body g.queue;
+         Lwt_condition.broadcast g.queued ()
+     | None -> () (* the call has ended meanwhile *));
+  if ty <> out_begin then Lwt.return_unit
+  else if t.going <> None then violation "two files at once"
+  else if seconds () -. t.last_click > click_counts then to_bridge t (message out_reply "")
+  else (
+    t.last_click <- neg_infinity;
+    t.going <- Some { queue = Queue.create (); queued = Lwt_condition.create (); owed = 0 };
+    t.send ();
+    Lwt.return_unit)
 
 let bridge_message t picture (ty, body) =
   let exact = exact ty body in
@@ -167,6 +225,7 @@ let bridge_message t picture (ty, body) =
     let set = u32 body 0 land 7 in
     let unset = u32 body 1 land 3 land lnot set in
     if t.shown then to_gui t window_flags (words [ set; unset ]) else Lwt.return_unit)
+  else if ty >= in_begin then file_message t (ty, body)
   else if t.paste_asked then (
     (* clipboard: only what the user asked for in dom0, once *)
     t.paste_asked <- false;
@@ -208,6 +267,7 @@ let gui_message t (ty, body) =
       else if ty = clipboard_data && String.length body > max_clipboard then Lwt.return_unit
       else if List.mem ty forwarded then (
         if ty = close then expect_reaction t;
+        if ty = button then t.last_click <- seconds ();
         to_bridge t (message ty body))
       else Lwt.return_unit
   | None, Some { width; height; _ } when t.shown ->
@@ -287,6 +347,72 @@ let bridge_reader flow =
     | `Eof | `Exit_code _ -> Lwt.return None
   in
   Reader.create more
+
+(* ---- files ---- *)
+
+let rec in_pieces n s f =
+  if String.length s <= n then f s else f (String.sub s 0 n) >>= fun () -> in_pieces n (String.sub s n (String.length s - n)) f
+
+(* Another qube copies something in: a call of qubes.Filecopy, which dom0 has
+   allowed, usually by asking the user. *)
+let receive t ~from flow =
+  let reply, replied = Lwt.wait () in
+  let c = { credit = file_window; more_credit = Lwt_condition.create (); reply; replied } in
+  let rec put s =
+    if not (match t.coming with Some c' -> c' == c | None -> false) then fst (Lwt.wait ()) (* answered already *)
+    else if c.credit < String.length s then Lwt_condition.wait c.more_credit >>= fun () -> put s
+    else (
+      c.credit <- c.credit - String.length s;
+      to_bridge t (message in_data s))
+  in
+  let rec pump () =
+    Qubes.RExec.Flow.read flow >>= function
+    | `Ok "" -> pump ()
+    | `Ok s -> in_pieces max_file_data s put >>= pump
+    | `Eof -> put "" >>= fun () -> fst (Lwt.wait ())
+  in
+  t.coming <- Some c;
+  to_bridge t (message in_begin from) >>= fun () ->
+  Lwt.pick [ c.reply; pump () ] >>= fun answer -> Qubes.RExec.Flow.write flow answer >|= fun () -> if answer = "" then 1 else 0
+
+(* The user sends a file: dom0 asks which qube it is for. *)
+let send_file t qrexec =
+  match t.going with
+  | None -> Lwt.return_unit
+  | Some g ->
+      let finished, finish = Lwt.wait () in
+      let rec write flow =
+        match Queue.take_opt g.queue with
+        | None -> Lwt_condition.wait g.queued >>= fun () -> write flow
+        | Some "" -> Lwt.return_unit
+        | Some s -> (
+            Qubes.RExec.Client_flow.write flow s >>= function
+            | `Eof -> fst (Lwt.wait ()) (* the answer can still come *)
+            | `Ok () ->
+                g.owed <- g.owed - String.length s;
+                if match t.going with Some g' -> g' == g | None -> false then to_bridge t (message out_ack (words [ String.length s ])) >>= fun () -> write flow
+                else Lwt.return_unit)
+      in
+      let rec read flow =
+        Qubes.RExec.Client_flow.read flow >>= function
+        | `Stdout "" | `Stderr _ -> read flow
+        | `Stdout s -> in_pieces max_file_reply s (fun s -> to_bridge t (message out_reply s)) >>= fun () -> read flow
+        | `Eof | `Exit_code _ -> Lwt.return_unit
+      in
+      let client r =
+        (match r with
+        | `Ok flow -> Lwt.pick [ write flow; read flow ]
+        | `Permission_denied | `Closed | `Error _ -> Lwt.return_unit)
+        >|= fun () -> Lwt.wakeup_later finish ()
+      in
+      Lwt.catch
+        (fun () -> Qubes.RExec.qrexec qrexec ~vm:"@default" ~service:"qubes.Filecopy" client >>= function `Ok -> finished | `Closed -> Lwt.return_unit)
+        (fun e ->
+          Log.warn (fun f -> f "sending a file: %s" (Printexc.to_string e));
+          Lwt.return_unit)
+      >>= fun () ->
+      t.going <- None;
+      to_bridge t (message out_reply "")
 
 (* ---- one browser, from the click to its end ---- *)
 
@@ -378,15 +504,16 @@ let wish () =
 
 (* "QUBESRPC service+argument caller". Qubes' own calls at the start of a
    qube need a yes; there is nothing here to wait for. *)
-let handler wish ~user:_ cmd flow =
+let handler wish ~receive ~user:_ cmd flow =
   let refuse why = Qubes.RExec.Flow.ewritef flow "%s" why >|= fun () -> 1 in
-  let name, arg =
+  let name, arg, caller =
     match String.split_on_char ' ' cmd with
-    | "QUBESRPC" :: s :: _ -> (
+    | "QUBESRPC" :: s :: rest -> (
+        let caller = match rest with c :: _ -> c | [] -> "" in
         match String.index_opt s '+' with
-        | Some i -> (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1))
-        | None -> (s, ""))
-    | _ -> ("", "")
+        | Some i -> (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1), caller)
+        | None -> (s, "", caller))
+    | _ -> ("", "", "")
   in
   match name with
   | "qubes.WaitForRunningSystem" | "qubes.WaitForSession" | "qubes.SetDateTime" -> Lwt.return 0
@@ -396,21 +523,34 @@ let handler wish ~user:_ cmd flow =
       Lwt.wakeup_later wish.want ();
       (* qvm-run removes a disposable when its command ends *)
       wish.code
+  | "qubes.Filecopy" -> (
+      match receive with
+      | { contents = Some receive } when String.length caller <= 64 -> receive ~from:caller flow
+      | _ -> refuse "there is no browser here yet")
   | _ ->
       Log.warn (fun f -> f "refused: %S" cmd);
       refuse "not a service of this qube"
 
 let run () =
-  let wish = wish () in
+  let wish = wish () and receiver = ref None in
   Qubes.RExec.connect ~domid:0 () >>= fun qrexec ->
-  Lwt.async (fun () -> Qubes.RExec.listen qrexec ~handler:(handler wish) ());
+  Lwt.async (fun () -> Qubes.RExec.listen qrexec ~handler:(handler wish ~receive:receiver) ());
   Qubes.DB.connect ~domid:0 () >>= fun db ->
   let layout () = Option.value ~default:"" (Qubes.DB.read db "/keyboard-layout") in
   let t =
     { picture = None; link = None; gui = None; shown = false; x = 0; y = 0; size = None; title = "Tor Browser"; cursor = 0;
-      paste_asked = false; gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
+      paste_asked = false; coming = None; going = None; last_click = neg_infinity; send = ignore; gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
       heard = 0; silent = Lwt_condition.create () }
   in
+  t.send <- (fun () -> Lwt.async (fun () -> send_file t qrexec));
+  (* one after the other *)
+  let turn = Lwt_mutex.create () in
+  receiver :=
+    Some
+      (fun ~from flow ->
+        Lwt_mutex.with_lock turn (fun () ->
+            if t.shown && t.link <> None then receive t ~from flow
+            else Qubes.RExec.Flow.ewritef flow "there is no browser here yet" >|= fun () -> 1));
   (* A changed layout is passed on, but only to a browser in use. *)
   let rec watch_layout old bindings =
     Qubes.DB.after db bindings >>= fun bindings ->

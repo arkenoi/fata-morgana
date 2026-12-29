@@ -289,7 +289,8 @@ class PolicyTest(unittest.TestCase):
                 for service in ("qubes.VMShell", "qubes.Filecopy", "admin.vm.List", "qubes.OpenURL", "gvp.Display", "qtb.SocksMux"):
                     if source == target or (target == "@default" and service in ("gvp.Display", "qtb.SocksMux")):
                         continue
-                    self.assertEqual(ask(source, service, target), "deny", (source, service, target))
+                    asks = (source, service) == ("gvp-proxy-1", "qubes.Filecopy") and target in ("@default", "work", "sys-whonix")
+                    self.assertEqual(ask(source, service, target), "AskResolution" if asks else "deny", (source, service, target))
         self.assertEqual(ask("gvp-proxy-1", "qtb.SocksMux", "@default"), "deny")
         self.assertEqual(ask("gvp-backend", "gvp.Display", "@default"), "deny")
         self.assertEqual(ask("work", "gvp.Display", "gvp-backend"), "deny")

@@ -64,7 +64,7 @@ for every window size:
 ## Messages
 
 Every link carries the header of the Qubes GUI protocol (type, window, length)
-and its message types, plus four of gvpool's own (`backend/proto/src/lib.rs`):
+and its message types, plus some of gvpool's own (`backend/proto/src/lib.rs`):
 
     session ready    session -> bridge READY; then its cgroup is frozen
     menu entry       dom0 makes a disposable of fata-morgana, or resumes one,
@@ -113,6 +113,33 @@ a new one; Qubes would refuse `autostart=no` for a disposable.
 The relay tells process 1 through a pipe whether something has come from the
 tor qube on this call. If not for 1.5 s, process 1 puts a message before the
 window's title.
+
+## Files
+
+The format of `qubes.Filecopy` is spoken in the sandbox
+(`backend/inner/src/files.rs`). The proxy and gvpoold pass the bytes on without
+looking at them: a parser there would be one more thing to attack, and would
+protect nobody, because the sandbox could write the same bytes itself. The
+other qube's `qfile-unpacker` has to stand such input from every qube.
+
+    copied in   proxy -> session   IN_BEGIN name of the qube, then IN_DATA
+                session -> proxy   IN_ACK bytes taken; IN_REPLY ends it
+    sent out    session -> proxy   OUT_BEGIN, then OUT_DATA
+                proxy -> session   OUT_ACK bytes passed on; OUT_REPLY,
+                                   the last one empty
+
+In both directions at most 128 KiB are on the way unacknowledged, in pieces of
+up to 16 KiB, so a file never holds up the picture for long and neither a slow
+qube nor dom0's open question makes a queue grow.
+
+The proxy makes the call, always to `@default`; the policy says `ask`, so the
+user picks the target in dom0. A session cannot name one. The proxy only calls
+within 5 seconds after it has passed a mouse click on, one call for one click.
+That keeps a browser that was taken over from flooding the user with
+questions; it does not prevent that such a browser offers another file than
+the one it names, and nothing outside the sandbox could tell.
+
+The strip with the button is drawn by process 1, over the browser's window.
 
 ## The control port
 

@@ -54,6 +54,28 @@ A session gets at most 1500 MiB; one that wants more is ended, no other. The
 backend has exactly the memory for the number of sessions chosen, without
 ballooning, and gvpoold refuses to start more sessions than fit.
 
+## Files
+
+**Into an open browser:** `qvm-copy` (or "Copy to other qube" in the file
+manager) in any qube, and choose the window's `disp1234` as the target. The
+files are then in `/home/user/QubesIncoming/<qube>`, where the browser's upload
+dialog finds them. dom0 asks as for any other qube.
+
+**Out of it:** when a download is complete, a strip at the lower edge of the
+window names it. "Send to qube..." there makes dom0 ask for the target, and
+the file lands in that qube's `QubesIncoming` as after `qvm-copy`. "Close" removes
+the line, not the file.
+
+* Only files directly in the folder `Downloads` are offered, one at a time.
+* 256 MiB may be copied into one session. Its files are in its 1500 MiB of
+  memory, downloads too.
+* Names must be UTF-8, and symbolic links are not taken.
+* Everything is gone when the window is closed. A download that has not been
+  sent is not asked about.
+
+Uploading a file is as revealing as it is anywhere else: Tor hides your
+address, not what is written in a document.
+
 ## Installing
 
 You need the bundles `gvpool-backend.tar.gz` and `gvpool-dom0.tar.gz` (see
@@ -143,8 +165,7 @@ proxy's libraries are pinned there too; for newer ones, put new commits into
   each other in it; menus and dialogs are drawn inside it.
 * A window can be no larger than the screens were together when the backend
   was started. After connecting a larger monitor, close all browsers once.
-* No sound, no camera, no file transfer to other qubes. Downloads are gone
-  with the session.
+* No sound, no camera, no printer.
 * A clipboard of more than 256000 bytes arrives empty.
 * While there is no connection to the tor qube, the window's title begins with
   "Waiting for the tor qube". The browser asks for one every few seconds
@@ -220,6 +241,7 @@ can be left out, and then there is no `--own-tor`. The header of
 | circuit display, new circuit, New Identity, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
 | the tor qube is off, comes, goes with a page open, comes back | `sudo TOR_MUXD=... test/local.sh restart`, and `restart plain` without a control port | the same |
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |
+| files in and out: checksum, limits, refusal, a second attempt, the strip in a resized window | `sudo test/local.sh files` | the same, with a small program in place of the browser |
 | manager in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |
 | policy | `test/install.py PolicyTest` (1) | R4.3's policy parser |
@@ -235,8 +257,13 @@ and takes a quarter of an hour. `--scenario browser2`, with two of them, has
 not been seen through to its end: the emulator is too slow for it, and once
 the emulated Xen crashed.
 
+[`docs/testing.md`](docs/testing.md) has every command from an empty machine
+to the checks on a real Qubes system.
+
 **Not run since the proxies became disposables:** the proxy as a real
-unikernel, `test/local.sh` and the bench, all of which need qtb. The proxy's
+unikernel, `test/local.sh` other than `files`, and the bench, all of which need
+qtb. `files` ran with real gVisor, but in a small image of the host's programs,
+not in qtb's. The proxy's
 code has been compiled and run only against stand-ins for Mirage's Xen and
 Qubes libraries, and the installers and the manager only against stand-ins for
 R4.3's tools. The new policy has not been through R4.3's parser.
@@ -245,7 +272,9 @@ Not tested, because it needs a real system: the menu entry, `qvm-run --dispvm`
 and preloading with a unikernel, a tor disposable for each call,
 `install.sh` against a real
 qubesd, the systemd unit in a real template, the kernel that Qubes gives the
-backend, real tor (with neither tor qube), several monitors, suspend and resume, and all timings on
+backend, real tor (with neither tor qube), files to and from a real qube (their
+format is written from knowledge of Qubes' `qfile-agent` and `qfile-unpacker`, not
+checked against them), several monitors, suspend and resume, and all timings on
 real Xen. The clipboard is tested up to the bridge, not through dom0.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a

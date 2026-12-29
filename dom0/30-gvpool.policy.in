@@ -15,6 +15,13 @@ qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@
 # Pasting out of a browser asks, as with any other qube.
 qubes.ClipboardPaste  *  @tag:gvp-proxy  @anyvm     ask
 
+# Sending a downloaded file asks for the qube, as with any other qube; the
+# parts of Fata Morgana itself are not offered.
+qubes.Filecopy        *  @tag:gvp-proxy  gvp-backend     deny notify=no
+qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-tor    deny notify=no
+qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-proxy  deny notify=no
+qubes.Filecopy        *  @tag:gvp-proxy  @anyvm          ask
+
 # Nothing else, and nothing for others to start or read here.
 *                     *  @tag:gvp-proxy  @anyvm     deny notify=no
 *                     *  @tag:gvp-proxy  @adminvm   deny notify=no
