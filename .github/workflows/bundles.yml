@@ -27,24 +27,55 @@ jobs:
           path: ~/out/qtb
           key: qtb-image-${{ hashFiles('qtb/**') }}
       - if: steps.have.outputs.cache-hit != 'true'
+        name: Packages
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends \
             flex bison bc lz4 patch xz-utils binutils libelf-dev debootstrap gpg gpgv gpg-agent file musl-tools \
             linux-libc-dev strace xvfb xdotool openbox x11-apps imagemagick libx11-dev debian-archive-keyring openssl erofs-utils
-          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
-          export QTB_BUILD=$HOME/qtb-build
-          cd qtb
+          sudo modprobe erofs
+          echo "QTB_BUILD=$HOME/qtb-build" >> $GITHUB_ENV
+      - id: half
+        if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/half.tar, key: "qtb-half-${{ hashFiles('qtb/**') }}" }
+      - if: steps.have.outputs.cache-hit != 'true' && steps.half.outputs.cache-hit != 'true'
+        name: Up to the browser
+        working-directory: qtb
+        run: |
           ./fetch.sh
           sudo QTB_BUILD=$QTB_BUILD QTB_JOBS=$(nproc) ./build.sh --check
-          sudo QTB_BUILD=$QTB_BUILD QTB_JOBS=$(nproc) ./build.sh
-          mkdir -p ~/out/qtb/refs
+          sudo QTB_BUILD=$QTB_BUILD QTB_JOBS=$(nproc) ./build.sh kernel chroot agents init socks pool tb
+          sudo tar -C ~ --numeric-owner --exclude 'kernel/*/*.o' -cf ~/half.tar qtb-build kernel
+          sudo chown "$USER" ~/half.tar; ls -l ~/half.tar
+      - if: steps.have.outputs.cache-hit != 'true' && steps.half.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: ~/half.tar, key: "qtb-half-${{ hashFiles('qtb/**') }}" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        name: Traces and the image
+        working-directory: qtb
+        run: |
+          [ -d $QTB_BUILD ] || sudo tar -C ~ --numeric-owner -xpf ~/half.tar
+          sudo rm ~/half.tar
+          ok=
+          for i in 1 2 3; do
+            sudo QTB_BUILD=$QTB_BUILD ./build.sh trace && { ok=1; break; }
+            U=$QTB_BUILD/rootfs/trace/default/ui
+            sudo python3 -c "import json;print(json.load(open('$U/result.json')).get('after_output'))"
+            sudo cat $U/openbox.log; sudo ls -lt $U
+            mkdir -p ~/ui; sudo cp $(sudo ls -t $U/*.png | head -4) ~/ui/; sudo chown -R "$USER" ~/ui
+          done
+          [ -n "$ok" ]
+          sudo QTB_BUILD=$QTB_BUILD ./build.sh --from base
+          mkdir -p ~/out/qtb
           sudo cp $QTB_BUILD/dist/qtb-root.img ~/out/qtb/
           cp $QTB_BUILD/dl/linux-*.tar.xz ~/out/qtb/
-          sudo cp -a $QTB_BUILD/refs/. ~/out/qtb/refs/
           sudo chown -R "$USER" ~/out
           df -h /; du -sh ~/out/qtb
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: ui, path: ~/ui, retention-days: 1, if-no-files-found: ignore }
   gvpool:
     needs: qtb
     runs-on: ubuntu-24.04
@@ -76,6 +107,6 @@ jobs:
           sudo chown -R "$USER" ~/out
           cat ~/out/gvp/dist/SHA256SUMS; ls -l ~/out/gvp/dist
       - uses: actions/upload-artifact@v4
-        with: { name: bundles, path: ~/out/gvp/dist, retention-days: 3, compression-level: 0 }
+        with: { name: bundles, path: ~/out/gvp/dist, retention-days: 1, compression-level: 0 }
       - uses: actions/cache/save@v4
         with: { path: ~/out/gvp, key: 'gvp-${{ github.run_id }}' }
