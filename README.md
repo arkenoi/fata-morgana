@@ -289,3 +289,9 @@ and connect. On the emulated Xen all of it takes 3 to 4 s, most of which is
 the emulation; what it is on real hardware is not known.
 
 `docs/design.md` describes how the parts work together.
+
+## Licence
+
+MIT for this project's own files. The two patches for Mirage libraries have the
+licences of those, and the built bundles contain the work of many others: see
+[THIRD-PARTY.md](THIRD-PARTY.md).
