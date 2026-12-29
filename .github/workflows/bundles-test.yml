@@ -52,11 +52,17 @@ jobs:
           get() { rm -rf "$2"; git -c advice.detachedHead=false clone -q --depth 1 -b ${1#*:} https://github.com/QubesOS/${1%:*} "$2"; }
           for r in $QUBES_REFS; do get $r $QTB_BUILD/refs/guest-r43/${r%:*}; done
           for r in $BENCH_REFS; do get $r $QTB_BUILD/refs/${r%:*}; done
-          cd fata-morgana/qtb
+          # the images hold files of other owners, so this takes root
+          sudo git config --system --add safe.directory '*'
+          cd fata-morgana/qtb; rc=0
+          sudo --preserve-env=QTB_BUILD,HARNESS,JOBS,HOME,PATH env PATH="$PATH" bash -e <<'V' || rc=$?
           test/xen-harness/run.sh build
           test/xen-harness/build-qemu.sh
           test/e2e/mk-dom0-layers.sh
           test/e2e/build-tools.sh
+          V
+          sudo chown -R "$USER" ~/out
+          [ $rc = 0 ] || { tail -n 40 $HARNESS/logs/*.log $QTB_BUILD/benchgui/logs/*.log 2> /dev/null | tail -150; exit $rc; }
           rm -rf $QTB_BUILD/dl $HARNESS/qemu-src $HARNESS/qemu-build $HARNESS/qemu-dl
           cp $HARNESS/linux/vmlinux $HARNESS/vmlinux
           find $HARNESS/linux -name '*.o' -delete
@@ -121,6 +127,9 @@ jobs:
           pip install -q --break-system-packages --target ~/py xcffib python-xlib pyyaml lxml
           git clone -q --depth 1 -b v4.3.36 https://github.com/QubesOS/qubes-core-admin-client ~/admin-client
           git clone -q --depth 1 -b v4.3.15 https://github.com/QubesOS/qubes-core-qrexec ~/qrexec
+          # its tools ask for the package's version
+          pip install -q --break-system-packages --target ~/py setuptools
+          (cd ~/admin-client && PYTHONPATH=$HOME/py python3 setup.py -q egg_info)
           export PYTHONPATH=$HOME/py:$HOME/admin-client:$HOME/qrexec
           cd gvpool; rc=0
           sudo --preserve-env=$KEEP python3 test/install.py || rc=1
