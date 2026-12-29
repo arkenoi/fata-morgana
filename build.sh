@@ -7,7 +7,10 @@
 #
 # Needs a built qtb image, whose Tor Browser runs in the sessions:
 #   QTB_IMAGE   qtb-root.img      [$HOME/.cache/qtb-build/dist/qtb-root.img]
-# and Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs in the
+# With TOR_KERNEL=FILE, qubes-mirage-tor's qubes-tor.xen (it must have
+# qtb.SocksMux), the bundle for dom0 can do install.sh --own-tor.
+#
+# It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs in the
 # kernel, zstd (for gVisor's archive), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -107,7 +110,7 @@ step_dist() {
     mkdir -p "$d" "$w/$n/lib/root" "$w/image" "$w/dom0/vm-kernels/gvp-proxy"
 
     install -m 0755 "$HERE/backend/install.sh" "$w/$n/"
-    install -m 0644 "$HERE/backend/qubes/gvpool.service" "$w/$n/"
+    install -m 0644 "$HERE/backend/qubes/gvpool.service" "$HERE/backend/qubes/tor-browser.desktop" "$w/$n/"
     cp -r "$HERE/backend/qubes/rpc-config" "$w/$n/"
     install -m 0755 "$HERE/backend/qubes/gvpool-start" "$B/cargo/x86_64-unknown-linux-musl/release/gvpoold" "$B/gvisor/runsc" "$w/$n/lib/"
     cp -r "$B/gvisor/gvisor-bin" "$w/$n/lib/"
@@ -119,6 +122,7 @@ step_dist() {
     trap - EXIT
 
     install -m 0644 "$B/gvp-proxy.xen" "$w/dom0/vm-kernels/gvp-proxy/vmlinuz"
+    if [ -n "${TOR_KERNEL:-}" ]; then install -D -m 0644 "$TOR_KERNEL" "$w/dom0/vm-kernels/gvp-tor/vmlinuz"; fi
     cp "$HERE"/dom0/* "$w/dom0/"
     # shellcheck disable=SC2094
     (cd "$w/dom0" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)

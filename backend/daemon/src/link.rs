@@ -2,11 +2,12 @@
 
 use crate::session::{flush, Session};
 use crate::surface::Surface;
-use crate::Shared;
+use crate::{Refusal, Shared, PROXY_TIMEOUT};
 use proto::{clip, Decoder, Link, Msg};
 use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
 
 type Rect = (u32, u32, u32, u32);
 
@@ -19,6 +20,47 @@ fn bad(e: proto::BadMessage) -> Error {
 }
 
 pub fn serve(shared: &'static Shared, mut proxy: UnixStream) -> Result<()> {
+    // Without a HELLO the proxy tries again, and dom0 starts the qube anew.
+    if !shared.enter() {
+        return Ok(());
+    }
+    let ready = greet(shared, &mut proxy);
+    let (input, surface, activate) = match ready {
+        Ok(Some(r)) => r,
+        Ok(None) => {
+            shared.leave();
+            return Ok(());
+        }
+        Err(e) => {
+            shared.leave();
+            return Err(e);
+        }
+    };
+    let mut s = match shared.take() {
+        Ok(s) => s,
+        Err(refusal) => {
+            shared.leave();
+            return match refusal {
+                Refusal::Busy => {
+                    let mut busy = Vec::new();
+                    Msg::words(proto::BUSY, &[]).encode(&mut busy);
+                    proxy.write_all(&busy)
+                }
+                Refusal::Other(e) => Err(e),
+            };
+        }
+    };
+    let size = (shared.o.width, shared.o.height);
+    let r = proxy.set_nonblocking(true).and_then(|()| s.hand_out(&shared.o)).and_then(|()| relay(&mut s, &mut proxy, input, &surface, activate, size));
+    drop(proxy); // the window goes first, cleaning up can take a moment
+    shared.done(s);
+    r
+}
+
+/// Everything before the handout: what has come from the proxy, its pages and
+/// its ACTIVATE. None: it went away.
+fn greet(shared: &Shared, proxy: &mut UnixStream) -> Result<Option<(Decoder, Surface, Msg)>> {
+    let end = Instant::now() + PROXY_TIMEOUT;
     let (w, h) = (shared.o.width, shared.o.height);
     let mut hello = Vec::new();
     Msg::words(proto::HELLO, &[proto::VERSION, w, h]).encode(&mut hello);
@@ -28,8 +70,10 @@ pub fn serve(shared: &'static Shared, mut proxy: UnixStream) -> Result<()> {
     let mut surface = None;
     let mut buf = vec![0; 65536];
     let activate = loop {
+        let left = end.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+        proxy.set_read_timeout(Some(left))?;
         match proxy.read(&mut buf)? {
-            0 => return Ok(()), // a proxy that was never used
+            0 => return Ok(None),
             n => input.push(&buf[..n]),
         }
         // Whatever else a proxy says before there is a session has no addressee.
@@ -56,12 +100,7 @@ pub fn serve(shared: &'static Shared, mut proxy: UnixStream) -> Result<()> {
         }
     };
     let surface = surface.ok_or_else(|| Error::new(ErrorKind::InvalidData, "ACTIVATE before GRANTS"))?;
-    proxy.set_nonblocking(true)?;
-    let mut s = shared.take()?;
-    let r = s.hand_out(&shared.o).and_then(|()| relay(&mut s, &mut proxy, input, &surface, activate, (w, h)));
-    drop(proxy); // the window goes first, cleaning up can take a moment
-    shared.done(s);
-    r
+    Ok(Some((input, surface, activate)))
 }
 
 /// Reads if poll said so; Some(0) is the end.

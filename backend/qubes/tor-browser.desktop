@@ -1,0 +1,10 @@
+[Desktop Entry]
+# dom0 takes the menu entry of the disposable template fata-morgana from here.
+# Its disposables are unikernels that answer to this name; in a qube with
+# Linux there is nothing to start.
+Type=Application
+Name=Tor Browser
+Comment=A new Tor Browser in a disposable qube
+Exec=/bin/false
+Icon=web-browser
+Categories=Network;WebBrowser;

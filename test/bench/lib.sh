@@ -1,9 +1,9 @@
 # shellcheck shell=dash
 # For the dom0 side of the bench's tests.
 #
-# proxy_start and hand_out do by hand what dom0/gvpool-manager does with
-# qubesd: create the proxy qubes in advance and start qubes-guid for one when
-# a browser is wanted.
+# proxy_start and hand_out do by hand what qubesd and qvm-run --dispvm do for
+# the menu entry of fata-morgana: create a proxy qube (here in advance, as with
+# preload-dispvm-max), start qubes-guid for it and call qubes.StartApp in it.
 . /bench/lib-e2e.sh
 . /bench/gvp.env
 
@@ -46,11 +46,19 @@ C
     mark_save "qrexec-$name"
 }
 
-# hand_out NAME: a browser is wanted; sets window
+# start_app NAME: the call lasts as long as the browser
+start_app() {
+    qrexec-client -d "$1" "DEFAULT:QUBESRPC qubes.StartApp+tor-browser dom0" < /dev/null > "$BLOG/app-$1.txt" 2>&1
+    echo $? > "$BLOG/app-$1.code"
+}
+
+# hand_out NAME: a browser is wanted; sets window. A second time for the same
+# proxy: only dom0's GUI daemon is started again.
 hand_out() {
     local before t0
     before=$(e2e_browser_windows | cut -d' ' -f1)
     t0=$(e2e_now)
+    if [ ! -e "$BLOG/app-$1.txt" ]; then start_app "$1" & fi
     GUEST_NAME=$1 e2e_guid_start "$(xl domid "$1")"
     window=""
     new_window() {
@@ -66,14 +74,15 @@ named() { name_of "$1" | grep -q "$2"; }
 size_of() { e2e_browser_windows | sed -n "s/^$1 [-0-9]* [-0-9]* //p"; }
 sized() { [ "$(size_of "$1")" = "$2" ]; }
 
-# both proxies up and connected, one session waiting, nothing visible yet
+# both proxies up, one session waiting, nothing visible yet
 get_ready() {
     wait_until 60 test -e "$BACKEND_LOG"
     proxy_start gvp-proxy-1; check proxy-1-starts $?
     proxy_start gvp-proxy-2; check proxy-2-starts $?
-    wait_until "$GVP_WAIT" says gvp-proxy-1 'ready: '; check proxy-1-connected $?
-    wait_until "$GVP_WAIT" says gvp-proxy-2 'ready: '; check proxy-2-connected $?
     wait_until "$GVP_READY" says "$BACKEND" 'session 1 ready'; check session-1-waits $? || return 1
+    # what qubesd calls before it pauses a qube that was started in advance
+    qrexec-client -d gvp-proxy-1 "DEFAULT:QUBESRPC qubes.WaitForRunningSystem dom0" < /dev/null; check proxy-says-it-runs $?
+    [ "$(calls gvp.Display)" = 0 ]; check no-backend-while-waiting $? "$(calls gvp.Display) calls"
     [ "$(calls qtb.SocksMux)" = 0 ]; check no-tor-while-waiting $? "$(calls qtb.SocksMux) calls"
     [ -z "$(e2e_browser_windows)" ]; check no-window-while-waiting $?
     xl list | tee "$BLOG/xl-list-waiting.txt"
@@ -82,8 +91,11 @@ get_ready() {
 # after the last window was closed
 all_over() {
     wait_until "$GVP_WAIT" gone "$BACKEND"; check backend-ends-after-last-browser $?
-    # A proxy that was in use ended with its browser; the tests check that.
-    # One that was waiting need not notice; gvpool-manager ends it then.
+    # A proxy that was in use ended with its browser, and so did the call in
+    # it; the tests check that. One that was never used just goes on.
+    for f in "$BLOG"/app-*.code; do
+        [ "$(cat "$f")" = 0 ]; check "call-ends-well-$(basename "$f" .code)" $? "$(cat "$f")"
+    done
     for p in gvp-proxy-1 gvp-proxy-2; do
         if ! gone "$p"; then e2e_result left-over "$p"; xl destroy "$p"; fi
     done

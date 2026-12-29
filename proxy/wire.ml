@@ -35,6 +35,7 @@ let cursor = 148
 let activate = 0x2002
 let hello = 0x3001
 let grants = 0x3002
+let busy = 0x3003
 
 let header_size = 12
 let max_clipboard = 256_000

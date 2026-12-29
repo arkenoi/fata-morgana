@@ -5,7 +5,13 @@
    reading and to the backend qube for writing, and never looks into them. Of
    what the backend says, only the messages in [from_bridge] pass, each
    checked and written anew: dom0 never reads a byte the backend chose
-   without that. Used once: when the browser is gone, so is this qube. *)
+   without that.
+
+   It is a disposable: the shortcut in dom0's menu makes a new one and calls
+   qubes.StartApp+tor-browser in it. That call asks the backend for a browser
+   and lasts as long as the browser does; then this qube is gone too. Until
+   the call it does nothing but answer, so Qubes can start it in advance and
+   pause it for as long as it likes (preload-dispvm-max). *)
 
 open Lwt.Infix
 open Wire
@@ -17,6 +23,11 @@ let src = Logs.Src.create "gvp" ~doc:"display proxy"
 module Log = (val Logs.src_log src : Logs.LOG)
 
 let service = "gvp.Display"
+let shortcut = "tor-browser"
+
+(* The backend can be off, or just on its way out after the last browser;
+   for so long a new one is asked for. *)
+let patience = 90.
 let bridge_protocol = 1
 
 (* 1.8; dom0's daemon takes the lower one of this and its own *)
@@ -26,6 +37,8 @@ let max_width = 7680
 let max_height = 4320
 let min_width = 200
 let min_height = 100
+
+let seconds () = Int64.to_float (Mirage_mtime.elapsed_ns ()) /. 1e9
 
 (* ---- the picture ---- *)
 
@@ -50,8 +63,8 @@ let picture ~backend width height =
 type gui = { write : string -> unit Lwt.t; screen : int * int }
 
 type t = {
-  picture : picture;
-  to_bridge : string -> unit Lwt.t;
+  mutable picture : picture option;
+  mutable link : (string -> unit Lwt.t) option;  (** the bridge, once it has the picture's pages *)
   mutable gui : gui option;  (** dom0's GUI daemon, once it is there *)
   mutable shown : bool;  (** it knows the window *)
   mutable x : int;
@@ -60,7 +73,17 @@ type t = {
   mutable title : string;
   mutable cursor : int;
   mutable paste_asked : bool;
+  gui_came : unit Lwt_condition.t;
+  notice_closed : unit Lwt_condition.t;
+  mutable heard : int;  (** messages from the bridge so far *)
+  silent : unit Lwt_condition.t;  (** it did not react to the user's closing *)
 }
+
+let to_bridge t s =
+  match t.link with
+  | None -> Lwt.return_unit
+  (* that it is gone is noticed where its messages are read *)
+  | Some write -> Lwt.catch (fun () -> write s) (function Closed -> Lwt.return_unit | e -> Lwt.reraise e)
 
 let to_gui t ty body =
   match t.gui with
@@ -68,13 +91,12 @@ let to_gui t ty body =
   | Some g -> Lwt.catch (fun () -> g.write (message ty body)) (function Closed -> Lwt.return_unit | e -> Lwt.reraise e)
 
 let show t (w, h) =
-  match t.gui with
-  | None -> Lwt.return_unit
-  | Some { screen = sw, sh; _ } ->
+  match (t.gui, t.picture) with
+  | None, _ | _, None -> Lwt.return_unit
+  | Some { screen = sw, sh; _ }, Some p ->
       t.x <- max 0 ((sw - w) / 2);
       t.y <- max 0 ((sh - h) / 2);
       t.shown <- true;
-      let p = t.picture in
       let all =
         [
           (create, words [ t.x; t.y; w; h; 0; 0 ]);
@@ -101,13 +123,17 @@ let from_bridge ty =
   else if ty = cursor then Some 4
   else if ty = window_flags then Some 8
   else if ty = clipboard_data then Some max_clipboard
+  else if ty = busy then Some 0
   else None
+
+exception Busy
 
 let exact ty body n = if String.length body <> n then violation "message %d has %d bytes instead of %d" ty (String.length body) n
 
-let bridge_message t (ty, body) =
+let bridge_message t picture (ty, body) =
   let exact = exact ty body in
-  if ty = shmimage then (
+  if ty = busy then Lwt.fail Busy
+  else if ty = shmimage then (
     exact 16;
     match t.size with
     | Some (w, h) when t.shown ->
@@ -118,7 +144,7 @@ let bridge_message t (ty, body) =
   else if ty = configure then (
     exact 20;
     let w = u32 body 2 and h = u32 body 3 in
-    if w < 1 || h < 1 || w > t.picture.width || h > t.picture.height then violation "window size %dx%d" w h;
+    if w < 1 || h < 1 || w > picture.width || h > picture.height then violation "window size %dx%d" w h;
     t.size <- Some (w, h);
     if not t.shown then show t (w, h)
     else
@@ -147,7 +173,10 @@ let bridge_message t (ty, body) =
     to_gui t clipboard_data body)
   else Lwt.return_unit
 
-let rec serve_bridge t reader = Reader.message reader ~allowed:from_bridge >>= bridge_message t >>= fun () -> serve_bridge t reader
+let rec serve_bridge t picture reader =
+  Reader.message reader ~allowed:from_bridge >>= fun m ->
+  t.heard <- t.heard + 1;
+  bridge_message t picture m >>= fun () -> serve_bridge t picture reader
 
 (* ---- dom0 -> backend ---- *)
 
@@ -156,24 +185,52 @@ let from_gui _ = Some 262_144
 
 let forwarded = [ keypress; button; motion; crossing; focus; close; keymap_notify; window_flags; clipboard_data ]
 
+(* A backend that was killed does not end its connections, and a browser can
+   hang. One that wants to ask something first paints, so it is heard. *)
+let close_patience = 15_000_000_000L
+
+let expect_reaction t =
+  let before = t.heard in
+  Lwt.async (fun () ->
+      Mirage_sleep.ns close_patience >|= fun () -> if t.heard = before then Lwt_condition.broadcast t.silent ())
+
 let gui_message t (ty, body) =
-  if ty = configure then (
-    t.x <- i32 body 0;
-    t.y <- i32 body 1;
-    let w = min (u32 body 2) t.picture.width and h = min (u32 body 3) t.picture.height in
-    t.to_bridge (message configure (words [ t.x; t.y; max 1 w; max 1 h; 0 ])))
-  else if ty = clipboard_req then (
-    t.paste_asked <- true;
-    t.to_bridge (message ty ""))
-  else if ty = clipboard_data && String.length body > max_clipboard then Lwt.return_unit
-  else if List.mem ty forwarded then t.to_bridge (message ty body)
-  else Lwt.return_unit
+  match (t.link, t.picture) with
+  | Some _, Some picture ->
+      if ty = configure then (
+        t.x <- i32 body 0;
+        t.y <- i32 body 1;
+        let w = min (u32 body 2) picture.width and h = min (u32 body 3) picture.height in
+        to_bridge t (message configure (words [ t.x; t.y; max 1 w; max 1 h; 0 ])))
+      else if ty = clipboard_req then (
+        t.paste_asked <- true;
+        to_bridge t (message ty ""))
+      else if ty = clipboard_data && String.length body > max_clipboard then Lwt.return_unit
+      else if List.mem ty forwarded then (
+        if ty = close then expect_reaction t;
+        to_bridge t (message ty body))
+      else Lwt.return_unit
+  | None, Some { width; height; _ } when t.shown ->
+      (* a notice: it can be moved and closed *)
+      if ty = close then Lwt.return (Lwt_condition.broadcast t.notice_closed ())
+      else if ty = configure then to_gui t configure (words [ i32 body 0; i32 body 1; width; height; 0 ])
+      else Lwt.return_unit
+  | _ -> Lwt.return_unit
 
 let vchan_reader flow =
   Reader.create (fun () ->
       Vchan_xen.read flow >|= function Ok (`Data d) -> Some (Cstruct.to_string d) | Ok `Eof | Error _ -> None)
 
 let vchan_write flow s = Vchan_xen.write flow (Cstruct.of_string s) >>= function Ok () -> Lwt.return_unit | Error _ -> Lwt.fail Closed
+
+(* This is the moment the browser is handed out: somebody wants it, the
+   bridge has the picture's pages, and dom0 is there to show the window. The
+   backend answers with the window's size, and the window is made from that.
+   Said again when dom0's daemon comes back or the layout changes. *)
+let activate_browser t ~layout =
+  match (t.link, t.gui) with
+  | Some _, Some _ -> to_bridge t (message activate (layout ()))
+  | _ -> Lwt.return_unit
 
 (* Serves dom0's GUI daemon, one connection after the other: when it is
    restarted, the window comes back. *)
@@ -189,9 +246,8 @@ let rec serve_gui t ~layout =
     Reader.exactly reader 16 >>= fun xconf ->
     Log.info (fun f -> f "protocol %#x, screen %dx%d" (u32 version 0) (u32 xconf 0) (u32 xconf 1));
     t.gui <- Some { write; screen = (u32 xconf 0, u32 xconf 1) };
-    (* This is the moment the browser is handed out. The backend answers
-       with the window's size, and the window is made from that. *)
-    t.to_bridge (message activate (layout ())) >>= fun () ->
+    Lwt_condition.broadcast t.gui_came ();
+    activate_browser t ~layout >>= fun () ->
     let rec loop () = Reader.message reader ~allowed:from_gui >>= gui_message t >>= loop in
     loop ()
   in
@@ -232,58 +288,157 @@ let bridge_reader flow =
   in
   Reader.create more
 
-let run () =
-  Qubes.RExec.connect ~domid:0 () >>= fun qrexec ->
-  Lwt.async (fun () -> Qubes.RExec.listen qrexec ());
-  Qubes.DB.connect ~domid:0 () >>= fun db ->
-  let layout () = Option.value ~default:"" (Qubes.DB.read db "/keyboard-layout") in
+(* ---- one browser, from the click to its end ---- *)
+
+type ending =
+  | Over  (** it was shown and has been closed *)
+  | Not_there of string  (** no backend that answers: worth another try *)
+  | Failed of string  (** what the user is told *)
+
+let browse t qrexec ~layout =
   call_backend qrexec >>= function
-  | Error e ->
-      Log.err (fun f -> f "%s: %s" service e);
-      Lwt.return_unit
+  | Error e -> Lwt.return (Not_there e)
   | Ok flow ->
-      let backend = Qubes.RExec.Client_flow.peer flow in
       let reader = bridge_reader flow in
       let lock = Lwt_mutex.create () in
-      let to_bridge s =
+      let write s =
         Lwt_mutex.with_lock lock (fun () ->
             Qubes.RExec.Client_flow.write flow s >>= function `Ok () -> Lwt.return_unit | `Eof -> Lwt.fail Closed)
       in
-      Reader.message reader ~allowed:(fun ty -> if ty = hello then Some 12 else None) >>= fun (ty, body) ->
-      exact ty body 12;
-      let version = u32 body 0 and w = u32 body 1 and h = u32 body 2 in
-      if version <> bridge_protocol then violation "bridge speaks version %d" version;
-      if w < min_width || h < min_height || w > max_width || h > max_height then violation "picture of %dx%d" w h;
-      picture ~backend w h >>= fun picture ->
-      Xen_os.Xs.make () >>= fun xs ->
-      Xen_os.Xs.(immediate xs (fun h -> read h "domid")) >>= fun self ->
-      to_bridge (message grants (words (int_of_string self :: picture.for_backend))) >>= fun () ->
-      Log.info (fun f -> f "ready: %dx%d for domain %d" w h backend);
-      let t =
-        { picture; to_bridge; gui = None; shown = false; x = 0; y = 0; size = None; title = "Tor Browser"; cursor = 0; paste_asked = false }
+      let hello () =
+        Reader.message reader ~allowed:(fun ty -> if ty = hello then Some 12 else None) >|= fun (ty, body) ->
+        exact ty body 12;
+        let version = u32 body 0 and w = u32 body 1 and h = u32 body 2 in
+        if version <> bridge_protocol then violation "bridge speaks version %d" version;
+        if w < min_width || h < min_height || w > max_width || h > max_height then violation "picture of %dx%d" w h;
+        (w, h)
       in
-      (* A changed layout is passed on, but only to a browser in use. *)
-      let rec watch_layout old bindings =
-        Qubes.DB.after db bindings >>= fun bindings ->
-        let l = layout () in
-        (if l <> old && t.gui <> None then to_bridge (message activate l) else Lwt.return_unit) >>= fun () -> watch_layout l bindings
-      in
-      Lwt.finalize
-        (fun () -> Lwt.pick [ serve_bridge t reader; serve_gui t ~layout; watch_layout (layout ()) (Qubes.DB.bindings db) ])
-        (fun () -> if t.shown then to_gui t destroy "" else Lwt.return_unit)
+      (* A backend that is going away ends the call here. Later than this
+         there is no second try: the pages are lent already. *)
+      Lwt.catch (fun () -> hello () >|= Option.some) (function Closed -> Lwt.return None | e -> Lwt.reraise e) >>= (function
+      | None -> Lwt.return (Not_there "closed")
+      | Some (w, h) ->
+          let backend = Qubes.RExec.Client_flow.peer flow in
+          picture ~backend w h >>= fun picture ->
+          Xen_os.Xs.make () >>= fun xs ->
+          Xen_os.Xs.(immediate xs (fun h -> read h "domid")) >>= fun self ->
+          write (message grants (words (int_of_string self :: picture.for_backend))) >>= fun () ->
+          Log.info (fun f -> f "ready: %dx%d for domain %d" w h backend);
+          t.picture <- Some picture;
+          t.link <- Some write;
+          Lwt.catch
+            (fun () ->
+              activate_browser t ~layout >>= fun () ->
+              Lwt.pick [ serve_bridge t picture reader; (Lwt_condition.wait t.silent >>= fun () -> Lwt.fail Closed) ])
+            (function
+              | Closed -> Lwt.return (if t.size <> None then Over else Failed "the browser did not start")
+              | Busy -> Lwt.return (Failed "all browsers are in use")
+              | e -> Lwt.reraise e))
+
+let rec browse_until t qrexec ~layout stop =
+  Lwt.catch
+    (fun () -> browse t qrexec ~layout)
+    (function
+      | Closed -> Lwt.return (Failed "the browser did not start")
+      | Violation s ->
+          Log.err (fun f -> f "backend broke the protocol: %s" s);
+          Lwt.return (Failed "the browser had to be stopped")
+      | e -> Lwt.reraise e)
+  >>= function
+  | Not_there e when seconds () < stop ->
+      Log.info (fun f -> f "%s: %s; trying again" service e);
+      Mirage_sleep.ns 1_000_000_000L >>= fun () -> browse_until t qrexec ~layout stop
+  | Not_there e ->
+      Log.err (fun f -> f "%s: %s" service e);
+      Lwt.return (Failed "the backend does not answer")
+  | (Over | Failed _) as e -> Lwt.return e
+
+(* The menu shows no errors, so a small empty window does, in its title. *)
+let notice t text =
+  let width = 640 and height = 100 in
+  let pages = Io_page.to_pages (Io_page.get (((width * height * 4) + 4095) / 4096)) in
+  List.iter (fun p -> Cstruct.memset (Io_page.to_cstruct p) 0x30) pages;
+  (if t.shown then to_gui t destroy "" else Lwt.return_unit) >>= fun () ->
+  grant ~domid:0 ~writable:false pages >>= fun for_dom0 ->
+  t.shown <- false;
+  t.link <- None;
+  t.picture <- Some { width; height; for_dom0; for_backend = [] };
+  t.title <- "Fata Morgana: " ^ text;
+  t.cursor <- 0;
+  let rec keep_shown () = show t (width, height) >>= fun () -> Lwt_condition.wait t.gui_came >>= keep_shown in
+  Lwt.pick [ keep_shown (); Lwt_condition.wait t.notice_closed; Mirage_sleep.ns 60_000_000_000L ]
+
+(* ---- what dom0 calls here ---- *)
+
+type wish = { wanted : unit Lwt.t; want : unit Lwt.u; code : int Lwt.t; finish : int Lwt.u }
+
+let wish () =
+  let wanted, want = Lwt.wait () and code, finish = Lwt.wait () in
+  { wanted; want; code; finish }
+
+(* "QUBESRPC service+argument caller". Qubes' own calls at the start of a
+   qube need a yes; there is nothing here to wait for. *)
+let handler wish ~user:_ cmd flow =
+  let refuse why = Qubes.RExec.Flow.ewritef flow "%s" why >|= fun () -> 1 in
+  let name, arg =
+    match String.split_on_char ' ' cmd with
+    | "QUBESRPC" :: s :: _ -> (
+        match String.index_opt s '+' with
+        | Some i -> (String.sub s 0 i, String.sub s (i + 1) (String.length s - i - 1))
+        | None -> (s, ""))
+    | _ -> ("", "")
+  in
+  match name with
+  | "qubes.WaitForRunningSystem" | "qubes.WaitForSession" | "qubes.SetDateTime" -> Lwt.return 0
+  | "qubes.StartApp" when arg <> shortcut -> refuse "this qube has only the application tor-browser"
+  | "qubes.StartApp" when not (Lwt.is_sleeping wish.wanted) -> refuse "this qube has a browser; every further one needs a new disposable"
+  | "qubes.StartApp" ->
+      Lwt.wakeup_later wish.want ();
+      (* qvm-run removes a disposable when its command ends *)
+      wish.code
+  | _ ->
+      Log.warn (fun f -> f "refused: %S" cmd);
+      refuse "not a service of this qube"
+
+let run () =
+  let wish = wish () in
+  Qubes.RExec.connect ~domid:0 () >>= fun qrexec ->
+  Lwt.async (fun () -> Qubes.RExec.listen qrexec ~handler:(handler wish) ());
+  Qubes.DB.connect ~domid:0 () >>= fun db ->
+  let layout () = Option.value ~default:"" (Qubes.DB.read db "/keyboard-layout") in
+  let t =
+    { picture = None; link = None; gui = None; shown = false; x = 0; y = 0; size = None; title = "Tor Browser"; cursor = 0;
+      paste_asked = false; gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
+      heard = 0; silent = Lwt_condition.create () }
+  in
+  (* A changed layout is passed on, but only to a browser in use. *)
+  let rec watch_layout old bindings =
+    Qubes.DB.after db bindings >>= fun bindings ->
+    let l = layout () in
+    (if l <> old then activate_browser t ~layout else Lwt.return_unit) >>= fun () -> watch_layout l bindings
+  in
+  let app =
+    wish.wanted >>= fun () ->
+    Log.info (fun f -> f "a browser is wanted");
+    browse_until t qrexec ~layout (seconds () +. patience) >>= function
+    | Failed why ->
+        Log.err (fun f -> f "%s" why);
+        notice t why >|= fun () -> 1
+    | Over | Not_there _ ->
+        Log.info (fun f -> f "over");
+        Lwt.return 0
+  in
+  Lwt.pick [ app; serve_gui t ~layout; watch_layout (layout ()) (Qubes.DB.bindings db) ] >>= fun code ->
+  (if t.shown then to_gui t destroy "" else Lwt.return_unit) >>= fun () ->
+  Lwt.wakeup_later wish.finish code;
+  (* the caller is told before the qube ends *)
+  Mirage_sleep.ns 1_000_000_000L
 
 let start () =
   let stop = Xen_os.Lifecycle.await_shutdown_request () >|= fun _ -> () in
   let work =
-    Lwt.catch run (function
-      | Closed ->
-          Log.info (fun f -> f "over");
-          Lwt.return_unit
-      | Violation s ->
-          Log.err (fun f -> f "backend broke the protocol: %s" s);
-          Lwt.return_unit
-      | e ->
-          Log.err (fun f -> f "%s" (Printexc.to_string e));
-          Lwt.return_unit)
+    Lwt.catch run (fun e ->
+        Log.err (fun f -> f "%s" (Printexc.to_string e));
+        Lwt.return_unit)
   in
   Lwt.pick [ stop; work ]

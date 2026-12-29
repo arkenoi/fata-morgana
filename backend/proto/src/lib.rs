@@ -35,6 +35,9 @@ pub const HELLO: u32 = 0x3001;
 /// proxy -> bridge: own domain id, then one grant reference per page of a
 /// width x height picture, 4 bytes per pixel, rows without gaps
 pub const GRANTS: u32 = 0x3002;
+/// bridge -> proxy: there are as many browsers as there may be; the
+/// connection ends
+pub const BUSY: u32 = 0x3003;
 
 pub const VERSION: u32 = 1;
 pub const HDR: usize = 12;

@@ -98,6 +98,8 @@ class Qubesd:
             self.event(name, "domain-stopped")
             self.event(name, "property-reset:xid", name="xid")
             self.event(name, "domain-shutdown")
+            if name.startswith("disp"):
+                del self.vms[name]
 
     def property(self, name, prop):
         """(is default, type, value)"""
@@ -167,6 +169,9 @@ class Qubesd:
             return "".join(f + "\n" for f in vm["features"])
         if method == "admin.vm.feature.Set":
             vm["features"][arg] = text
+            return ""
+        if method == "admin.vm.feature.Remove":
+            vm["features"].pop(arg, None)
             return ""
         if method == "admin.vm.tag.Get":
             return "1" if arg in vm["tags"] else "0"

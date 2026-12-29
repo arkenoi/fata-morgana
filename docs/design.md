@@ -9,8 +9,38 @@ and services begin with `gvp`.
 |---|---|---|
 | `backend/inner` | process 1 of a sandbox: starts Xvfb, the SOCKS relay and the browser; window manager; turns GUI messages into X input | Rust, static |
 | `backend/daemon` (gvpoold) | backend qube, root: pool, cgroups, one bridge thread per proxy | Rust, static |
-| `proxy/` | one unikernel per window | OCaml, MirageOS on Solo5 |
-| `dom0/gvpool-manager` | the user's desktop session in dom0: keeps the qubes running, starts qubes-guid | Python, qubesadmin |
+| `proxy/` | one unikernel per window, a disposable of `fata-morgana` | OCaml, MirageOS on Solo5 |
+| `dom0/gvpool-manager` | the user's desktop session in dom0: starts the backend again after its end | Python, qubesadmin |
+
+## The qube in the menu
+
+`fata-morgana` is an ordinary disposable template for Qubes: its menu entry
+comes from a desktop file in the TemplateVM, is limited to that one by the
+feature `menu-items`, and runs `qvm-run --dispvm=fata-morgana --service --
+qubes.StartApp+tor-browser`. That the disposable is a unikernel shows only in
+its kernel. It answers the calls that Qubes itself makes to a new qube, and
+`qubes.StartApp` for this one name. Properties, features and the tag
+`gvp-proxy`, by which the policy knows the proxies, are copied by Qubes from
+the template to each disposable.
+
+Until `qubes.StartApp` the proxy talks to nobody but dom0. So one that was
+started in advance (`preload-dispvm-max`) can be paused for days, and holds
+nothing of a backend that has meanwhile been replaced.
+
+The call `qubes.StartApp` lasts as long as the browser: `qvm-run` removes the
+disposable when it returns.
+
+## A tor for each browser
+
+With `--own-tor` the policy's target for `qtb.SocksMux` is `@dispvm:gvp-tor`.
+gvpoold makes that call once for each browser, at the handout, so qrexec
+starts a tor qube for it and removes it when the call ends. Nothing in gvpoold
+or in the tor unikernel is different for that. Two browsers share neither
+circuits nor a tor process nor the connection to the guard.
+
+It was chosen over a tor process in the backend, because the backend would
+then need a network, and a browser that breaks out of its sandbox would find
+one there.
 
 ## The picture
 
@@ -36,16 +66,19 @@ for every window size:
 Every link carries the header of the Qubes GUI protocol (type, window, length)
 and its message types, plus four of gvpool's own (`backend/proto/src/lib.rs`):
 
-    proxy boots      proxy -> bridge   qrexec call gvp.Display
+    session ready    session -> bridge READY; then its cgroup is frozen
+    menu entry       dom0 makes a disposable of fata-morgana, or resumes one,
+                     starts qubes-guid for it and calls qubes.StartApp in it
+                     proxy -> bridge   qrexec call gvp.Display
                      bridge -> proxy   HELLO version, width, height
                      proxy -> bridge   GRANTS own domain id, references
-    session ready    session -> bridge READY; then its cgroup is frozen
-    window wanted    dom0 starts qubes-guid for the proxy, which connects
-                     proxy -> bridge   ACTIVATE keyboard layout
+    qubes-guid there proxy -> bridge   ACTIVATE keyboard layout
                      bridge            takes a waiting session, thaws it, opens
                                        qtb.SocksMux for it, passes ACTIVATE on
                      bridge -> proxy   size, title, cursor, whole picture
-    browser closed   session ends -> connection ends -> proxy exits
+                                       (or BUSY, when all sessions are in use)
+    browser closed   session ends -> connection ends -> qubes.StartApp returns
+                     -> dom0 removes the disposable
 
 Every receiver has a list of the types it takes from that sender, each with an
 exact or a maximum length; anything else ends the connection. What the proxy
@@ -69,11 +102,13 @@ a socket of its own, so nothing of one is taken for a part of the next.
 gvpoold ends the old call first and starts at most one a second: what asks
 is the sandbox, and every call costs dom0 a decision.
 
-Later calls have the argument `again`. dom0's policy allows them with
+Later calls have the argument `again`. With one tor qube for all, dom0's
+policy allows them with
 `autostart=no`, so a browser that is left open does not start a tor qube
 that was shut down on purpose, for instance to give it another image. (This is
 no protection: the backend could leave the argument out.) The first call of
-a browser does start it.
+a browser does start it. With a tor of its own, asking again gets the browser
+a new one; Qubes would refuse `autostart=no` for a disposable.
 
 The relay tells process 1 through a pipe whether something has come from the
 tor qube on this call. If not for 1.5 s, process 1 puts a message before the
@@ -110,10 +145,14 @@ session writes to the image goes to an overlay in its own memory.
 
 ## When the backend goes away
 
-A proxy ends when its connection to the backend does. After a crash or a
-`qvm-kill` of the backend it may not notice; so gvpool-manager gives out no
-proxy from before the backend's end, and kills those that are left before it
-starts the backend again.
+gvpoold gives up its qube when the last session has ended and no proxy is
+connected that still wants one. From then on it sends no HELLO; a proxy that
+gets none calls again every second, for 90 seconds, and one of these calls
+starts the qube anew if gvpool-manager has not.
+
+After a crash or a `qvm-kill` of the backend its proxies may not notice. When
+the user closes such a window and nothing comes from the backend for 15
+seconds, the proxy ends.
 
 ## Limits per session
 
