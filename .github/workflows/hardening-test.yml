@@ -1,0 +1,133 @@
+# Builds gvpool's bundles from the commits below and tests them with the real
+# browser and on emulated Xen. hardening-base.yml and hardening-tor.yml come first.
+name: hardening-test
+on:
+  push:
+    branches: [claude/project-thread-fa7pgb]
+    paths: [.github/workflows/hardening-test.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: f2c243923546589194019a3f735d328ff27ea6fc
+  TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
+  DEBIAN_FRONTEND: noninteractive
+jobs:
+  gvpool:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - id: have
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.GVPOOL }}', lookup-only: true }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/tor, key: 'audit-tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
+      - if: steps.have.outputs.cache-hit != 'true'
+        name: Build
+        working-directory: gvpool
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 \
+            zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
+          sudo curl -fsSL -o /usr/local/bin/opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux
+          sudo chmod 755 /usr/local/bin/opam
+          (cd backend && cargo test --locked)
+          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,HOME env PATH="$PATH" ./build.sh
+          mkdir -p ~/out/gvp
+          sudo mv $GVP_BUILD/{cargo,gvisor,layer,gvp-proxy.xen,dist} ~/out/gvp/
+          sudo chown -R "$USER" ~/out
+          cat ~/out/gvp/dist/SHA256SUMS; ls -l ~/out/gvp/dist
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v4
+        with: { name: bundles, path: ~/out/gvp/dist, retention-days: 1, compression-level: 0 }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.GVPOOL }}' }
+  test:
+    needs: gvpool
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [local, xen-pattern, xen-browser, xen-own]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/tor, key: 'audit-tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.GVPOOL }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/kernel, key: backend-kernel-1, fail-on-cache-miss: true }
+      - name: Prepare
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xen-utils-4.17 xen-hypervisor-4.17-amd64 \
+            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }; sudo chmod a+r /boot/xen-4.17*
+          rustup target add x86_64-unknown-linux-musl
+          # newer sources than the cached tools would be built again
+          find fata-morgana -exec touch -h -d 2020-01-01 {} +
+          cat ~/out/gvp/dist/SHA256SUMS
+          cat >> $GITHUB_ENV <<V
+          QTB=$PWD/fata-morgana/qtb
+          QTB_BUILD=$HOME/out/bench/qtb
+          HARNESS=$HOME/out/bench/harness
+          GVP_BUILD=$HOME/out/gvp
+          BACKEND_KERNEL=$HOME/out/kernel/vmlinux
+          QEMU_BIN=$HOME/out/bench/harness/qemu/bin/qemu-system-x86_64
+          QTB_IMAGE=$HOME/out/qtb/qtb-root.img
+          TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          TOR_MUXD=$HOME/out/tor/muxd.exe
+          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,UNIT,SESSION_LOG,SHOTS,PYTHONPATH
+          SHOTS=$HOME/shots
+          V
+          mkdir -p ~/shots
+      - name: What Ubuntu's runners forbid
+        run: |
+          chmod o+x ~ ~/out ~/out/gvp ~/out/tor ~/out/qtb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Bench images
+        if: matrix.what != 'xen-tor'
+        run: |
+          mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
+          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+      - name: Test
+        if: success() || failure()
+        working-directory: gvpool
+        run: |
+          s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
+          rc=0
+          case ${{ matrix.what }} in
+          local)
+            # what the list lacks, with the browser that is in the image; then all tests with the list
+            export UNIT=1
+            for t in everyday control 'restart plain'; do echo "== record: $t"; s test/syscalls.sh $t || { echo "FAILED: record $t"; rc=1; }; done
+            for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; export SESSION_LOG=/tmp/slog; sudo rm -rf /tmp/slog; mkdir /tmp/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /tmp/slog/* | head -200"; }; done ;;
+          xen-pattern) s test/bench/run.sh || rc=1 ;;
+          xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
+          xen-own) s env GVP_MEM=1748 SESSIONS=1 test/bench/run.sh --scenario browser || rc=1 ;;
+          xen-tor) s test/bench/tor.sh || rc=1 ;;
+          esac
+          [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo grep -vE '^\(XEN\)|find all mappings' "$f" | grep -E 'gvpoold|guest:|@@E2E|rror|ERR' | cut -c1-240 | awk '!seen[substr($0,60)]++' | tail -80; }; done
+          exit $rc
