@@ -6,6 +6,7 @@ usage: memory.py SOCKET GRANTS-DIR DAEMON-LOG GROUP OUT-DIR WHAT
 WHAT  tabs      one window: 1 to 10 tabs of SITES, scrolled; left alone; closed one after the other
       windows   three windows with three tabs each, then closed
       files     downloads and files copied in
+      six       one window: 6 tabs, and what the processor has to do then
       limit     tabs until the browser is ended or 30 are open
       start     how long a waiting browser takes to show itself and a page
 
@@ -66,7 +67,7 @@ def sample(g):
     return dict(t=round(time.monotonic() - begin, 1), current=int(open(g + "/memory.current").read()) / 1048576, peak=int(open(g + "/memory.peak").read()) / 1048576,
                 need=need, anon=m("anon"), shmem=m("shmem"), kernel=m("kernel"), tables=m("pagetables"), file=m("file") - m("shmem"),
                 swap=int(open(g + "/memory.swap.current").read()) / 1048576 if os.path.exists(g + "/memory.swap.current") else 0,
-                procs=len(open(g + "/cgroup.procs").read().split()), stall=stalled(g), refault=s.get("workingset_refault_file", 0))
+                procs=len(open(g + "/cgroup.procs").read().split()), stall=stalled(g), cpu=words(g + "/cpu.stat")["usage_usec"] / 1e6, refault=s.get("workingset_refault_file", 0))
 
 
 def stalled(g):
@@ -88,7 +89,7 @@ def show(name, g=None):
         except OSError:
             continue
         print(f"M {name:34} {os.path.basename(g):10} need {s['need']:6.0f} = anon {s['anon']:5.0f} + shmem {s['shmem']:5.0f} + kernel {s['kernel']:4.0f}"
-              f" (tables {s['tables']:3.0f}); file {s['file']:4.0f}, swap {s['swap']:4.0f}, all {s['current']:5.0f}, peak {s['peak']:5.0f}, procs {s['procs']:3}, stalled {s['stall']:.1f} s", flush=True)
+              f" (tables {s['tables']:3.0f}); file {s['file']:4.0f}, swap {s['swap']:4.0f}, all {s['current']:5.0f}, peak {s['peak']:5.0f}, procs {s['procs']:3}, stalled {s['stall']:.1f} s, cpu {s['cpu']:.0f} s", flush=True)
 
 
 def parts(name, g):
@@ -268,6 +269,20 @@ def tabs():
     print("closed", w.end(), flush=True)
 
 
+def six():
+    w = Window(1001)
+    show("window open", w.group)
+    for n, url in enumerate(SITES[:6], 1):
+        w.open(url)
+        show(f"{n} tabs", w.group)
+    w.rest(30)
+    show("6 tabs, after 30 s", w.group)
+    ms = [w.next_tab() for _ in range(w.tabs)]
+    print("  back to each tab, ms to the title / the picture:", " ".join(f"{a:.0f}/{b:.0f}" for a, b in ms), flush=True)
+    show("6 tabs, all looked at again", w.group)
+    w.shot("back")
+
+
 def windows():
     ws = []
     for i in range(3):
@@ -363,6 +378,6 @@ def start():
 used = []
 threading.Thread(target=watch, args=(f"{out}/samples.jsonl",), daemon=True).start()
 try:
-    {"tabs": tabs, "windows": windows, "files": files, "limit": limit, "start": start}[what]()
+    {"tabs": tabs, "windows": windows, "files": files, "limit": limit, "start": start, "six": six}[what]()
 except (Closed, OSError) as e:
     print(f"THE BROWSER WAS ENDED: {type(e).__name__}")
