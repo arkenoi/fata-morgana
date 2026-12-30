@@ -100,8 +100,8 @@ step_kernel() {
     mkdir -p "$o"
     make=(make -C "$src" O="$o" ARCH=x86_64 LLVM="${CLANG:-1}" RUSTC=unused BINDGEN=unused PAHOLE=unused
         KBUILD_BUILD_USER=gvpool KBUILD_BUILD_HOST=gvpool KBUILD_BUILD_TIMESTAMP=2026-01-01)
-    install -m 0755 "$B/cargo/x86_64-unknown-linux-musl/release/gvp-boot" "$o/init"
-    printf '%s\n' "dir /dev 0755 0 0" "nod /dev/console 0600 0 0 c 5 1" "file /init $o/init 0755 0 0" > "$o/first.list"
+    install -m 0755 "$B/cargo/x86_64-unknown-linux-musl/release/gvp-boot" "$o/first"
+    printf '%s\n' "dir /dev 0755 0 0" "nod /dev/console 0600 0 0 c 5 1" "file /init $o/first 0755 0 0" > "$o/first.list"
     { grep -v '^##' "$HERE/kernel/config"; echo "CONFIG_INITRAMFS_SOURCE=\"$o/first.list\""; } > "$o/wanted"
     "${make[@]}" -s KCONFIG_ALLCONFIG="$o/wanted" allnoconfig
     # what does not hold: a name that is gone, or something else that is missing
