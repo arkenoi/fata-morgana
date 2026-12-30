@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 env:
-  TOR: b1bb49004c8bcdc9ee829380d8e42926766d628e
+  TOR: 802544665741e8d3e010d9dc46c54b0be8d804c2
   DEBIAN_FRONTEND: noninteractive
 jobs:
   mutants:
