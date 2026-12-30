@@ -1,0 +1,8 @@
+[package]
+name = "gvpoold"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+proto = { path = "../proto" }
+libc = "0.2"

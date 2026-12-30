@@ -1,0 +1,17 @@
+--- a/mirage-xen/lib/bindings/gnttab.c
++++ b/mirage-xen/lib/bindings/gnttab.c
+@@ -43,10 +43,11 @@
+ 
+ /*
+  * Each grant table page has space for 512 entries. 4 pages worth is what the
+- * original MiniOS-based gnttab implementation used, so we stick with that for
+- * now.
++ * original MiniOS-based gnttab implementation used. gvp-proxy grants each page
++ * of a picture of up to 3840x2160 pixels twice (16200 entries); 64 pages is
++ * Xen's default limit.
+  */
+-#define NR_GRANT_TABLE_PAGES 4
++#define NR_GRANT_TABLE_PAGES 64
+ #define NR_GRANT_TABLE_ENTRIES \
+     (NR_GRANT_TABLE_PAGES * PAGE_SIZE / sizeof (grant_entry_v1_t))
+ 
