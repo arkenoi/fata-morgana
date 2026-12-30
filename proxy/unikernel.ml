@@ -87,7 +87,8 @@ type t = {
   mutable shown : bool;  (** it knows the window *)
   mutable x : int;
   mutable y : int;
-  mutable size : (int * int) option;
+  mutable size : (int * int) option;  (** what of the picture the window shows *)
+  mutable asked : int * int;  (** the window's size in dom0; it can be larger than the picture *)
   mutable title : string;
   mutable cursor : int;
   mutable paste_asked : bool;
@@ -141,14 +142,15 @@ let show t (w, h) =
   | Some { screen = sw, sh; _ }, Some p ->
       t.x <- max 0 ((sw - w) / 2);
       t.y <- max 0 ((sh - h) / 2);
+      t.asked <- (w, h);
       t.shown <- true;
       let all =
         [
           (create, words [ t.x; t.y; w; h; 0; 0 ]);
           (wmclass, field 64 "tor-browser" ^ field 64 "Navigator");
           (wmname, field 128 t.title);
-          (* PMinSize *)
-          (window_hints, words [ 16; min_width; min_height; 0; 0; 0; 0; 0; 0 ]);
+          (* PMinSize, PMaxSize *)
+          (window_hints, words [ 16 lor 32; min_width; min_height; p.width; p.height; 0; 0; 0; 0 ]);
           (* The whole picture whatever the window's size: dom0 shows its
              upper left part, and resizing needs no new grants. *)
           (window_dump, words (0 :: p.width :: p.height :: 24 :: p.for_dom0));
@@ -214,6 +216,8 @@ let file_message t (ty, body) =
     t.send ();
     Lwt.return_unit)
 
+let within picture (w, h) = (max 1 (min w picture.width), max 1 (min h picture.height))
+
 let bridge_message t picture (ty, body) =
   let exact = exact ty body in
   if ty = busy then Lwt.fail Busy
@@ -231,10 +235,13 @@ let bridge_message t picture (ty, body) =
     if w < 1 || h < 1 || w > picture.width || h > picture.height then violation "window size %dx%d" w h;
     t.size <- Some (w, h);
     if not t.shown then show t (w, h)
-    else
+    else (
       (* The position is always the last one of dom0's daemon: it waits for
-         that as an answer, and the browser has no say in it. *)
-      to_gui t configure (words [ t.x; t.y; w; h; 0 ]))
+         that as an answer, and the browser has no say in it. It waits for
+         its size as well, and would ask again and again if it got the
+         smaller one of the picture. *)
+      if within picture t.asked <> (w, h) then t.asked <- (w, h);
+      to_gui t configure (words [ t.x; t.y; fst t.asked; snd t.asked; 0 ])))
   else if ty = wmname then (
     exact 128;
     let s = match String.index_opt body '\000' with Some i -> String.sub body 0 i | None -> String.sub body 0 127 in
@@ -284,8 +291,9 @@ let gui_message t (ty, body) =
       if ty = configure then (
         t.x <- i32 body 0;
         t.y <- i32 body 1;
-        let w = min (u32 body 2) picture.width and h = min (u32 body 3) picture.height in
-        Lwt.return (queue_for_bridge t configure (words [ t.x; t.y; max 1 w; max 1 h; 0 ])))
+        t.asked <- (max 1 (u32 body 2), max 1 (u32 body 3));
+        let w, h = within picture t.asked in
+        Lwt.return (queue_for_bridge t configure (words [ t.x; t.y; w; h; 0 ])))
       else if ty = clipboard_req then (
         t.paste_asked <- true;
         Lwt.return (queue_for_bridge t ty ""))
@@ -295,10 +303,10 @@ let gui_message t (ty, body) =
         if ty = button then t.last_click <- seconds ();
         Lwt.return (queue_for_bridge t ty body))
       else Lwt.return_unit
-  | None, Some { width; height; _ } when t.shown ->
+  | None, Some _ when t.shown ->
       (* a notice: it can be moved and closed *)
       if ty = close then Lwt.return (Lwt_condition.broadcast t.notice_closed ())
-      else if ty = configure then to_gui t configure (words [ i32 body 0; i32 body 1; width; height; 0 ])
+      else if ty = configure then to_gui t configure (words [ i32 body 0; i32 body 1; u32 body 2; u32 body 3; 0 ])
       else Lwt.return_unit
   | _ -> Lwt.return_unit
 
@@ -569,7 +577,7 @@ let run () =
   let layout () = Option.value ~default:"" (Qubes.DB.read db "/keyboard-layout") in
   let t =
     { picture = None; link = None; unsent = Queue.create (); unsent_bytes = 0; more_unsent = Lwt_condition.create ();
-      gui = None; shown = false; x = 0; y = 0; size = None; title = "Tor Browser"; cursor = 0;
+      gui = None; shown = false; x = 0; y = 0; size = None; asked = (0, 0); title = "Tor Browser"; cursor = 0;
       paste_asked = false; coming = None; going = None; last_click = neg_infinity; send = ignore; gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
       heard = 0; silent = Lwt_condition.create () }
   in
