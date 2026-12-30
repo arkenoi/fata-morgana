@@ -1,0 +1,112 @@
+# Builds the tor unikernel from the commit in TOR and runs its own tests: for
+# changes to qubes-mirage-tor that are not in its main yet.
+name: hardening-tor
+on:
+  push:
+    branches: [claude/project-thread-fa7pgb]
+    paths: [.github/workflows/hardening-tor.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: 0b663ce
+  TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: hardening-tor-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  tor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - id: have
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/out/tor
+          key: audit-tor-image-${{ env.TOR }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with: { repository: arkenoi/qubes-mirage-tor, ref: '${{ env.TOR }}', path: tor }
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 bubblewrap wget
+      - id: tools
+        if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.opam
+            ~/bin
+            ~/.local
+          key: audit-tor-tools-1
+      - if: steps.have.outputs.cache-hit != 'true' && steps.tools.outputs.cache-hit != 'true'
+        working-directory: tor
+        run: |
+          export PKG_CONFIG_PATH=$HOME/.local/lib/pkgconfig PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          scripts/build-libseccomp.sh
+          sed -i 's/^set -euxo/set -euo/' scripts/bootstrap-toolchain.sh
+          scripts/bootstrap-toolchain.sh
+          . scripts/env.sh
+          # needed by unix/, but not named in bootstrap-toolchain.sh
+          opam install --no-depexts -y tls-mirage tcpip.9.0.1 mirage-sleep mirage-mtime mtime domain-name duration
+      - if: steps.have.outputs.cache-hit != 'true' && steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.opam
+            ~/bin
+            ~/.local
+          key: audit-tor-tools-1
+      - if: steps.have.outputs.cache-hit != 'true'
+        name: the checks of this change first
+        continue-on-error: true
+        working-directory: tor
+        run: |
+          export PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          . scripts/env.sh
+          scripts/vendor-tcpip.sh > /dev/null
+          scripts/vendor-tls.sh > /dev/null
+          dune build ./unix/regress/regress.exe 2>&1 | tail -n 80
+          ./_build/default/unix/regress/regress.exe circuit_strict onion_join_rate socks_resolve sendme_unknown_flood sendme_window sendme_honest
+      # as "Build" in its README says
+      - if: steps.have.outputs.cache-hit != 'true'
+        working-directory: tor
+        run: |
+          export PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          . scripts/env.sh
+          mkdir -p ~/out/tor
+          scripts/vendor-tcpip.sh
+          scripts/vendor-tls.sh
+          cd unikernel
+          mirage configure -t xen --extra-repos=opam-overlays:https://github.com/dune-universe/opam-overlays.git#3320932b74afc1d049ceeaf60dfe501d664bb143,mirage-overlays:https://github.com/dune-universe/mirage-opam-overlays.git#797cb363df3ff763c43c8fbec5cd44de2878757e
+          git checkout mirage/qubes-tor-xen.opam.locked
+          opam install --no-depexts -y ./mirage/qubes-tor-xen.opam --deps-only
+          env OPAMVAR_monorepo=opam-monorepo opam monorepo pull -l mirage/qubes-tor-xen.opam.locked -r "$PWD"
+          (cd .. && scripts/vendor-xenlibs.sh unikernel/duniverse)
+          # the vendored dune sources have a duplicate rule
+          { echo "(data_only_dirs dune_ csexp)"; echo "(vendored_dirs $(cd duniverse; ls -d */ | tr -d / | grep -vxE 'dune_|csexp' | tr '\n' ' '))"; } > /tmp/dune
+          cp /tmp/dune duniverse/dune
+          make
+          cp dist/qubes-tor.xen ~/out/tor/
+          grep -c tor-hs-ntor-curve25519-sha3-256-1 ~/out/tor/qubes-tor.xen
+          readelf -lW ~/out/tor/qubes-tor.xen | grep LOAD
+          cd ..
+          dune build ./unix/regress/muxd.exe
+          cp _build/default/unix/regress/muxd.exe ~/out/tor/
+          sha256sum ~/out/tor/*
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/out/tor
+          key: audit-tor-image-${{ env.TOR }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        name: its own tests, those without the tor network
+        working-directory: tor
+        run: |
+          export PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          . scripts/env.sh
+          x=./_build/default/unix fails=0
+          dune build ./unix/termtest.exe ./unix/timetest.exe ./unix/hstest.exe ./unix/powtest.exe ./unix/controltest.exe ./unix/regress/regress.exe ./unix/libregress/tls/tlsregress.exe ./unix/libregress/xen/xenregress.exe ./unix/libregress/uplink/uplinkregress.exe
+          t() { echo "::group::$*"; if "$@" > /tmp/log 2>&1; then r=ok; else r=FAILED; fails=1; fi; tail -n 400 /tmp/log; echo "::endgroup::"; echo "== $r: $*: $(tail -1 /tmp/log)"; }
+          t dune runtest
+          for e in termtest timetest hstest powtest controltest libregress/tls/tlsregress libregress/xen/xenregress libregress/uplink/uplinkregress regress/regress; do t $x/$e.exe; done
+          exit $fails
