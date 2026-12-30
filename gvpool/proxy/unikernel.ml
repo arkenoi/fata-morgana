@@ -613,6 +613,14 @@ let wish () =
   let wanted, want = Lwt.wait () and code, finish = Lwt.wait () in
   { wanted; want; code; finish }
 
+(* Before qubesd pauses a qube that it started in advance, it waits for this
+   service, but calls it by a shell command that looks for its file (R4.3,
+   on_domain_started_dispvm in qubes/vm/dispvm.py):
+     $(PATH="/run/qubes-rpc:..." command -v qubes.WaitForRunningSystem)
+   Without a yes it throws the qube away. Nothing is run here, so the folders
+   don't matter. *)
+let waits_by_command cmd = String.starts_with ~prefix:"$(PATH=" cmd && String.ends_with ~suffix:" command -v qubes.WaitForRunningSystem)" cmd
+
 (* "QUBESRPC service+argument caller". Qubes' own calls at the start of a
    qube need a yes; there is nothing here to wait for. *)
 let handler wish ~receive ~user:_ cmd flow =
@@ -627,6 +635,7 @@ let handler wish ~receive ~user:_ cmd flow =
     | _ -> ("", "", "")
   in
   match name with
+  | _ when waits_by_command cmd -> Lwt.return 0
   | "qubes.WaitForRunningSystem" | "qubes.WaitForSession" | "qubes.SetDateTime" -> Lwt.return 0
   | "qubes.StartApp" when arg <> shortcut && arg <> shortcut_safer -> refuse "this qube has only the applications tor-browser and tor-browser-safer"
   | "qubes.StartApp" when not (Lwt.is_sleeping wish.wanted) -> refuse "this qube has a browser; every further one needs a new disposable"

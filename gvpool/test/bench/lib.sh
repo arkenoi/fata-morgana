@@ -95,7 +95,14 @@ get_ready() {
     proxy_start gvp-proxy-1; check proxy-1-starts $?
     proxy_start gvp-proxy-2; check proxy-2-starts $?
     wait_until "$GVP_READY" says "$BACKEND" 'session 1 ready'; check session-1-waits $? || return 1
-    # what qubesd calls before it pauses a qube that was started in advance
+    # what qubesd calls before it pauses a qube that was started in advance:
+    # word for word the command in on_domain_started_dispvm (qubes-core-admin
+    # 4.3.38, qubes/vm/dispvm.py), which is not a call of the service
+    # shellcheck disable=SC2016
+    qrexec-client -d gvp-proxy-1 'user:$(PATH="/run/qubes-rpc:/usr/local/etc/qubes-rpc:/etc/qubes-rpc" command -v qubes.WaitForRunningSystem)' < /dev/null
+    check proxy-can-be-kept-ready $?
+    # any other command is still refused
+    ! qrexec-client -d gvp-proxy-1 'user:true' < /dev/null; check proxy-runs-no-commands $?
     qrexec-client -d gvp-proxy-1 "DEFAULT:QUBESRPC qubes.WaitForRunningSystem dom0" < /dev/null; check proxy-says-it-runs $?
     [ "$(calls gvp.Display)" = 0 ]; check no-backend-while-waiting $? "$(calls gvp.Display) calls"
     [ "$(calls qtb.SocksMux)" = 0 ]; check no-tor-while-waiting $? "$(calls qtb.SocksMux) calls"
