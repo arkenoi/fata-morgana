@@ -5,14 +5,16 @@ click. The browser and tor are in different qubes, as with Whonix, but this is
 built to be fast and convenient, and **it protects you less than Whonix does**.
 
 **This is an experiment.** Since 2026-12-30 gvpool and the tor unikernel have
-run on one real Qubes system, with ordinary sites over the live Tor network;
-`qtb/` has run only in a container and on an emulated Xen. Each part's README
-says what was tested and what was not. Nobody outside of the project has
-reviewed the tor client.
+run on one real Qubes system, with ordinary and onion sites over the live Tor
+network; `qtb/` has run only in a container and on an emulated Xen. Each part's
+README and the release's notes say what was tested and what was not. Nobody
+outside of the project has reviewed the tor client.
 
-**To try it**, take gvpool: its README has the
-[installation](https://github.com/arkenoi/gvpool#installing). What it needs is a
-Qubes R4.3 machine with about 6 GB of memory to spare.
+**To try it**, take the files of
+[release v0.1.0](https://github.com/arkenoi/fata-morgana/releases/tag/v0.1.0);
+the steps are in its notes. What it needs is a Qubes R4.3 machine with about
+6 GB of memory to spare. The other ways to set it up are in
+[gvpool's README](https://github.com/arkenoi/gvpool#installing).
 
 ## The parts
 
