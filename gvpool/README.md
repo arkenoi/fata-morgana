@@ -97,8 +97,8 @@ closed, its memory goes back after some seconds.
   `install.sh --session-mib` sets another limit.
 * What a browser has not used for a while is compressed, in memory; nothing of
   it is written to a disk. That about doubles what fits: ten tabs of large
-  sites, where it was four (see "What has been tested"). The qube's kernel has
-  to be 6.8 or newer for it.
+  sites instead of four or five (see "Tests"). The qube's kernel has to be 6.8
+  or newer for it.
 * A browser that waits has 400 MiB, and so has one that was just opened, until
   the rest has come. If there is none, dom0 says so. The browser goes on, but
   gets slow when it needs more, until something else is closed. Slow is no
@@ -462,10 +462,17 @@ stand-in for tor on the same machine:
 | first picture of a waiting browser after the handout | 9 ms |
 | page title after the first key of the address | 0.7 to 1.2 s |
 | answer to a resize | 4 to 20 ms |
-| memory of one browser, idle | about 370 to 400 MiB with one tab, 570 to 600 MiB with four (*) |
+| memory of a waiting browser | about 80 MiB, 340 before it is compressed |
 
-(*) 330 and 530 MiB were measured before each session got its own copy of the
-browser's data; the copy added 36 to 67 MiB in the pattern scenario on Xen.
+And with real sites, large ones, opened without tor:
+
+| | needs, with no limit and no compression | with the limit of 1200 MiB |
+|---|---|---|
+| 1 tab | 500 MiB | 400 MiB |
+| 3 tabs | 700 to 1050 MiB | 700 to 1100 MiB |
+| 6 tabs | 1100 to 1650 MiB | fits, partly compressed |
+| 10 tabs | about 2300 MiB | fits, half of it compressed; back to an old tab in 0.02 to 0.15 s |
+| 1 tab, after nine were closed | about 740 MiB | 440 to 480 MiB |
 
 From a click to the window, dom0's part comes on top: a disposable that was
 started in advance is resumed, or a new one starts, and qubes-guid has to start

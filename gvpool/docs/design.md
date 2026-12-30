@@ -143,11 +143,18 @@ seen must not get to a disk, so:
   in its log, and everything works as without compression.
 
 A session that is ready to wait is frozen and then compressed as a whole
-(`memory.reclaim`), which leaves about 105 MiB of 340.
+(`memory.reclaim`), which leaves about 80 MiB of 340.
 
-The browser is told that the computer has 1000 MiB (`--told-mib`; gVisor puts
-that into `/proc/meminfo`). Firefox starts fewer processes in advance then, and
-drops caches when little is left. Pages do not get to see the figure.
+zstd takes a fifth to a third less room than lz4 for this, and some more CPU time
+(a tenth over a whole run of ten tabs). `vm.page-cluster` is 0: otherwise each
+page that is needed again brings up to seven others back with it, which then
+stand uncompressed beside it. With the default of 3 up to 800 of the 1200 MiB
+were such pages, and half of the browsers with ten tabs were ended.
+
+The browser is told that the computer has 1400 MiB (`--told-mib`; gVisor puts
+that into `/proc/meminfo`), a sixth more than its limit. Firefox goes by that in
+how much it keeps. Told of 1000 or of 2200 it needed more in the end, with ten
+tabs on four machines. Pages do not get to see the figure.
 
 gvpoold looks each second whether a session is about to use up its memory
 (`nearly_full` in `cgroup.rs`), and has the relay put a warning before the
