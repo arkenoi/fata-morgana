@@ -465,7 +465,13 @@ and of the other qube; R4.3's `qfile-agent` and the code of `qfile-unpacker`
 have copied to and from a session without qrexec between them), the clipboard
 (tested up to the bridge, not through dom0), the newer list of SecureDrop's
 short names from securedrop.org itself (the test has a site and a key of its
-own), several monitors, suspend and resume, and all timings on real Xen.
+own), several monitors, and suspend and resume.
+
+On a second one, a laptop with R4.3 (2026-12-30): the backend had 1036, 2236,
+3436 and 4220 MiB with no window to three, and nothing was written to the swap
+file. Ten ordinary tabs stayed open in one window beside a second one; going to
+another tab took about a quarter of a second. A window was there 1.7 to 2 s
+after the click.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a
 stand-in for tor on the same machine:
@@ -490,8 +496,7 @@ And with real sites, large ones, opened without tor:
 
 From a click to the window, dom0's part comes on top: a disposable that was
 started in advance is resumed, or a new one starts, and qubes-guid has to start
-and connect. On the emulated Xen all of it takes 3 to 4 s, most of which is
-the emulation; what it is on real hardware is not known.
+and connect.
 
 `docs/design.md` describes how the parts work together.
 
