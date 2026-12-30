@@ -19,7 +19,7 @@ import unittest
 from fake_qubesd import Qubesd
 
 DOM0 = pathlib.Path(__file__).resolve().parent.parent / "dom0"
-TOOLS = "qvm-check qvm-create qvm-features qvm-kill qvm-ls qvm-prefs qvm-remove qvm-tags".split()
+TOOLS = "qvm-check qvm-create qvm-features qvm-kill qvm-ls qvm-prefs qvm-remove qvm-start qvm-tags".split()
 ARGS = ["--template", "gvp-template", "--tor", "sys-whonix"]
 
 
@@ -52,7 +52,7 @@ class InstallTest(unittest.TestCase):
         # what they do is up to Qubes; here only that they are called
         self.home = t / "home"
         menu = self.home / ".local/share/qubes-appmenus/gvp-template/apps.templates"
-        self.program("qvm-sync-appmenus", f"#!/bin/sh\necho sync $1 >> {t}/menu\nmkdir -p {menu}\ntouch {menu}/tor-browser.desktop\n")
+        self.program("qvm-sync-appmenus", f"#!/bin/sh\nqvm-check --quiet --running $1 || {{ echo not running >&2; exit 2; }}\necho sync $1 >> {t}/menu\nmkdir -p {menu}\ntouch {menu}/tor-browser.desktop\n")
         self.program("qvm-appmenus", f"#!/bin/sh\necho $* >> {t}/menu\n")
         self.program("qvm-shutdown", "#!/bin/sh\n")
         self.root = t / "root"
