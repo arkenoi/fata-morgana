@@ -36,7 +36,7 @@ def run(name, flags=(), seccomp=None, env=(), trace=False, timeout=400):
     if trace: cmd += ["--strace"]
     t = time.time()
     p = subprocess.Popen(cmd + ["run", "-bundle", d, name], stdin=subprocess.DEVNULL, stdout=open(d + "/out", "w"), stderr=subprocess.STDOUT)
-    time.sleep(8); hs = host_side()
+    time.sleep(5); hs = host_side()
     try: rc = p.wait(timeout)
     except subprocess.TimeoutExpired: rc = "timeout"; p.kill()
     subprocess.run([RUNSC, "--root", "/lab/run/state", "delete", "-force", name], capture_output=True)
@@ -55,10 +55,13 @@ def traced(d):
             if m: by[m[1]][m[2]] += 1
     return by
 subprocess.run(["runsc" if False else RUNSC, "--version"])
-d = run("trace", ["--directfs=false"], trace=True, timeout=1500)
+d = run("trace", ["--directfs=false"], env=["LAB_NOPROBE=1"], trace=True, timeout=1500)
 by = traced(d)
-json.dump({k: dict(v) for k, v in by.items()}, open(f"{OUT}/syscalls.json", "w"))
+json.dump({k: dict(v) for k, v in by.items()}, open(f"{OUT}/sys.json", "w"))
 if not by: subprocess.run(f"ls -la {d}/log; for f in {d}/log/*; do head -c 3000 $f; done > {OUT}/tracehead.txt", shell=True)
+skip = {"python3", "sh", "python3.13", "mkdir", "chmod", "sleep"}
+needed = {n for k, v in by.items() if k not in skip for n in v}
+json.dump(sorted(needed), open(f"{OUT}/needed.json", "w"))
 names = {n for v in by.values() for n in v if not n.startswith("sys_")}
 short = ["LAB_SHORT=1"]
 for i in range(3):
