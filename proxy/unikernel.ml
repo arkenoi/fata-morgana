@@ -49,11 +49,13 @@ let grant ~domid ~writable pages =
   List.iter2 (fun r p -> Export.grant_access ~domid ~writable r p) refs pages;
   List.map (fun r -> Int32.to_int (Gntref.to_int32 r)) refs
 
+exception No_memory
+
 let picture ~backend width height =
   let n = ((width * height * 4) + 4095) / 4096 in
   if Export.num_free_grants () < 2 * n then
     violation "%dx%d needs %d grants, there are %d" width height (2 * n) (Export.num_free_grants ());
-  let pages = Io_page.to_pages (Io_page.get n) in
+  let pages = try Io_page.to_pages (Io_page.get n) with Out_of_memory -> raise No_memory in
   List.iter (fun p -> Cstruct.memset (Io_page.to_cstruct p) 0) pages;
   grant ~domid:0 ~writable:false pages >>= fun for_dom0 ->
   grant ~domid:backend ~writable:true pages >|= fun for_backend -> { width; height; for_dom0; for_backend }
@@ -507,6 +509,7 @@ let rec browse_until t qrexec ~layout stop =
       | Violation s ->
           Log.err (fun f -> f "backend broke the protocol: %s" s);
           Lwt.return (Failed "the browser had to be stopped")
+      | No_memory -> Lwt.return (Failed "the screens need more memory than this proxy has; run install.sh again with --proxy-mib")
       | e -> Lwt.reraise e)
   >>= function
   | Not_there e when seconds () < stop ->
