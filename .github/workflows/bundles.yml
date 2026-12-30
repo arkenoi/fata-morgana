@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 env:
-  TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
+  TOR: 4250a80d482eaddfce86c54cf7f6fd4f57a2d993
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: bundles
@@ -93,18 +93,40 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 \
-            zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools
+            zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools \
+            clang lld llvm flex bison bc lz4 libelf-dev libssl-dev patch
           sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
           sudo curl -fsSL -o /usr/local/bin/opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux
           sudo chmod 755 /usr/local/bin/opam
-          (cd backend && cargo test --locked)
-          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
-          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,HOME env PATH="$PATH" ./build.sh
+          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen LINUX_TARBALL=$(ls ~/out/qtb/linux-*.tar.xz)
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,LINUX_TARBALL,HOME env PATH="$PATH" ./build.sh
           mkdir -p ~/out/gvp
-          sudo mv $GVP_BUILD/{cargo,gvisor,layer,gvp-proxy.xen,dist} ~/out/gvp/
+          sudo mv $GVP_BUILD/{cargo,gvisor,layer,gvp-proxy.xen,vmlinuz,dist} ~/out/gvp/
           sudo chown -R "$USER" ~/out
-          cat ~/out/gvp/dist/SHA256SUMS; ls -l ~/out/gvp/dist
+          cat ~/out/gvp/dist/{SHA256SUMS,release.txt}; ls -l ~/out/gvp/dist
       - uses: actions/upload-artifact@v4
         with: { name: bundles, path: ~/out/gvp/dist, retention-days: 1, compression-level: 0 }
       - uses: actions/cache/save@v4
         with: { path: ~/out/gvp, key: 'gvp-${{ github.run_id }}' }
+  # the installers, the policy, the manager, the daemon
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q --break-system-packages --target ~/py xcffib python-xlib pyyaml lxml setuptools
+          git clone -q --depth 1 -b v4.3.36 https://github.com/QubesOS/qubes-core-admin-client ~/admin-client
+          git clone -q --depth 1 -b v4.3.15 https://github.com/QubesOS/qubes-core-qrexec ~/qrexec
+          (cd ~/admin-client && PYTHONPATH=$HOME/py python3 setup.py -q egg_info)
+      - name: Installers and manager
+        working-directory: gvpool
+        run: |
+          export PYTHONPATH=$HOME/py:$HOME/admin-client:$HOME/qrexec; rc=0
+          sudo --preserve-env=PYTHONPATH python3 test/install.py || rc=1
+          python3 test/manager.py || rc=1
+          exit $rc
+      - name: The daemon
+        if: success() || failure()
+        working-directory: gvpool/backend
+        run: cargo test --locked && cargo clippy --locked
