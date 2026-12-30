@@ -12,14 +12,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: |
-          curl -fsSL -o opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux; chmod 755 opam; sudo mv opam /usr/local/bin/
-          sudo apt-get install -yq bubblewrap > /dev/null
-          opam init --disable-sandboxing --bare -n -y git+https://github.com/ocaml/opam-repository.git#f948af8079f381218a75ceaafcf9dc62dbd87889 > /dev/null
-          git clone -q --depth 1 -b claude/project-thread-fa7pgb https://github.com/arkenoi/qubes-mirage-tor tor
-          mkdir src
-          for p in tls.2.0.3 tls.2.0.4 asn1-combinators.0.3.2 asn1-combinators.0.3.3 tcpip.9.0.1 tcpip.9.0.2 xenstore.2.4.0 xenstore.2.4.1; do opam source --dir src/$p $p > /dev/null 2>&1 || echo "no source $p"; done
-          for p in tls:2.0.3:2.0.4:tls-2.0.3 asn1-combinators:0.3.2:0.3.3:asn1-combinators-0.3.2 tcpip:9.0.1:9.0.2:mirage-tcpip-9.0.1 xenstore:2.4.0:2.4.1:xenstore-2.4.0; do
-            IFS=: read -r n old new patch <<< "$p"
-            for v in $old $new; do echo "=== $n.$v with $patch"; patch --dry-run -p1 -d src/$n.$v < tor/patches/$patch.patch 2>&1 | grep -v "^checking" | tail -15 || true; done
-            echo "=== $n: $old to $new"; diff -ruN src/$n.$old src/$n.$new > /dev/null || diff -rq src/$n.$old src/$n.$new || true; diff -u src/$n.$old/CHANGES.md src/$n.$new/CHANGES.md | head -40 || true
-          done
+          c() { git clone -q --depth 1 -b "$2" "https://github.com/QubesOS/$1" "$1" 2>/dev/null || git clone -q --depth 1 "https://github.com/QubesOS/$1" "$1"; git -C "$1" log -1 --format="$1 %h %ad"; }
+          c qubes-core-admin release4.3; c qubes-linux-utils release4.3; c qubes-linux-kernel stable-6.18; c qubes-core-agent-linux release4.3; c qubes-core-admin-client release4.3
+          grep -rn "prohibit-start" --include=*.py --include=*.rst . | grep -v /tests/ | head -20
+          find qubes-linux-utils -path '*simple*' -type f | while read -r f; do echo "=== $f"; cat "$f"; done
+          echo "=== kernel spec"; grep -n -i "initramfs\|modules.img\|kernelopts\|busybox" qubes-linux-kernel/kernel.spec.in
+          echo "=== config"; cat qubes-linux-kernel/config-qubes
+          echo "=== agent"; ls qubes-core-agent-linux/vm-systemd; cat qubes-core-agent-linux/vm-systemd/mount-dirs.sh qubes-core-agent-linux/init/functions qubes-core-agent-linux/init/setup-rwdev.sh; grep -rn "dmroot\|xvdc\|xvdd" qubes-core-agent-linux qubes-core-admin/qubes qubes-core-admin/templates | grep -v /tests/ | head -30
