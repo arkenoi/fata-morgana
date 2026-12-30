@@ -1,0 +1,10 @@
+# Started by gvpool.service, so only in the backend qube. Qubes' own timer asks
+# dom0 for the time every six hours. A clock can go wrong by a second in that
+# time, and all browsers would show websites the same error.
+[Unit]
+Description=The browsers' clock follows dom0's
+
+[Timer]
+OnActiveSec=10min
+OnUnitActiveSec=10min
+Unit=qubes-sync-time.service

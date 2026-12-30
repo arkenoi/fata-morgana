@@ -248,7 +248,7 @@ What is weaker:
   people. This is an experiment that has run on one real Qubes system so far.
 * With the unikernel as tor qube, anonymity itself rests on an unreviewed
   tor client. Its traffic differs from that of C tor.
-* The browsers' clock is dom0's, which the backend asks for as every qube does:
+* The browsers' clock is dom0's, which the backend asks for every ten minutes:
   all your browsers show websites the same small error. Whonix sets a clock of
   its own, over Tor.
 * No Tor Browser updates by themselves: an old browser stays old until you
