@@ -30,7 +30,7 @@ be fast and convenient, and **it protects you less than Whonix does**;
     core-tor-u    Mirage unikernel, tor client, one for all browsers
 
 **It is an experiment.** Since 2026-12-30 it has run on one real Qubes system,
-with ordinary sites over the live Tor network. What has been tested, and where,
+with ordinary and onion sites over the live Tor network. What has been tested, and where,
 is under "Tests" below.
 
 ## What a session is
@@ -278,11 +278,11 @@ the emulated Xen crashed.
 to the checks on a real Qubes system.
 
 On one real Qubes R4.3 system (2026-12-30): installing, the start of the
-backend, opening the browser from the menu and ordinary sites, over the live
-Tor network, with a tor qube for each browser.
+backend, opening the browser from the menu, ordinary sites and onion sites over
+the live Tor network, the latter with one shared `core-tor-u`.
 
-Not tested on a real system yet: the installer making `core-tor-u`, onion
-sites, preloading, files to and from another qube (R4.3's
+Not tested on a real system yet: the installer making `core-tor-u`,
+preloading, files to and from another qube (R4.3's
 `qfile-agent` and the code of `qfile-unpacker` have copied to and from a session
 in both directions, without qrexec between them), the clipboard (tested up to
 the bridge, not through dom0), several monitors, suspend and resume, and all
