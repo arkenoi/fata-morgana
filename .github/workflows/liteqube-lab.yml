@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [try]
+        what: [nm, stock, try]
     steps:
       - uses: actions/checkout@v4
       - run: bash lab/host.sh ${{ matrix.what }}

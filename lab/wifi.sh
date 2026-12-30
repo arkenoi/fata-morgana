@@ -122,7 +122,7 @@ nm_cases() { # what NetworkManager does itself, with Liteqube's dispatcher scrip
     systemctl restart NetworkManager ; sleep 3
     strace -f -o "$P/strace-nm" -e status=failed -p "$(systemctl show -P MainPID NetworkManager)" 2>/dev/null &
     nmcli d set vsta managed yes
-    want "a new connection is saved" sh -c 'nmcli c add type ethernet ifname vsta con-name wired && ls /etc/NetworkManager/system-connections/wired.nmconnection'
+    want "a new connection is saved" sh -c 'nmcli c add type ethernet ifname vsta con-name wired ipv4.may-fail no && ls /etc/NetworkManager/system-connections/wired.nmconnection'
     want "wired DHCP" sh -c 'nmcli -w 30 c up wired && ping -c 1 -W 3 192.168.78.1'
     want "IPv6 address from the router's announcement" sh -c 'for _ in 1 2 3 4 5 6 7 8 9 10 ; do ip -6 addr show dev vsta | grep -q fd78: && exit 0 ; sleep 1 ; done ; ip addr show dev vsta ; exit 1'
     want "DNS server reaches resolv.conf" grep 192.168.78.1 /etc/resolv.conf ; ls -l /etc/resolv.conf /run/resolv.conf
