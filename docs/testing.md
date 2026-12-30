@@ -77,9 +77,10 @@ The installers, the manager and the policy need R4.3's Python packages
 `qubesadmin`, `qrexec`, `xcffib` and `Xlib` on `PYTHONPATH`, here from
 checkouts of the tags that dom0 has:
 
-    pip install --target ~/fm/py xcffib python-xlib pyyaml lxml
+    pip install --target ~/fm/py xcffib python-xlib pyyaml lxml setuptools
     git clone -b release4.3 https://github.com/QubesOS/qubes-core-admin-client ~/fm/admin-client
     git clone -b release4.3 https://github.com/QubesOS/qubes-core-qrexec ~/fm/qrexec
+    (cd ~/fm/admin-client && PYTHONPATH=~/fm/py python3 setup.py egg_info)    # its tools ask for their version
     export PYTHONPATH=$HOME/fm/py:$HOME/fm/admin-client:$HOME/fm/qrexec
     sudo --preserve-env=PYTHONPATH python3 test/install.py    # with the policy
     python3 test/manager.py

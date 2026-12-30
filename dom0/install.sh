@@ -216,7 +216,8 @@ set_feature "$GUI" appmenus-dispvm 1
 qvm-tags "$GUI" list "$TAG" > /dev/null 2>&1 || run qvm-tags "$GUI" add "$TAG"
 set_pref "$GUI" template_for_dispvms True
 if [ ! -e "$HOME/.local/share/qubes-appmenus/$TEMPLATE/apps.templates/tor-browser.desktop" ]; then
-    # fetches the shortcut from the template, for which that is started
+    # fetches the shortcut from the template, which has to run for that
+    running "$TEMPLATE" || run qvm-start "$TEMPLATE"
     run qvm-sync-appmenus "$TEMPLATE" || die "the shortcut could not be fetched from $TEMPLATE; run this again when it starts"
     run qvm-appmenus --update --force "$GUI" || true
     run qvm-shutdown "$TEMPLATE" || true
