@@ -33,7 +33,7 @@ jobs:
         with: { path: fata-morgana }
       - id: have
         uses: actions/cache@v4
-        with: { path: ~/out/kernel, key: backend-kernel-2 }
+        with: { path: ~/out/kernel, key: backend-kernel-3 }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
@@ -43,8 +43,8 @@ jobs:
           export QTB_BUILD=$HOME/kb HARNESS=$HOME/kh KTREE=$HOME/kt JOBS=$(nproc)
           mkdir -p $QTB_BUILD/dl ~/out/kernel; cp ~/out/qtb/linux-*.tar.xz $QTB_BUILD/dl/
           cd fata-morgana/qtb/test/xen-harness
-          printf 'CONFIG_%s=y\n' MEMCG CGROUP_PIDS CGROUP_SCHED FAIR_GROUP_SCHED CFS_BANDWIDTH SPARSEMEM_VMEMMAP MEMORY_HOTPLUG XEN_BALLOON_MEMORY_HOTPLUG >> harness.config
-          ./build-kernel.sh; grep -x "CONFIG_XEN_BALLOON_MEMORY_HOTPLUG=y" $KTREE/.config
+          printf 'CONFIG_%s=y\n' MEMCG CGROUP_PIDS CGROUP_SCHED FAIR_GROUP_SCHED CFS_BANDWIDTH SPARSEMEM_VMEMMAP MEMORY_HOTPLUG MEMORY_HOTREMOVE ZONE_DEVICE XEN_BALLOON_MEMORY_HOTPLUG XEN_UNPOPULATED_ALLOC >> harness.config   # the last three as in Qubes' kernel; without them opening a window sometimes waited seconds for the balloon driver
+          ./build-kernel.sh; for o in XEN_BALLOON_MEMORY_HOTPLUG XEN_UNPOPULATED_ALLOC; do grep -x "CONFIG_$o=y" $KTREE/.config; done
           cp $KTREE/vmlinux $KTREE/.config ~/out/kernel/; ls -l ~/out/kernel
   test:
     needs: kernel
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
-        with: { path: ~/out/kernel, key: backend-kernel-2, fail-on-cache-miss: true }
+        with: { path: ~/out/kernel, key: backend-kernel-3, fail-on-cache-miss: true }
       - name: Prepare
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
