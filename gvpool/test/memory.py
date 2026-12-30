@@ -67,7 +67,7 @@ def sample(g):
     return dict(t=round(time.monotonic() - begin, 1), current=int(open(g + "/memory.current").read()) / 1048576, peak=int(open(g + "/memory.peak").read()) / 1048576,
                 need=need, anon=m("anon"), shmem=m("shmem"), kernel=m("kernel"), tables=m("pagetables"), file=m("file") - m("shmem"),
                 swap=int(open(g + "/memory.swap.current").read()) / 1048576 if os.path.exists(g + "/memory.swap.current") else 0,
-                procs=len(open(g + "/cgroup.procs").read().split()), stall=stalled(g), cpu=words(g + "/cpu.stat")["usage_usec"] / 1e6, refault=s.get("workingset_refault_file", 0))
+                stays=m("swapcached"), zswapped=m("zswapped"), zswap=m("zswap"), procs=len(open(g + "/cgroup.procs").read().split()), stall=stalled(g), cpu=words(g + "/cpu.stat")["usage_usec"] / 1e6, refault=s.get("workingset_refault_file", 0))
 
 
 def stalled(g):
@@ -89,7 +89,7 @@ def show(name, g=None):
         except OSError:
             continue
         print(f"M {name:34} {os.path.basename(g):10} need {s['need']:6.0f} = anon {s['anon']:5.0f} + shmem {s['shmem']:5.0f} + kernel {s['kernel']:4.0f}"
-              f" (tables {s['tables']:3.0f}); file {s['file']:4.0f}, swap {s['swap']:4.0f}, all {s['current']:5.0f}, peak {s['peak']:5.0f}, procs {s['procs']:3}, stalled {s['stall']:.1f} s, cpu {s['cpu']:.0f} s", flush=True)
+              f" (tables {s['tables']:3.0f}); file {s['file']:4.0f}, swap {s['swap']:4.0f} ({s['zswapped']:.0f} in {s['zswap']:.0f}, {s['stays']:.0f} as it was), all {s['current']:5.0f}, peak {s['peak']:5.0f}, procs {s['procs']:3}, stalled {s['stall']:.1f} s, cpu {s['cpu']:.0f} s", flush=True)
 
 
 def parts(name, g):

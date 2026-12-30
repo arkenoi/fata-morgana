@@ -12,6 +12,8 @@ hole=/run/gvpool-swap
 device=$(losetup -f --show $hole)
 mkswap "$device" > /dev/null
 swapon -p 100 "$device"
-echo lz4 > $zswap/compressor || true      # else the kernel's own choice
+# A picture, once decoded, is what lz4 cannot make smaller, and zstd can by a
+# third or so. If the kernel has neither, it keeps its own choice.
+for c in zstd lz4; do echo $c > $zswap/compressor 2> /dev/null && break; done || true
 echo 50 > $zswap/max_pool_percent
 echo Y > $zswap/enabled

@@ -103,11 +103,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ten tabs within 1200 MiB, by what the browser is told that there is
-          - { what: tabs, set: a, options: '--compress --told-mib 1000|--compress --told-mib 1400|--compress --told-mib 2200' }
-          - { what: tabs, set: b, options: '--compress --told-mib 1400|--compress --told-mib 2200|--compress --told-mib 1000' }
-          - { what: tabs, set: c, options: '--compress --told-mib 2200|--compress --told-mib 1000|--compress --told-mib 1400' }
-          - { what: tabs, set: d, options: '--compress --told-mib 2200|--compress --told-mib 1400|--compress --told-mib 1000' }
+          # ten tabs within 1200 MiB, by what compresses them
+          - { what: tabs, set: a, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
+          - { what: tabs, set: b, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
+          - { what: tabs, set: c, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
+          - { what: tabs, set: d, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
+          - { what: start, set: zstd, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
     name: measure (${{ matrix.what }}, ${{ matrix.set }})
     steps:
       - uses: actions/checkout@v4
@@ -134,6 +135,7 @@ jobs:
           export GVP_BUILD=$HOME/out/gvp QTB_IMAGE=$HOME/out/qtb/qtb-root.img SHOTS=$HOME/shots
           IFS='|' read -ra all <<< '${{ matrix.options }}'
           for OPTIONS in "${all[@]}"; do
+            case $OPTIONS in lz4*|zstd*) echo ${OPTIONS%% *} | sudo tee /sys/module/zswap/parameters/compressor; OPTIONS=${OPTIONS#* } ;; esac
             export OPTIONS; [ ${{ matrix.what }} != six ] || OPTIONS+=' --session-mib 2600'
             echo "== $OPTIONS"
             sudo --preserve-env=GVP_BUILD,QTB_IMAGE,SHOTS,OPTIONS,HOME env PATH="$PATH" gvpool/test/local.sh memory ${{ matrix.what }}
