@@ -1,0 +1,47 @@
+# Measures Tor Browser in gVisor under different settings of the sandbox.
+name: lab
+on:
+  push:
+    branches: [claude/project-thread-fa7pgb]
+    paths: [.github/workflows/lab.yml, 'lab/**']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Browser, system, gVisor
+        run: |
+          set -eu
+          sudo mkdir -p /lab/root /lab/run /lab/gvisor; sudo chmod 755 /lab /lab/run
+          mkdir dl; cd dl
+          V=16.0.4; f=tor-browser-linux-x86_64-$V.tar.xz
+          for u in https://dist.torproject.org/torbrowser https://archive.torproject.org/tor-package-archive/torbrowser; do
+            curl -fsS -O $u/$V/$f && curl -fsS -O $u/$V/$f.asc && break; done
+          curl -fsS 'https://openpgpkey.torproject.org/.well-known/openpgpkey/torproject.org/hu/kounek7zrdx745qydx6p59t9mqjpuhdf?l=torbrowser' | gpg --import 2>&1 | tail -2
+          gpg --status-fd 1 --verify $f.asc $f 2>/dev/null | grep 'VALIDSIG.*EF6E286DDA85EA2A4BA7DE684E2C6E8793298290'
+          curl -fsS -O https://storage.googleapis.com/gvisor/releases/release/20261226.0/x86_64/gvisor.tar.zstd
+          echo "e6dac9fa577727c787cdbc8bfa720e186acd1e2a3f5c7772bacff555d5b92c1ebda102de45f68f252341e80b04f6086ae5a8ec2a8d5da84763628f833738850c  gvisor.tar.zstd" | sha512sum -c
+          sudo tar --zstd -C /lab/gvisor -xf gvisor.tar.zstd
+          docker build -t lab - <<'D'
+          FROM debian:trixie
+          RUN apt-get update -q && apt-get install -yq --no-install-recommends xvfb python3-minimal libpython3-stdlib libgtk-3-0t64 libasound2t64 libdbus-1-3 libxt6t64 libx11-xcb1 libpci3 libegl1 libgl1 libgl1-mesa-dri fonts-dejavu-core ca-certificates
+          D
+          id=$(docker create lab); docker export $id | sudo tar -C /lab/root -xf -
+          sudo tar -C /lab/root/opt -xJf $f --no-same-owner
+          sudo rm -rf /lab/root/opt/tor-browser/Browser/TorBrowser/Tor
+          sudo mkdir -p /lab/root/home/user/Downloads /lab/root/gvp/fb /lab/root/lab
+          cd ..; sudo cp lab/{inside.sh,net.py,drive.py,bench.html} /lab/root/lab/
+          sudo chmod -R go+rX /lab/root/opt /lab/root/lab
+          sudo chown -R $((1048576+1000)):$((1048576+1000)) /lab/root/home/user /lab/root/opt/tor-browser/Browser/TorBrowser/Data
+          uname -r; nproc
+      - name: Measure
+        run: sudo python3 lab/host.py
+      - name: Results
+        if: always()
+        run: |
+          sudo tar -C /lab -cJf r.tar.xz out
+          openssl cms -encrypt -binary -aes256 -outform DER -in r.tar.xz -out r.enc lab/cert.pem
+          echo BEGIN-R; base64 -w 200 r.enc; echo END-R

@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>wait</title><body><canvas id=c width=600 height=400></canvas><svg width=200 height=200><circle cx=50 cy=50 r=40 fill=red><animate attributeName=r from=10 to=40 dur=1s repeatCount=indefinite /></circle></svg><math><mi>x</mi></math><div id=d></div>
+<script>
+(async()=>{const r={},T=async(n,f)=>{const t=performance.now();let v;try{v=await f()}catch(e){v="ERR "+e}r[n]=[Math.round(performance.now()-t),v]};
+await T("js",()=>{let a=0;for(let k=0;k<3e8;k++)a=(a*31+k)|0;return a});
+await T("alloc",()=>{let a=[];for(let k=0;k<3e6;k++)a.push({k,s:"x"+k});return a.length});
+await T("dom",()=>{const d=document.getElementById("d");for(let k=0;k<20000;k++){const p=document.createElement("p");p.textContent="row "+k;d.append(p)}return document.body.offsetHeight>0});
+await T("canvas",()=>{const x=document.getElementById("c").getContext("2d");for(let k=0;k<3000;k++){x.fillStyle="hsl("+k%360+",80%,50%)";x.fillRect(k%600,k%400,60,60);x.fillText("Hello",k%600,k%400)}return 1});
+await T("wasm",async()=>{const b=new Uint8Array([0,97,115,109,1,0,0,0,1,7,1,96,2,127,127,1,127,3,2,1,0,7,7,1,3,97,100,100,0,0,10,9,1,7,0,32,0,32,1,106,11]);const m=await WebAssembly.instantiate(b);let s=0;for(let k=0;k<1e6;k++)s=m.instance.exports.add(s,k);return s});
+await T("webgl",()=>{const g=document.createElement("canvas").getContext("webgl");if(!g)return "none";const v=g.createShader(g.VERTEX_SHADER);g.shaderSource(v,"attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}");g.compileShader(v);const f=g.createShader(g.FRAGMENT_SHADER);g.shaderSource(f,"precision mediump float;void main(){gl_FragColor=vec4(gl_FragCoord.x/300.,.5,1,1);}");g.compileShader(f);const p=g.createProgram();g.attachShader(p,v);g.attachShader(p,f);g.linkProgram(p);g.useProgram(p);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);for(let k=0;k<50;k++)g.drawArrays(g.TRIANGLES,0,3);g.finish();return g.getError()});
+await T("worker",()=>new Promise((o,n)=>{const w=new Worker(URL.createObjectURL(new Blob(["onmessage=e=>{let a=0;for(let i=0;i<5e7;i++)a+=i;postMessage(a)}"])));w.onmessage=e=>o(e.data);w.onerror=e=>n(e.message);w.postMessage(1)}));
+await T("idb",()=>new Promise((o,n)=>{const q=indexedDB.open("a",1);q.onupgradeneeded=()=>q.result.createObjectStore("s");q.onerror=()=>n(q.error);q.onsuccess=()=>{const t=q.result.transaction("s","readwrite");for(let i=0;i<500;i++)t.objectStore("s").put("v".repeat(1000),i);t.oncomplete=()=>o(500)}}));
+await T("crypto",async()=>{let b=new Uint8Array(1e7);return (await crypto.subtle.digest("SHA-256",b)).byteLength});
+await T("audio",async()=>{const c=new OfflineAudioContext(1,44100,44100),o=c.createOscillator();o.connect(c.destination);o.start();return (await c.startRendering()).length});
+document.title=JSON.stringify(r)})();
+</script>
