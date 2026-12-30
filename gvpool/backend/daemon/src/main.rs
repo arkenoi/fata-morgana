@@ -195,6 +195,10 @@ const GIVE_UP: i32 = 75;
 
 /// How often to look whether dom0 has given the qube more memory.
 const MEMORY_INTERVAL: Duration = Duration::from_millis(100);
+/// How often to look whether a browser uses up its own, and how long that has
+/// to be over before its window stops saying so.
+const FULL_INTERVAL: Duration = Duration::from_secs(1);
+const FULL_OVER: u32 = 5;
 
 /// The next session is not started before the one that was given out has had
 /// this long to show its window, unless somebody waits for it.
@@ -401,7 +405,8 @@ impl Shared {
     /// Gives a session that is in use now its whole limit, as soon as the qube
     /// has the memory. The browser need not wait for that: until then it has
     /// what it had while it was waiting, and gets slow if it wants more.
-    pub fn lift_when_there(&'static self, s: &Session) {
+    /// After that, its window says so when it is about to use all of that.
+    pub fn lift_when_there(&'static self, s: &Session, desk: Desk) {
         let (id, dir, begin) = (s.id, s.cgroup().to_path_buf(), Instant::now());
         std::thread::spawn(move || while dir.exists() {
             let mut p = self.lock();
@@ -411,11 +416,29 @@ impl Shared {
                     p.lifted.push(id);
                     eprintln!("gvpoold: session {id} has all its memory after {:.1} s", begin.elapsed().as_secs_f32());
                 }
-                return;
+                drop(p);
+                return if self.o.limits { self.watch(id, &dir, &desk) };
             }
             drop(p);
             std::thread::sleep(MEMORY_INTERVAL);
         });
+    }
+
+    fn watch(&self, id: u64, dir: &std::path::Path, desk: &Desk) {
+        let (mut said, mut fine) = (false, 0);
+        while let Ok(full) = cgroup::Group::nearly_full(dir, self.o.cgroup.compress) {
+            fine = if full { 0 } else { fine + 1 };
+            if full != said && (full || fine >= FULL_OVER) {
+                if full {
+                    eprintln!("gvpoold: session {id} has nearly used up its memory");
+                }
+                if desk.send(desk::MEMORY, &u32::from(full).to_le_bytes(), &[]).is_err() {
+                    return;
+                }
+                said = full;
+            }
+            std::thread::sleep(FULL_INTERVAL);
+        }
     }
 
     /// After this there are no new browsers until the qube has been given up,
@@ -507,9 +530,10 @@ impl Shared {
                 }
             }
             if wanted && matches!(now, Place::Visitor) {
+                let warn = desk.try_clone()?;
                 match self.take() {
                     Ok(mut s) => {
-                        self.lift_when_there(&s);
+                        self.lift_when_there(&s, warn);
                         let r = s.hand_out(&self.o, desk);
                         *now = Place::Has(s);
                         r?;

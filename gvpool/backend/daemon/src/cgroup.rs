@@ -10,7 +10,7 @@ pub struct Parent {
     dir: PathBuf,
     limits: bool,
     /// see `Parent::compress`
-    compress: bool,
+    pub compress: bool,
 }
 
 pub struct Group {
@@ -125,6 +125,20 @@ impl Group {
         put(dir, "memory.high", "max")
     }
 
+    /// Is it about to get stuck, or to be ended? When what is not used is
+    /// compressed, the limit itself says little: there is room as long as a
+    /// good part is not compressed yet and the group does not wait for memory
+    /// all the time. Measured with test/memory.py.
+    pub fn nearly_full(dir: &Path, compress: bool) -> Result<bool> {
+        let read = |f: &str| fs::read_to_string(dir.join(f));
+        let number = |s: &str| s.trim().parse::<u64>().unwrap_or(u64::MAX);
+        let (max, now, stat) = (number(&read("memory.max")?), number(&read("memory.current")?), read("memory.stat")?);
+        let of = |k: &str| stat.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(' ')?.parse::<u64>().ok()).unwrap_or(0);
+        // a kernel may be without it
+        let stalled = read("memory.pressure").ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("full avg10=")?.split(' ').next()?.parse::<f32>().ok()));
+        Ok(full(max, now, of("anon") + of("shmem"), of("file") - of("shmem").min(of("file")), stalled.unwrap_or(0.0), compress))
+    }
+
     /// How many processes of the group its memory limit, or the qube's, has ended.
     pub fn oom_kills(&self) -> u64 {
         let text = fs::read_to_string(self.dir.join("memory.events")).unwrap_or_default();
@@ -148,5 +162,30 @@ impl Group {
             }
         }
         eprintln!("gvpoold: {} does not get empty", self.dir.display());
+    }
+}
+
+/// `used`: what is not compressed; `cache`: what can be dropped; `stalled`:
+/// percent of the last 10 seconds in which all processes waited for memory
+fn full(max: u64, now: u64, used: u64, cache: u64, stalled: f32, compress: bool) -> bool {
+    let percent = |n: u64| n as f32 * 100.0 / max as f32;
+    stalled >= 10.0 || if compress { percent(now) >= 95.0 && percent(used) < 45.0 } else { percent(now - cache.min(now)) >= 90.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::full;
+
+    #[test]
+    fn a_warning_comes_before_the_end() {
+        // measured: MiB of the limit, in use, not compressed; and the next tab
+        assert!(!full(1200, 1196, 573, 25, 2.0, true)); // went on
+        assert!(full(1200, 1200, 480, 25, 3.0, true)); // got stuck
+        assert!(full(1200, 1200, 815, 25, 90.0, true)); // a file that is too large
+        assert!(!full(900, 900, 466, 20, 1.0, true));
+        assert!(full(900, 889, 385, 20, 5.0, true));
+        assert!(!full(1200, 1037, 1010, 0, 0.0, false));
+        assert!(full(1200, 1196, 1166, 0, 0.0, false));
+        assert!(!full(1200, 1196, 900, 200, 0.0, false));
     }
 }

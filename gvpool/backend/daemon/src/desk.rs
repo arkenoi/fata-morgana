@@ -5,7 +5,8 @@
 //! place of this; ENDED: the session's side has closed.
 //! gvpoold -> relay: PAGES offset, with what to map them from; SESSION its
 //! first messages, with its socket and its frame buffer; REFUSED reason;
-//! ALARM: another session has broken out or tried to.
+//! ALARM: another session has broken out or tried to; MEMORY: this one's is
+//! nearly full (1), or not any more (0).
 
 use std::io::{Error, ErrorKind, Result};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -20,6 +21,7 @@ pub const PAGES: u8 = b'p';
 pub const SESSION: u8 = b's';
 pub const REFUSED: u8 = b'r';
 pub const ALARM: u8 = b'a';
+pub const MEMORY: u8 = b'm';
 
 const MAX_FDS: usize = 2;
 

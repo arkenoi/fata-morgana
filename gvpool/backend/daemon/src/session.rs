@@ -84,6 +84,11 @@ fn json(s: &str) -> String {
 }
 
 fn oci_config(o: &Opts, dir: &Path) -> String {
+    // Files are memory that cannot be compressed, as a rule. A download that is
+    // too large shall fail, not end the browser.
+    let files = format!(r#""size={}m""#, o.session_mib / 3);
+    let tmp = format!(r#""nosuid","nodev","noexec","mode=1777",{files}"#);
+    let home = format!(r#""nosuid","nodev","noexec","mode=0700","uid=1000","gid=1000",{files}"#);
     let mounts: &[(&str, &str, &str)] = &[
         ("/proc", "proc", ""),
         ("/dev", "tmpfs", r#""nosuid","noexec","mode=755""#),
@@ -91,9 +96,9 @@ fn oci_config(o: &Opts, dir: &Path) -> String {
         ("/dev/shm", "tmpfs", r#""nosuid","nodev","noexec","mode=1777""#),
         ("/sys", "sysfs", r#""ro""#),
         ("/run", "tmpfs", r#""nosuid","nodev","noexec","mode=1777""#),
-        ("/tmp", "tmpfs", r#""nosuid","nodev","noexec","mode=1777""#),
+        ("/tmp", "tmpfs", &tmp),
     ];
-    let private = PRIVATE.iter().map(|(_, to)| (*to, "tmpfs", r#""nosuid","nodev","noexec","mode=0700","uid=1000","gid=1000""#));
+    let private = PRIVATE.iter().map(|(_, to)| (*to, "tmpfs", home.as_str()));
     let copies: Vec<String> = PRIVATE.iter().map(|(from, to)| json(&format!("{from}:{to}"))).collect();
     let mounts: Vec<String> = mounts.iter().copied().chain(private)
         .map(|(d, t, opt)| format!(r#"{{"destination":{},"type":{t:?},"source":{t:?},"options":[{opt}]}}"#, json(d)))
