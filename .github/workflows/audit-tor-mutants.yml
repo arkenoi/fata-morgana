@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 env:
-  TOR: bc0aeed93cf9b4451d8a49171e4fce3663bbf7e3
+  TOR: b1bb49004c8bcdc9ee829380d8e42926766d628e
   DEBIAN_FRONTEND: noninteractive
 jobs:
   mutants:
@@ -82,7 +82,7 @@ jobs:
           echo "::group::as it is: everything passes"
           vendor || exit 1
           dune build ./$R ./$X 2>&1 | tail -n 60
-          ./_build/default/$R mux_onion control_newnym mux_yields onion_key_once onion_join_rate dns_onion_key > /tmp/base.log 2>&1 || { cat /tmp/base.log; exit 1; }
+          ./_build/default/$R mux_onion control_newnym mux_yields onion_key_once onion_join_rate dns_onion_key mux_stall mux_held onion_tables pow_users pow_parked_share > /tmp/base.log 2>&1 || { cat /tmp/base.log; exit 1; }
           tail -n 1 /tmp/base.log
           ./_build/default/$X > /tmp/base.log 2>&1 || { cat /tmp/base.log; exit 1; }
           tail -n 1 /tmp/base.log
@@ -106,7 +106,29 @@ jobs:
           try "bc0aeed: new joins without the limit for a qube's calls together" "onion_join_rate" $R onion_join_rate
           back $head
 
-          for m in "bc50aab:vchan_peer_page rexec_close_raises" "ef717e2:vchan_client_undo" "675a8e6:vchan_order" "ab71dbe:rexec_deadline rexec_call_cap" "75f896c:rexec_domid"; do
+          sed -i 's/t.t_held > held_floor \&\&/t.t_held > 0 \&\&/' unikernel/mux.ml
+          try "third set: a call is read only while it holds nothing" "mux_stall" $R mux_stall
+          back $head
+          sed -i 's/let goes k =$/let goes k = true ||/' tor/hs_pow.ml
+          try "third set: the oldest entry of a table goes, whoever it is of" "onion_tables" $R onion_tables
+          back $head
+          sed -i "s#let owner u = match String.rindex_opt.*#let owner u = u in#" tor/hs_pow.ml
+          try "third set: every call of a qube has a part of a table as a qube has" "onion_tables" $R onion_tables
+          back $head
+          sed -i -e 's/(if first then limit/(if first || true then limit/' -e 's/\[ user; owner \]/[ owner ]/' tor/client.ml
+          try "third set: proof-of-work places and turns by qube only" "pow_users" $R pow_users pow_parked_share
+          back $head
+
+          # at the head, where the stand-ins for the library without the patch build
+          if unapply 75f896c "patches scripts"; then
+            if vendor; then try "75f896c: the libraries without this change" "rexec_domid" $X; else echo "== NOT SHOWN, the libraries cannot be prepared: 75f896c"; bad=1; fi
+            if unapply ab71dbe "patches scripts"; then
+              if vendor; then try "ab71dbe and 75f896c: the libraries without these changes" "rexec_deadline rexec_call_cap rexec_domid" $X; else echo "== NOT SHOWN, the libraries cannot be prepared: ab71dbe"; bad=1; fi
+            fi
+          fi
+          back $head
+
+          for m in "bc50aab:vchan_peer_page rexec_close_raises" "ef717e2:vchan_client_undo" "675a8e6:vchan_order"; do
             c=${m%%:*}
             back $c
             unapply $c "patches scripts" || continue
