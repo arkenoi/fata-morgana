@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: a8b9bbe71acfaf35362592ad1014dbe9a132b22f
+  GVPOOL: 3f17ac2ae3929a36cb568d079bf33f452e831d47
   # the bundles to test, as bundles.yml printed them
   BACKEND_SHA: e33915f7dbae95f6a0b93d96fdad8f2332be5288a9e5651f652fda2762621097
   DOM0_SHA: 3b17cc84fcff9be8d83137d68883cbbbd92f4493fd4fb30bdc16b62766a6b137
@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern, xen-browser, xen-tor, memory-600-400]
+        what: [xen-pattern, xen-browser, xen-tor, memory-600-400, opening-times]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
@@ -124,6 +124,11 @@ jobs:
           # what the backend needs at idle: WAITING-RESERVE, with 200 MiB for the
           # system of a real template, which the bench does not have
           memory-600-400) s env GVP_FILL=200 WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1236 GVP_GROWN=2436 test/bench/run.sh --scenario browser || rc=1 ;;
+          # with today's size and the smaller one by turns, on one machine
+          opening-times) for n in 1 2 3 4; do
+              s env GVP_OPEN_ONLY=1 GVP_FILL=200 START_MEM=1645 GVP_GROWN=2845 test/bench/run.sh --scenario browser | sed 's/^/1645: /'
+              s env GVP_OPEN_ONLY=1 GVP_FILL=200 WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1236 GVP_GROWN=2436 test/bench/run.sh --scenario browser | sed 's/^/1236: /'
+            done || rc=1 ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
           esac
