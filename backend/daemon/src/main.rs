@@ -189,6 +189,8 @@ struct Count {
     /// those of them that want one now
     waiting: usize,
     active: usize,
+    /// a session that is being started (0 or 1)
+    starting: usize,
     /// those of the active ones that have got their whole limit
     lifted: usize,
     /// there is no memory for one more waiting session
@@ -213,8 +215,10 @@ impl Count {
     fn with_one_more(&self, ready: usize, o: &Opts) -> u64 {
         o.reserve_mib + self.lifted as u64 * o.session_mib + (self.active - self.lifted + ready + 1) as u64 * o.waiting_mib
     }
-    fn with_next_lifted(&self, o: &Opts) -> u64 {
-        o.reserve_mib + (self.lifted as u64 + 1) * o.session_mib
+    fn with_next_lifted(&self, ready: usize, o: &Opts) -> u64 {
+        // saturating: the session may have ended just now
+        let others = (self.active + ready + self.starting).saturating_sub(self.lifted + 1);
+        o.reserve_mib + (self.lifted as u64 + 1) * o.session_mib + others as u64 * o.waiting_mib
     }
 }
 
@@ -254,12 +258,15 @@ impl Shared {
                 std::thread::sleep(MEMORY_INTERVAL);
                 continue;
             }
+            p.count.starting = 1;
             drop(p);
             let t = Instant::now();
-            match Session::start(&self.o, next, &|| self.lock().count.waiting > 0) {
+            let started = Session::start(&self.o, next, &|| self.lock().count.waiting > 0);
+            let mut p = self.lock();
+            p.count.starting = 0;
+            match started {
                 Ok(s) => {
                     failures = 0;
-                    let mut p = self.lock();
                     if p.count.closing {
                         drop(p);
                         s.end();
@@ -270,6 +277,7 @@ impl Shared {
                     }
                 }
                 Err(e) => {
+                    drop(p);
                     failures += 1;
                     eprintln!("gvpoold: session {next}: {e}{}", if self.o.session_log.is_none() { " (see --session-log)" } else { "" });
                     std::thread::sleep(Duration::from_secs(1 << failures.min(5)));
@@ -334,7 +342,7 @@ impl Shared {
         let (id, dir, begin) = (s.id, s.cgroup().to_path_buf(), Instant::now());
         std::thread::spawn(move || while dir.exists() {
             let mut p = self.lock();
-            if self.o.fits(p.count.with_next_lifted(&self.o)) {
+            if self.o.fits(p.count.with_next_lifted(p.ready.len(), &self.o)) {
                 if !self.o.limits || cgroup::Group::lift(&dir).is_ok() {
                     p.count.lifted += 1;
                     p.lifted.push(id);
@@ -371,6 +379,9 @@ impl Shared {
                 Ok(st) if st.success() => std::process::exit(0),
                 r => eprintln!("gvpoold: {:?}: {r:?}", self.o.recycle),
             }
+            // The qube stays after all. systemd starts a new gvpoold in it,
+            // which takes proxies again and has its own last session.
+            std::process::exit(1);
         }
         self.changed.notify_all();
     }
@@ -400,7 +411,7 @@ fn run(o: Opts) -> Result<()> {
     // all sandboxes share; it stays.)
     let stale = |e: &std::fs::DirEntry, prefix: &str| e.file_name().to_string_lossy().starts_with(prefix);
     for e in std::fs::read_dir(&o.run)?.flatten().filter(|e| stale(e, "session-")) {
-        std::fs::remove_dir_all(e.path())?;
+        session::remove_dir(&e.path())?;
     }
     for e in std::fs::read_dir(o.run.join("runsc"))?.flatten().filter(|e| stale(e, "gvp-") || stale(e, "runsc-gvp-")) {
         std::fs::remove_file(e.path())?;
@@ -436,14 +447,22 @@ mod tests {
 
     #[test]
     fn memory_follows_the_sessions() {
-        let o = Opts::parse("--screen 800x600 --no-memory-limit".split(' ').map(String::from)).ok();
-        let Some(o) = o else { return }; // no cgroups here
+        let dir = std::env::temp_dir().join(format!("gvpoold-memory-{}", std::process::id())); // stands for a cgroup
+        let o = Opts::parse(["--screen", "800x600", "--no-memory-limit", "--cgroup", dir.to_str().unwrap()].map(String::from).into_iter());
+        std::fs::remove_dir_all(&dir).unwrap();
+        let o = o.unwrap();
         let mut c = Count::default();
         assert_eq!(c.with_one_more(0, &o), 700 + 700);
         c.active = 1; // given out, but the memory is not there yet
-        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 1200, 700 + 2 * 700));
-        c.lifted = 1;
-        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 2 * 1200, 700 + 1200 + 700));
+        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (700 + 1200, 700 + 2 * 700));
+        // the others keep what they have
+        assert_eq!(c.with_next_lifted(1, &o), 700 + 1200 + 700);
+        c.starting = 1;
+        assert_eq!(c.with_next_lifted(1, &o), 700 + 1200 + 2 * 700);
+        (c.starting, c.active) = (0, 2);
+        assert_eq!(c.with_next_lifted(0, &o), 700 + 1200 + 700);
+        (c.active, c.lifted) = (1, 1);
+        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (700 + 2 * 1200, 700 + 1200 + 700));
     }
 
     #[test]

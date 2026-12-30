@@ -79,7 +79,9 @@ closed, its memory goes back after some seconds.
   gives a small window that says so.
 * `gvpool-manager` needs `sudo` in dom0 without a password, as Qubes has it. Where
   there is none, `install.sh` gives the backend the whole 4.4 GiB, all the time.
-  Where only the manager does not run, a browser stays at 700 MiB.
+  Where only the manager does not run, a browser gets slow above 700 MiB. If it
+  takes more all the same and the backend has no more, the largest browser is
+  ended.
 
 ## Files
 
