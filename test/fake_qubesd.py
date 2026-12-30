@@ -104,7 +104,7 @@ class Qubesd:
     def property(self, name, prop):
         """(is default, type, value)"""
         vm = self.vms[name]
-        fixed = {"xid": ("int", vm["xid"]), "klass": ("str", vm["class"]), "name": ("str", name), "is_preload": ("bool", False)}
+        fixed = {"xid": ("int", vm["xid"]), "klass": ("str", vm["class"]), "name": ("str", name), "is_preload": ("bool", bool(vm.get("preload")))}
         if prop in fixed:
             return False, *fixed[prop]
         if prop not in DEFAULTS or (prop == "template" and prop not in vm["props"]):

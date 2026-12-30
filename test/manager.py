@@ -9,8 +9,10 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import os
+import socketserver
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -26,6 +28,30 @@ gm = importlib.util.module_from_spec(importlib.util.spec_from_loader("gvpool_man
 loader.exec_module(gm)
 
 
+class Qmemman(socketserver.UnixStreamServer):
+    """Speaks the protocol of Qubes' qmemman; `free`: MiB for other qubes."""
+
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            request = self.request.recv(1024).decode().strip()
+            self.server.requests.append(request)
+            self.server.busy = True
+            if ":" in request:
+                xid, size = map(int, request.split(":"))
+                self.server.set[xid] = size >> 20
+                ok = True
+            else:
+                ok = int(request) >> 20 <= self.server.free
+            self.request.sendall(b"OK\n" if ok else b"FAIL\n")
+            self.request.recv(1)
+            self.server.busy = False
+
+    def __init__(self, path):
+        super().__init__(path, self.Handler)
+        self.requests, self.set, self.free, self.busy = [], {}, 100000, False
+        threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+
+
 class ManagerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -35,6 +61,15 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         qubesadmin.config.QUBESD_RECONNECT_DELAY = 0.2
         self.qubesd = Qubesd(f"{d}/qubesd.sock", self.calls)
         self.qubesd.add("gvp-backend", klass="DispVM", gui="")
+        self.qubesd.vms["gvp-backend"]["props"].update(memory="1645", maxmem="4529")
+        self.qubesd.vms["gvp-backend"]["features"].update(
+            {"vm-config.gvp-sessions": "3", "vm-config.gvp-session-mib": "1200", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-pool": "1"})
+        self.qmemman = Qmemman(f"{d}/qmemman.sock")
+        gm.QMEMMAN, gm.SHRINK_DELAY, gm.MEMORY_RETRY = f"{d}/qmemman.sock", 0.1, 0.3
+        # "xl mem-set XID SIZEm" while qmemman is held, and "xl list XID"
+        self.real_root, gm.root = gm.root, self.root
+        self.static_max = 1645
+        self.told = []
         self.qubesd.add("work", klass="AppVM")
         self.qubesd.serve()
         self.monitors = ["1920 1080 0 0 340 190\n", "1280 1024 1920 0 300 240\n"]
@@ -44,12 +79,16 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.stop_manager()
         self.qubesd.stop_serving()
+        gm.root = self.real_root
+        self.qmemman.shutdown()
+        self.qmemman.server_close()
         gm.SHORT_LIFE = self.short_life
         self.dir.cleanup()
 
     def start_manager(self):
         app = qubesadmin.app.QubesLocal()
         self.manager = gm.Manager(app, monitors=lambda: self.monitors)
+        self.manager.memory.tell = self.told.append
         self.manager_task = asyncio.ensure_future(self.manager.run())
 
     async def stop_manager(self):
@@ -116,6 +155,94 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.qubesd.stop_serving()
         self.qubesd.vms["gvp-backend"].update(state="Halted", xid=-1)      # nobody hears of it
         self.qubesd.serve()
+        await self.runs(2)
+
+    def root(self, program, *args):
+        if program == "xenstore-write":
+            self.static_max = int(args[1]) >> 10
+            return ""
+        command, xid, *size = args
+        if command == "mem-set":
+            mib = int(size[0].rstrip("m"))
+            self.assertTrue(self.qmemman.busy)
+            self.assertLessEqual(mib, self.static_max)
+            self.qmemman.set[int(xid)] = mib
+        return f"Name ID Mem VCPUs\ngvp-backend {xid} {self.now()} 4\n"
+
+    def now(self):
+        return self.qmemman.set.get(self.qubesd.vms["gvp-backend"]["xid"], 1645)
+
+    async def size(self, mib):
+        await self.until(lambda: self.now() == mib)
+
+    def window(self, name, preload=False):
+        self.qubesd.add(name, klass="DispVM")
+        self.qubesd.vms[name]["props"]["template"] = "fata-morgana"
+        self.qubesd.vms[name]["preload"] = preload
+        self.qubesd.run(self.qubesd.start(name))
+
+    async def test_memory_follows_the_windows(self):
+        idle, one, two, three = 1645, 2845, 4045, 4529
+        self.start_manager()
+        await self.runs(1)
+        await self.size(idle)
+        self.window("disp1", preload=True)          # Qubes starts it in advance
+        await asyncio.sleep(0.3)
+        await self.size(idle)
+        self.qubesd.vms["disp1"]["preload"] = False
+        self.qubesd.event("disp1", "property-reset:is_preload", name="is_preload")
+        await self.size(one)
+        self.assertEqual(self.qmemman.requests[-1], str(1200 << 20))     # first the room
+        self.window("disp2")
+        await self.size(two)
+        self.window("disp3")
+        await self.size(three)
+        self.window("disp4")                        # is told that all are in use
+        await asyncio.sleep(0.3)
+        await self.size(three)
+        self.qubesd.stop("disp4", "disp3", "disp2")
+        await self.size(one)
+        self.qubesd.stop("disp1")
+        await self.size(idle)
+        self.qubesd.stop("gvp-backend")             # starts small again
+        await self.runs(2)
+        await self.size(idle)
+        self.assertEqual(self.told, [])
+
+    async def test_too_little_memory(self):
+        self.start_manager()
+        await self.runs(1)
+        await self.size(1645)
+        self.qmemman.free = 1000                    # enough for a browser, not for the next one
+        self.window("disp1")
+        await self.size(2145)
+        self.assertEqual(self.told, [])
+        self.qmemman.free = 0
+        self.window("disp2")
+        await self.until(lambda: self.told)
+        self.assertEqual(len(self.told), 1)
+        await self.size(2145)
+        self.qmemman.free = 3000                    # tried again without an event
+        await self.size(4045)
+
+    async def test_without_sudo(self):
+        def refused(*_args):
+            raise gm.subprocess.CalledProcessError(1, "sudo")
+        gm.root = refused
+        self.start_manager()
+        await self.runs(1)
+        self.window("disp1")
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.qmemman.requests, [])
+
+    async def test_without_qmemman(self):
+        gm.QMEMMAN += ".gone"
+        self.start_manager()
+        await self.runs(1)
+        self.window("disp1")
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.qmemman.set, {})
+        self.qubesd.stop("gvp-backend")
         await self.runs(2)
 
     def test_screen_size(self):

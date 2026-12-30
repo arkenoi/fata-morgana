@@ -30,7 +30,10 @@ pub struct Opts {
     pool: usize,
     max: usize,
     pub session_mib: u64,
+    /// what a session gets until it is in use
+    pub waiting_mib: u64,
     reserve_mib: u64,
+    limits: bool,
     pub root: PathBuf,
     pub run: PathBuf,
     pub runsc: PathBuf,
@@ -47,10 +50,13 @@ pub struct Opts {
 const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --screen WxH          size of dom0's screen
   --pool N              sessions kept waiting (1)
-  --session-mib N       memory limit of a session (1500)
+  --session-mib N       memory limit of a session (1200)
   --reserve-mib N       memory of the qube that is not for sessions (700)
+  --waiting-mib N       memory for a session until it is in use (700)
   --max N               sessions at the same time, waiting ones included (as
-                        many as the qube has memory for, and never more)
+                        many as the qube has memory for at the start). dom0 may
+                        change the qube's memory while it runs: a session is
+                        started, and gets its whole limit, when it is there
   --root DIR            root file system of the sessions (/usr/lib/gvpool/root)
   --run DIR             work directory, on tmpfs (/run/gvpool)
   --runsc FILE          gVisor (/usr/lib/gvpool/runsc)
@@ -72,17 +78,17 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1500, reserve_mib: 700, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 700, reserve_mib: 700, limits: true, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, recycle: vec![],
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
             cgroup: cgroup::Parent::default(),
         };
-        let (mut cg, mut limits) = (None::<PathBuf>, true);
+        let mut cg = None::<PathBuf>;
         let mut args = args;
         while let Some(a) = args.next() {
             if a == "--no-memory-limit" {
-                limits = false;
+                o.limits = false;
                 continue;
             }
             if a == "--tor-control" {
@@ -99,6 +105,7 @@ impl Opts {
                 "--pool" => o.pool = num()? as usize,
                 "--max" => o.max = num()? as usize,
                 "--session-mib" => o.session_mib = num()?.into(),
+                "--waiting-mib" => o.waiting_mib = num()?.into(),
                 "--reserve-mib" => o.reserve_mib = num()?.into(),
                 "--root" => o.root = v.into(),
                 "--run" => o.run = v.into(),
@@ -119,18 +126,25 @@ impl Opts {
         if o.tor_command.is_empty() || o.session_mib == 0 {
             return Err(USAGE.into());
         }
-        if limits {
-            o.max = sessions(mem_total_mib().map_err(|e| format!("/proc/meminfo: {e}"))?, o.reserve_mib, o.session_mib, o.max)?;
+        o.waiting_mib = o.waiting_mib.min(o.session_mib);
+        if o.limits && o.max == 0 {
+            o.max = sessions(mem_total_mib().map_err(|e| format!("/proc/meminfo: {e}"))?, o.reserve_mib, o.session_mib)?;
         } else if o.max == 0 {
             o.max = 3;
         }
         o.pool = o.pool.min(o.max);
         let cg = match &cg {
-            Some(d) => cgroup::Parent::at(d, limits),
-            None => cgroup::Parent::own(limits),
+            Some(d) => cgroup::Parent::at(d, o.limits),
+            None => cgroup::Parent::own(o.limits),
         };
         o.cgroup = cg.map_err(|e| format!("cgroup: {e}"))?;
         Ok(o)
+    }
+}
+
+impl Opts {
+    fn fits(&self, mib: u64) -> bool {
+        !self.limits || mem_total_mib().is_ok_and(|total| total >= mib)
     }
 }
 
@@ -141,27 +155,30 @@ fn mem_total_mib() -> Result<u64> {
 }
 
 /// How many sessions may exist at the same time, so that each can use its
-/// whole limit. `wanted`: 0 for as many as possible.
-fn sessions(total: u64, reserve: u64, each: u64, wanted: usize) -> std::result::Result<usize, String> {
-    let fit = (total.saturating_sub(reserve) / each) as usize;
-    if fit < wanted.max(1) {
-        return Err(format!(
-            "{} session(s) of {each} MiB and {reserve} MiB for the rest do not fit into {total} MiB; the qube needs {} MiB",
-            wanted.max(1), reserve + each * wanted.max(1) as u64
-        ));
+/// whole limit.
+fn sessions(total: u64, reserve: u64, each: u64) -> std::result::Result<usize, String> {
+    match total.saturating_sub(reserve) / each {
+        0 => Err(format!("a session of {each} MiB and {reserve} MiB for the rest do not fit into {total} MiB; the qube needs {} MiB", reserve + each)),
+        n => Ok(n as usize),
     }
-    Ok(if wanted == 0 { fit } else { wanted })
 }
+
+/// How often to look whether dom0 has given the qube more memory.
+const MEMORY_INTERVAL: Duration = Duration::from_millis(100);
 
 /// How long a proxy waits for the end of another's session when all are in
 /// use: closing one window and opening the next must work.
 const BUSY_AFTER: Duration = Duration::from_secs(5);
+/// The same while the qube has no memory for another session.
+const SHORT_AFTER: Duration = Duration::from_secs(15);
 /// From a proxy's connection to its ACTIVATE; it waits only for dom0.
 pub const PROXY_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct Pool {
     ready: VecDeque<Session>,
+    /// ids of the sessions in `Count::lifted`
+    lifted: Vec<u64>,
     count: Count,
 }
 
@@ -172,6 +189,10 @@ struct Count {
     /// those of them that want one now
     waiting: usize,
     active: usize,
+    /// those of the active ones that have got their whole limit
+    lifted: usize,
+    /// there is no memory for one more waiting session
+    short: bool,
     /// a session was in use
     used: bool,
     /// no more sessions: the qube is about to go
@@ -186,6 +207,14 @@ impl Count {
     }
     fn wants_more(&self, ready: usize, o: &Opts) -> bool {
         ready < o.pool.max(self.waiting) && ready + self.active < o.max && !self.closing
+    }
+    /// Memory for the qube with one more waiting session, or with one more
+    /// that has its whole limit. dom0's gvpool-manager calculates the same.
+    fn with_one_more(&self, ready: usize, o: &Opts) -> u64 {
+        o.reserve_mib + self.lifted as u64 * o.session_mib + (self.active - self.lifted + ready + 1) as u64 * o.waiting_mib
+    }
+    fn with_next_lifted(&self, o: &Opts) -> u64 {
+        o.reserve_mib + (self.lifted as u64 + 1) * o.session_mib
     }
 }
 
@@ -213,7 +242,19 @@ impl Shared {
         loop {
             let p = self.lock();
             let short = |p: &mut Pool| p.count.wants_more(p.ready.len(), &self.o);
-            drop(self.changed.wait_while(p, |p| !short(p)).unwrap());
+            let mut p = self.changed.wait_while(p, |p| !short(p)).unwrap();
+            let need = p.count.with_one_more(p.ready.len(), &self.o);
+            let was = p.count.short;
+            p.count.short = !self.o.fits(need);
+            if p.count.short {
+                if !was {
+                    eprintln!("gvpoold: waiting for memory for session {next}, {need} MiB in all");
+                }
+                drop(p);
+                std::thread::sleep(MEMORY_INTERVAL);
+                continue;
+            }
+            drop(p);
             let t = Instant::now();
             match Session::start(&self.o, next, &|| self.lock().count.waiting > 0) {
                 Ok(s) => {
@@ -272,9 +313,11 @@ impl Shared {
                 continue;
             }
             let full = p.count.active >= self.o.max;
+            let no_memory = p.count.short && begin.elapsed() >= SHORT_AFTER;
             let limit = if full { BUSY_AFTER } else { self.o.start_timeout * 2 };
             match limit.checked_sub(begin.elapsed()) {
-                Some(left) => p = self.changed.wait_timeout(p, left).unwrap().0,
+                _ if no_memory => break Err(Refusal::Busy),
+                Some(left) => p = self.changed.wait_timeout(p, left.min(Duration::from_secs(1))).unwrap().0,
                 None if full => break Err(Refusal::Busy),
                 None => break Err(Refusal::Other(Error::new(ErrorKind::TimedOut, "no session"))),
             }
@@ -284,12 +327,38 @@ impl Shared {
         got
     }
 
+    /// Gives a session that is in use now its whole limit, as soon as the qube
+    /// has the memory. The browser need not wait for that: until then it has
+    /// what it had while it was waiting, and gets slow if it wants more.
+    pub fn lift_when_there(&'static self, s: &Session) {
+        let (id, dir, begin) = (s.id, s.cgroup().to_path_buf(), Instant::now());
+        std::thread::spawn(move || while dir.exists() {
+            let mut p = self.lock();
+            if self.o.fits(p.count.with_next_lifted(&self.o)) {
+                if !self.o.limits || cgroup::Group::lift(&dir).is_ok() {
+                    p.count.lifted += 1;
+                    p.lifted.push(id);
+                    eprintln!("gvpoold: session {id} has all its memory after {:.1} s", begin.elapsed().as_secs_f32());
+                }
+                return;
+            }
+            drop(p);
+            std::thread::sleep(MEMORY_INTERVAL);
+        });
+    }
+
     /// Ends a used session and, if it was the last one, everything.
     pub fn done(&self, s: Session) {
-        eprintln!("gvpoold: session {} over", s.id);
+        let id = s.id;
+        eprintln!("gvpoold: session {id} over");
         s.end();
         let mut p = self.lock();
         p.count.active -= 1;
+        // its cgroup is gone, so it cannot be lifted any more
+        if let Some(i) = p.lifted.iter().position(|l| *l == id) {
+            p.lifted.swap_remove(i);
+            p.count.lifted -= 1;
+        }
         self.settle(p);
     }
 
@@ -359,12 +428,22 @@ mod tests {
 
     #[test]
     fn sessions_fit_into_memory() {
-        assert_eq!(sessions(3900, 700, 1500, 0), Ok(2));
-        assert_eq!(sessions(3699, 700, 1500, 0), Ok(1));
-        assert_eq!(sessions(3900, 700, 1500, 1), Ok(1));
-        assert!(sessions(3900, 700, 1500, 3).is_err());
-        assert!(sessions(2000, 700, 1500, 0).is_err());
-        assert!(sessions(500, 700, 1500, 0).is_err());
+        assert_eq!(sessions(3900, 700, 1500), Ok(2));
+        assert_eq!(sessions(3699, 700, 1500), Ok(1));
+        assert!(sessions(2000, 700, 1500).is_err());
+        assert!(sessions(500, 700, 1500).is_err());
+    }
+
+    #[test]
+    fn memory_follows_the_sessions() {
+        let o = Opts::parse("--screen 800x600 --no-memory-limit".split(' ').map(String::from)).ok();
+        let Some(o) = o else { return }; // no cgroups here
+        let mut c = Count::default();
+        assert_eq!(c.with_one_more(0, &o), 700 + 700);
+        c.active = 1; // given out, but the memory is not there yet
+        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 1200, 700 + 2 * 700));
+        c.lifted = 1;
+        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 2 * 1200, 700 + 1200 + 700));
     }
 
     #[test]
