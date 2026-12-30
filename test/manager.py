@@ -209,6 +209,27 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         await self.size(idle)
         self.assertEqual(self.told, [])
 
+    async def test_restarted_beside_open_windows(self):
+        """The backend is as large as an earlier manager has left it."""
+        self.qubesd.run(self.qubesd.start("gvp-backend"))
+        self.window("disp1")
+        self.window("disp2")
+        xid = self.qubesd.vms["gvp-backend"]["xid"]
+        self.start_manager()                        # it begins with the next await
+        idle, one, two = map(self.manager.memory.wanted, range(3))
+        self.qmemman.set[xid] = two - 3             # xl's figure is not exact
+        await self.until(lambda: self.qubesd.listeners)
+        await asyncio.sleep(0.5)
+        self.assertEqual(self.qmemman.requests, [])
+        self.qubesd.stop("disp2")
+        await self.size(one)
+        await self.stop_manager()
+        self.qubesd.stop("disp1")                   # nobody hears of it
+        self.start_manager()
+        await self.size(idle)
+        self.assertEqual(self.qmemman.requests, [f"{xid}:{one << 20}", f"{xid}:{idle << 20}"])
+        self.assertEqual(self.told, [])
+
     async def test_too_little_memory(self):
         self.start_manager()
         await self.runs(1)

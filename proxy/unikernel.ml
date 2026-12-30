@@ -206,10 +206,9 @@ let bridge_message t picture (ty, body) =
     t.size <- Some (w, h);
     if not t.shown then show t (w, h)
     else
-      (* The answer to a CONFIGURE of dom0's daemon repeats its position;
-         the browser itself has no say in that. *)
-      let x, y = if u32 body 4 = 1 then (t.x, t.y) else (i32 body 0, i32 body 1) in
-      to_gui t configure (words [ x; y; w; h; 0 ]))
+      (* The position is always the last one of dom0's daemon: it waits for
+         that as an answer, and the browser has no say in it. *)
+      to_gui t configure (words [ t.x; t.y; w; h; 0 ]))
   else if ty = wmname then (
     exact 128;
     let s = match String.index_opt body '\000' with Some i -> String.sub body 0 i | None -> String.sub body 0 127 in

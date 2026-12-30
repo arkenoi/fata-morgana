@@ -67,6 +67,11 @@ def root(*args):
     return subprocess.run([*ROOT, *args], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=30, text=True).stdout
 
 
+def listed(xid):
+    """The qube's size in MiB, for xl; some less or more than what was set."""
+    return int(root("xl", "list", xid).splitlines()[-1].split()[2])
+
+
 def set_size(xid, size, now):
     """Takes some seconds. False: there is not enough memory.
 
@@ -88,7 +93,7 @@ def set_size(xid, size, now):
         root("xenstore-write", f"/local/domain/{xid}/memory/static-max", str(size << 10))
         root("xl", "mem-set", xid, f"{size}m")
         end = time.monotonic() + GROW_TIME
-        while int(root("xl", "list", xid).splitlines()[-1].split()[2]) < size - 2 * QMEMMAN_OFFSET:
+        while listed(xid) < size - 2 * QMEMMAN_OFFSET:
             if time.monotonic() > end:
                 log.warning("the backend grows slowly")
                 break
@@ -117,7 +122,7 @@ class Memory:
     def __init__(self, app, vm, tell=notify):
         self.app, self.vm, self.tell = app, vm, tell
         self.look = asyncio.Event()
-        self.size = None        # MiB, as set last; None: it has just started
+        self.size = None        # MiB, as set last; None: not known yet
         self.told = False
 
     def get(self, vm, name):
@@ -154,10 +159,14 @@ class Memory:
             retry = None
             try:
                 xid = self.get(BACKEND, "xid")
-                if not self.size:
-                    root("xl", "list", xid)     # is it possible at all?
-                now = self.size or int(self.get(BACKEND, "memory"))
                 size = self.wanted(self.windows())
+                now = self.size
+                if not now:
+                    # It has just started, or this program has, and windows are
+                    # open or were closed meanwhile. Fails if xl is not allowed.
+                    start = int(self.get(BACKEND, "memory"))
+                    now = max(start, listed(xid))
+                    now = next((mib for mib in (start, size) if abs(now - mib) <= 2 * QMEMMAN_OFFSET), now)
                 if size < now and self.size:
                     await asyncio.sleep(SHRINK_DELAY)
                     size = self.wanted(self.windows())
@@ -172,7 +181,7 @@ class Memory:
                             retry = MEMORY_RETRY
                 if size != now:
                     log.info("backend: %d MiB", size)
-                    self.size = size
+                self.size = size
                 if size >= least:
                     self.told = False
                 elif not self.told:

@@ -55,6 +55,12 @@ fn main() -> Result<()> {
                 _ => return get(&format!("/failed-{i}-{sum}")),
             }
         }
+        // The directory for the frame buffer has room for that and no more.
+        let mut fb = std::fs::File::create("/gvp/fb/x")?;
+        if (0..64).all(|_| fb.write_all(&[1; 1 << 20]).is_ok()) {
+            return get("/failed-fb");
+        }
+        std::fs::remove_file("/gvp/fb/x")?;
         get(&format!("/ok-{sum}"))?;
         while !get("/eat").is_ok_and(|n| n > 0) {
             while !get("/again").is_ok_and(|n| n > 0) {

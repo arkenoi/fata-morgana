@@ -16,6 +16,7 @@ memory_now waiting
 if [ -n "${GVP_GROWN:-}" ]; then set_mib "$GVP_GROWN" & fi
 hand_out gvp-proxy-1; check window-1 $?
 memory_now opened
+if [ -n "${GVP_OPEN_ONLY:-}" ]; then summary; return; fi
 w1=$window
 [ -n "$w1" ] || { xl dmesg | tail -20; return 1; }
 sleep 5

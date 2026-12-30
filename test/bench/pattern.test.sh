@@ -73,6 +73,12 @@ qrun root 'for s in 1 2; do for p in $(cat /sys/fs/cgroup/gvpool/session-$s/cgro
 awk '$3 != "runsc" { n[$2]++; if ($4 < 1048576 || ($4 in of && of[$4] != $2)) bad = 1; of[$4] = $2 }
     END { exit bad || !n[1] || !n[2] }' "$BLOG/users.txt"; check own-users-per-sandbox $?
 
+# The qube's OOM killer takes a browser before anything else, and never gvpoold.
+# shellcheck disable=SC2016
+qrun root 'cd /sys/fs/cgroup/gvpool; for g in daemon session-1 session-2; do
+    echo $g $(for p in $(cat $g/cgroup.procs); do cat /proc/$p/oom_score_adj; done | sort -u); done' < /dev/null > "$BLOG/oom.txt" 2>&1
+[ "$(cat "$BLOG/oom.txt")" = "$(printf 'daemon -900\nsession-1 0\nsession-2 0')" ]; check oom-score $? "$(tr '\n' ' ' < "$BLOG/oom.txt")"
+
 # dom0's GUI daemon is restarted: the window comes back with its picture
 id=$(xl domid gvp-proxy-1)
 GUEST_NAME=gvp-proxy-1 e2e_guid_stop "$id"; check guid-stops $?
