@@ -26,6 +26,7 @@ F() { ssh-keygen -lf /srv/$1.pub | cut -d' ' -f2 ; }
 sshd_on good/ed25519 good/rsa
 no_ ; remote $C ; want "first connection asks with the right fingerprint" grep -qF "$(F good/ed25519)" /tmp/zenity
 want "a no does not connect" sh -c '! grep -q viewer: /tmp/messages' ; want "and is not remembered" test ! -e $KNOWN
+echo 1 >/tmp/noscreen ; remote $C ; want "nobody logged in: no question, no connection" sh -c '! test -s /tmp/zenity && ! grep -q viewer: /tmp/messages' ; rm /tmp/noscreen
 yes_ ; remote $C ; want "a yes connects through the tunnel" saw ; cat $KNOWN
 : >/tmp/sshd.log
 remote $C ; want "the second time connects" saw ; want "without a question" test ! -s /tmp/zenity

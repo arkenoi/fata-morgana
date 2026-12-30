@@ -16,7 +16,7 @@ connected() { grep -q 'client: 124' /tmp/messages ; }
 noclient() { ! grep -q client: /tmp/messages ; }
 C="rdp remote@127.0.0.1:3390"
 server good
-no_ ; remote $C ; want "first connection asks" grep -q 'First connection to the RDP server 127.0.0.1:3390' /tmp/zenity ; cat /tmp/zenity
+no_ ; remote $C ; want "first connection asks" grep -q 'RDP server 127.0.0.1:3390 for the first time' /tmp/zenity ; cat /tmp/zenity
 want "a no does not connect" noclient ; want "and is not remembered" test ! -e $KNOWN
 yes_ ; remote $C ; want "a yes connects" connected ; tail -5 /tmp/client.log ; cat $KNOWN
 CRT=$(find /srv/good -name '*.crt' | head -1) ; want "the fingerprint is the certificate's" grep -qi "$(openssl x509 -in "$CRT" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d :)" $KNOWN
@@ -43,7 +43,7 @@ printf 'Port 2222\nUsePAM no\nStrictModes no\nHostKey /srv/ssh/key\n' >/srv/sshd
 # another address than the tunnel's own end
 HOME=/srv/good DISPLAY=:8 freerdp-shadow-cli3 /bind-address:127.0.0.2 /port:3390 /sam-file:/tmp/sam /sec:nla >/tmp/shadow.log 2>&1 & sleep 4
 rm -f $KNOWN ; remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390
-want "asks about both and connects" connected ; cat $KNOWN ; want "two questions" test "$(grep -c 'First connection' /tmp/zenity)" = 2
+want "asks about both and connects" connected ; cat $KNOWN ; want "two questions" test "$(grep -c 'for the first time' /tmp/zenity)" = 2
 sleep 1 ; ps -u user -o pid,stat,args | tee -a /tmp/out ; want "no tunnel is left" sh -c '! ps -u user -o stat=,comm= | grep -v ^Z | grep -q "ssh$"'  # Z: ended, but this container has no init that collects them
 remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390 ; want "the second time without a question" sh -c 'grep -q "client: 124" /tmp/messages && ! test -s /tmp/zenity'
 echo "failures: $FAILS" ; [ $FAILS = 0 ]
