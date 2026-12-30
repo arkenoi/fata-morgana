@@ -18,7 +18,15 @@ set -euo pipefail
 URL=$1
 
 shot() {   # shot NAME: what the screen shows now
-    xwd -root -silent | convert xwd:- "$QTB_OUT/ui-$1.png"
+    # xwd asks for every window on the screen, one after the other, and ends
+    # with BadWindow when one of them, a menu or a notice, goes meanwhile.
+    local i
+    for i in 1 2 3 4 5; do
+        ! xwd -root -silent -out "$QTB_OUT/last.xwd" || break
+        [ "$i" != 5 ] || return 1
+        sleep 0.3
+    done
+    convert "xwd:$QTB_OUT/last.xwd" "$QTB_OUT/ui-$1.png"
 }
 
 key() {
