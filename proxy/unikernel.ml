@@ -152,7 +152,7 @@ let show t (w, h) =
         [
           (create, words [ t.x; t.y; w; h; 0; 0 ]);
           (wmclass, field 64 "tor-browser" ^ field 64 "Navigator");
-          (wmname, field 128 t.title);
+          (wmname, window_title t.title);
           (* PMinSize, PMaxSize *)
           (window_hints, words [ 16 lor 32; min_width; min_height; p.width; p.height; 0; 0; 0; 0 ]);
           (* The whole picture whatever the window's size: dom0 shows its
@@ -253,7 +253,7 @@ let bridge_message t picture (ty, body) =
     exact 128;
     let s = match String.index_opt body '\000' with Some i -> String.sub body 0 i | None -> String.sub body 0 127 in
     t.title <- String.map (fun c -> if c < ' ' || c = '\127' then ' ' else c) s;
-    if t.shown then to_gui t wmname (field 128 t.title) else Lwt.return_unit)
+    if t.shown then to_gui t wmname (window_title t.title) else Lwt.return_unit)
   else if ty = cursor then (
     exact 4;
     let c = u32 body 0 in

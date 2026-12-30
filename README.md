@@ -71,6 +71,9 @@ backend is started again from its template, and everything is as before.
 When there can be no further browser, a small empty window says why in its
 title.
 
+The title of every window begins with "[FM]". The proxy puts it there, so the
+browser can neither change it nor leave it out.
+
 ## Memory
 
 The backend is as large as the browsers need. With the default of three:
