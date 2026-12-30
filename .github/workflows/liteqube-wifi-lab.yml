@@ -1,0 +1,18 @@
+# Throwaway lab, not for main: Liteqube's WiFi calls for the tray icons, in a Debian 13 virtual machine with simulated radios.
+name: liteqube-wifi-lab
+on:
+  push:
+    branches: [claude/project-thread-58imkm]
+    paths: [lab/**, .github/workflows/liteqube-wifi-lab.yml]
+permissions:
+  contents: read
+concurrency:
+  group: liteqube-wifi-lab
+  cancel-in-progress: true
+jobs:
+  vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash lab/host.sh wifi
