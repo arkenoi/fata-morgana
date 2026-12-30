@@ -240,6 +240,9 @@ What is weaker:
   people. This is an experiment that has run on one real Qubes system so far.
 * With the unikernel as tor qube, anonymity itself rests on an unreviewed
   tor client. Its traffic differs from that of C tor.
+* The browsers' clock is dom0's, which the backend asks for as every qube does:
+  all your browsers show websites the same small error. Whonix sets a clock of
+  its own, over Tor.
 * No Tor Browser updates by themselves: an old browser stays old until you
   build new bundles.
 
@@ -258,7 +261,8 @@ This project is not connected with Whonix or the Tor Project.
 * The backend cannot reach dom0's GUI daemon. A proxy reads its messages,
   checks each and writes new ones. It never looks at the picture.
 * The backend has no network. Its only way out is the policy's single line to
-  the tor qube, and a waiting session does not have even that.
+  the tor qube, and a waiting session does not have even that. Besides that it
+  may only ask dom0 for the time.
 * The proxies are OCaml without an operating system. They hold no secrets and
   see what is typed into their own browser, nothing else.
 

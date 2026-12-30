@@ -342,6 +342,10 @@ class PolicyTest(unittest.TestCase):
             policy.evaluate(Request("qtb.SocksMux", "+again", "gvp-backend", "@default", system_info=info))
         self.assertFalse(denied.exception.notify)       # no pop-up every few seconds
         info["domains"]["sys-whonix"]["power_state"] = "Running"
+        # the agent's qubes-sync-time.service; a proxy has no clock to set
+        self.assertEqual(ask("gvp-backend", "qubes.GetDate", "@default", "+nanoseconds"), "dom0")
+        self.assertEqual(ask("gvp-backend", "qubes.GetDate", "work", "+nanoseconds"), "deny")
+        self.assertEqual(ask("gvp-proxy-1", "qubes.GetDate", "@default", "+nanoseconds"), "deny")
         self.assertEqual(ask("gvp-proxy-1", "qubes.ClipboardPaste", "work"), "AskResolution")
         for source in ("gvp-proxy-1", "gvp-backend"):
             for target in ("@default", "work", "dom0", "@adminvm", "sys-whonix", "gvp-proxy-2", "gvp-backend"):
