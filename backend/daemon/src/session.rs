@@ -209,6 +209,7 @@ impl Session {
         match s.prepare(o.start_timeout, urgent) {
             Ok(()) => Ok(s),
             Err(e) => {
+                s.broken(Duration::from_millis(500)); // says so
                 s.end();
                 Err(e)
             }

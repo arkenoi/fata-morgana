@@ -17,6 +17,7 @@ use std::net::Shutdown;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
+use std::mem::ManuallyDrop;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -31,6 +32,9 @@ const DESK: RawFd = 3;
 const PROXY: RawFd = 4;
 /// more than a session can have said before it was handed out
 pub const MAX_WINDOW: usize = 200_000;
+
+/// bytes that failed() says at most
+pub const MAX_WHY: usize = 300;
 
 /// Stands before the titles of the others after an ALARM.
 const ALARM: &str = "CLOSE THIS: another browser was attacked - ";
@@ -52,7 +56,7 @@ pub fn start(o: &Opts, number: u64, proxy: UnixStream) -> Result<(Child, Desk)> 
     let map = format!("0 {} 2\n", confine::id(confine::RELAYS, number));
     let fds = [theirs.as_raw_fd(), proxy.as_raw_fd()];
     let mut cmd = Command::new("/proc/self/exe");
-    cmd.arg(ROLE).arg(format!("{}x{}", o.width, o.height)).arg(o.run.join("empty")).env_clear().stdin(Stdio::null()).stdout(Stdio::null());
+    cmd.arg(ROLE).arg(format!("{}x{}", o.width, o.height)).arg(o.run.join("empty")).env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     unsafe {
         cmd.pre_exec(move || {
             let high = fds.map(|f| libc::fcntl(f, libc::F_DUPFD_CLOEXEC, 10));
@@ -84,10 +88,19 @@ fn lock(empty: &str) -> Result<()> {
     if ok { confine::only(&CALLS) } else { Err(Error::last_os_error()) }
 }
 
+/// The last words, by way of gvpoold: a relay writes to no file and no log.
+pub fn failed(why: &str) {
+    let desk = ManuallyDrop::new(Desk::new(unsafe { OwnedFd::from_raw_fd(DESK) }));
+    let _ = desk.send(desk::FAILED, &why.as_bytes()[..why.len().min(MAX_WHY)], &[]);
+}
+
 /// `gvpoold relay WxH EMPTY-DIRECTORY`
 pub fn main(size: &str, empty: &str) -> Result<()> {
+    std::panic::set_hook(Box::new(|p| failed(&p.to_string())));
     let (w, h) = size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).ok_or(ErrorKind::InvalidInput)?;
-    let (desk, proxy) = unsafe { (Desk::new(OwnedFd::from_raw_fd(DESK)), UnixStream::from_raw_fd(PROXY)) };
+    // the desk stays open to the end, for failed()
+    let desk = ManuallyDrop::new(Desk::new(unsafe { OwnedFd::from_raw_fd(DESK) }));
+    let proxy = unsafe { UnixStream::from_raw_fd(PROXY) };
     // They were set for the exec; none of these is for anybody else.
     for fd in [DESK, PROXY] {
         unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
@@ -111,7 +124,7 @@ enum End {
 }
 
 struct Relay {
-    desk: Desk,
+    desk: ManuallyDrop<Desk>,
     proxy: UnixStream,
     w: u32,
     h: u32,

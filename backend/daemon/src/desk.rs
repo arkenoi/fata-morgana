@@ -14,6 +14,8 @@ pub const GRANTED: u8 = b'g';
 pub const WANTED: u8 = b'w';
 pub const RENEW: u8 = b'n';
 pub const ENDED: u8 = b'e';
+/// why the relay ends, in words
+pub const FAILED: u8 = b'f';
 pub const PAGES: u8 = b'p';
 pub const SESSION: u8 = b's';
 pub const REFUSED: u8 = b'r';

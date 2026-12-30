@@ -422,7 +422,7 @@ impl Shared {
         let mut now = Place::Visitor;
         let r = relay::start(&self.o, number, proxy).and_then(|(mut child, desk)| {
             let mine = desk.try_clone().map(|d| self.lock().desks.push((number, d)));
-            let r = mine.and_then(|()| self.attend(&desk, &mut now));
+            let r = mine.and_then(|()| self.attend(number, &desk, &mut now));
             self.lock().desks.retain(|(n, _)| *n != number);
             let own = child.try_wait();
             let _ = child.kill();
@@ -444,14 +444,14 @@ impl Shared {
     }
 
     /// What the relay asks for.
-    fn attend(&'static self, desk: &Desk, now: &mut Place) -> Result<()> {
+    fn attend(&'static self, number: u64, desk: &Desk, now: &mut Place) -> Result<()> {
         let (w, h) = (self.o.width, self.o.height);
         let (mut granted, mut wanted) = (false, false);
         let begin = Instant::now();
         let out_of_turn = || Error::new(ErrorKind::InvalidData, "a relay asked out of turn");
         loop {
             desk.timeout(if wanted { Duration::ZERO } else { PROXY_TIMEOUT.saturating_sub(begin.elapsed()).max(Duration::from_millis(1)) })?;
-            let Some(p) = desk.recv(4 * (1 + surface::pages(w, h)))? else { return Ok(()) };
+            let Some(p) = desk.recv(relay::MAX_WHY.max(4 * (1 + surface::pages(w, h))))? else { return Ok(()) };
             let old = if matches!(p.ty, desk::RENEW | desk::ENDED) { std::mem::replace(now, Place::Gone) } else { Place::Gone };
             match (p.ty, old) {
                 (desk::GRANTED, _) if !granted => {
@@ -465,6 +465,10 @@ impl Shared {
                     granted = true;
                 }
                 (desk::WANTED, _) if granted && !wanted => wanted = true,
+                (desk::FAILED, _) => {
+                    eprintln!("gvpoold: relay {number}: {}", String::from_utf8_lossy(&p.body[..p.body.len().min(relay::MAX_WHY)]).escape_debug());
+                    return Ok(());
+                }
                 (desk::RENEW, Place::Has(old)) => {
                     eprintln!("gvpoold: session {} asks for a new one in its place", old.id);
                     // as a new proxy first, so that this is not the last session
@@ -544,7 +548,7 @@ fn main() {
     if let [_, role, size, empty] = &args[..] {
         if role == relay::ROLE {
             if let Err(e) = relay::main(size, empty) {
-                eprintln!("gvpoold: proxy: {e}");
+                relay::failed(&e.to_string());
                 std::process::exit(1);
             }
             return;
