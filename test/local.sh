@@ -24,25 +24,27 @@ esac
 shift || true
 
 W=$(mktemp -d /run/gvp-test.XXXXXX)
+# /run may be mounted noexec, and then no program of an image there can be mapped
+mount -t tmpfs -o nosuid,nodev,exec,mode=0711 gvp-test "$W"
 group=$W/cg/gvpool-${W##*.}
 pids=() unit='' programs=$W
 # shellcheck disable=SC2317
 end() {
+    # first: what waits for its end is a job of this shell too
+    [ -z "$unit" ] || systemctl stop "$unit"
     [ -n "$unit" ] || pkill -KILL -u $ID -f "^$GVPOOLD .*$W/" || true
     [ ${#pids[@]} = 0 ] || kill "${pids[@]}" 2> /dev/null || true
     wait || true
     for g in "$group"/session-*/cgroup.kill; do [ ! -e "$g" ] || echo 1 > "$g"; done
     sleep 0.5
     find "$group" -mindepth 1 -depth -type d -exec rmdir {} + 2> /dev/null || true
-    [ -z "$unit" ] || systemctl stop "$unit"
     [ -n "$unit" ] || rmdir "$group" || true
     for m in "$W/cg" "$W/root" "$W/image"; do umount "$m" 2> /dev/null || true; done
     # never into something that is still mounted
-    if grep -q " $W/" /proc/mounts; then echo "still mounted under $W" >&2; else rm -rf "${W:?}"; fi
+    if grep -q " $W/" /proc/mounts; then echo "still mounted under $W" >&2; else umount "$W" && rmdir "$W"; fi
     [ "$programs" = "$W" ] || rm -rf "${programs:?}"
 }
 trap end EXIT
-chmod 711 "$W"
 # gvpoold is no root here either
 RIGHTS=-all,+setuid,+setgid,+kill ID=61977
 mkdir "$W"/{image,root,cg,run,grants,shots}
