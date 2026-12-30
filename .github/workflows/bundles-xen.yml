@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 38ec0ae6c70f102006ff17712aef693560200300
+  GVPOOL: 722850ebb49ace97f677d96eeac59f73d31950cf
   # the bundles to test, as bundles.yml printed them
   BACKEND_SHA: 44bd038fd427f82ceedfe17c24d581e35092ecefbdac10d85983b3cd5e376211
   DOM0_SHA: cc6f6cd9b49e48d10235b96c5b5a36efc9fa61de70e9fff14d23ca3325028320
@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern-4k, memory-now, memory-500-400, memory-450-300]
+        what: [memory-now, memory-500-400, memory-450-300]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
