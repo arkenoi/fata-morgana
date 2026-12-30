@@ -69,8 +69,7 @@ if what == 'yes': key('Tab')     # "No" has the focus
 key('Return')
 for _ in range(10):
     time.sleep(.5)
-    if find(root) != w: sys.exit(0)
-sys.exit('the window did not close')
+    if find(root) != w: break         # the next window may get the same number, so this is no proof
 PY
 }
 
@@ -97,7 +96,7 @@ connect() {
 }
 connected() { [ "$CLIENT" = yes ] && [ "$ANSWERED" = yes ] ; }
 refused()   { [ "$CLIENT" = no ] && [ "$ANSWERED" = yes ] ; }
-remembers() { [ "$(grep -c "^$1 " "$KNOWN" 2>/dev/null)" = "$2" ] ; }
+remembers() { [ "$(cat "$KNOWN" 2>/dev/null | grep -c "^$1 ")" = "$2" ] ; }
 
 case "${1:-}" in
     back) back ; exit 0 ;;

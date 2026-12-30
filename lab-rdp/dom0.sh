@@ -20,6 +20,6 @@ ask() { [ "$(printf "%s\n" "$2" "$3" | QREXEC_REMOTE_DOMAIN=core-rdp /etc/qubes-
 if [ "$1" = rdp ] ; then ask rdp "${2#*@}:3389" "$(cat /srv/rdp)" ; else ask ssh "${2#*@}" "$(cat /srv/ssh)" ; ask rdp "$3,through:${2#*@}" "$(cat /srv/rdp)" ; fi
 touch /srv/client ; while [ -e /srv/client ] ; do sleep 1 ; done'
 time bash lab-rdp/lq-servers-try.sh try ; ls /tmp/lq-servers-try
-for P in rdp-no-1 ssh-yes-2 rdp-changed-1 ; do echo "=== picture $P" ; tesseract /tmp/lq-servers-try/$P.png - 2>/dev/null | grep . ; done
+for P in rdp-no-1 ssh-yes-2 rdp-changed-1 ; do echo "=== picture $P" ; magick /tmp/lq-servers-try/$P.png -colorspace gray -resize 300% /tmp/p.png ; tesseract /tmp/p.png - --psm 11 2>/dev/null | grep . ; done
 cat /srv/netvm ; ls /etc/qubes/policy.d ~/.config/liteqube /srv
 grep -q 'RESULT: works' /tmp/lq-servers-try/log
