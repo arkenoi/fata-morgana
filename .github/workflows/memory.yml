@@ -1,0 +1,130 @@
+# Measures how much memory Tor Browser needs in its sandbox, with real sites.
+name: memory
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-dtd4lc]
+    paths: [.github/workflows/memory.yml]
+permissions:
+  contents: read
+env:
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: memory
+  cancel-in-progress: true
+jobs:
+  qtb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - id: have
+        uses: actions/cache@v4
+        with:
+          path: ~/out/qtb
+          key: qtb-image-${{ hashFiles('qtb/**') }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        name: Packages
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends \
+            flex bison bc lz4 patch xz-utils binutils libelf-dev debootstrap gpg gpgv gpg-agent file musl-tools \
+            linux-libc-dev strace xvfb xdotool openbox x11-apps imagemagick libx11-dev debian-archive-keyring openssl erofs-utils
+          sudo modprobe erofs
+          echo "QTB_BUILD=$HOME/qtb-build" >> $GITHUB_ENV
+      - id: half
+        if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/half.tar, key: "qtb-half-${{ hashFiles('qtb/**') }}" }
+      - if: steps.have.outputs.cache-hit != 'true' && steps.half.outputs.cache-hit != 'true'
+        name: Up to the browser
+        working-directory: qtb
+        run: |
+          ./fetch.sh
+          sudo QTB_BUILD=$QTB_BUILD QTB_JOBS=$(nproc) ./build.sh --check
+          sudo QTB_BUILD=$QTB_BUILD QTB_JOBS=$(nproc) ./build.sh kernel chroot agents init socks pool tb
+          sudo tar -C ~ --numeric-owner --exclude 'kernel/*/*.o' -cf ~/half.tar qtb-build kernel
+          sudo chown "$USER" ~/half.tar; ls -l ~/half.tar
+      - if: steps.have.outputs.cache-hit != 'true' && steps.half.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: ~/half.tar, key: "qtb-half-${{ hashFiles('qtb/**') }}" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        name: Traces and the image
+        working-directory: qtb
+        run: |
+          [ -d $QTB_BUILD ] || sudo tar -C ~ --numeric-owner -xpf ~/half.tar
+          sudo rm ~/half.tar
+          ok=
+          for i in 1 2 3; do
+            sudo QTB_BUILD=$QTB_BUILD ./build.sh trace && { ok=1; break; }
+            U=$QTB_BUILD/rootfs/trace/default/ui
+            sudo python3 -c "import json;print(json.load(open('$U/result.json')).get('after_output'))"
+            sudo cat $U/openbox.log; sudo ls -lt $U
+            mkdir -p ~/ui; sudo cp $(sudo ls -t $U/*.png | head -4) ~/ui/; sudo chown -R "$USER" ~/ui
+          done
+          [ -n "$ok" ]
+          sudo QTB_BUILD=$QTB_BUILD ./build.sh --from base
+          mkdir -p ~/out/qtb
+          sudo cp $QTB_BUILD/dist/qtb-root.img ~/out/qtb/
+          cp $QTB_BUILD/dl/linux-*.tar.xz ~/out/qtb/
+          sudo chown -R "$USER" ~/out
+          df -h /; du -sh ~/out/qtb
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: ui, path: ~/ui, retention-days: 1, if-no-files-found: ignore }
+  gvpool:
+    needs: qtb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: have
+        uses: actions/cache@v4
+        with: { path: ~/out/gvp, key: "gvpmem-${{ hashFiles('qtb/**', 'gvpool/build.sh', 'gvpool/backend/**') }}" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('qtb/**') }}", fail-on-cache-miss: true }
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends zstd xvfb x11-xkb-utils xkb-data erofs-utils musl-tools patch
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
+          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,HOME env PATH="$PATH" gvpool/build.sh backend gvisor root
+          mkdir -p ~/out/gvp
+          sudo mv $GVP_BUILD/{cargo,gvisor,layer} ~/out/gvp/
+          sudo chown -R "$USER" ~/out
+  measure:
+    needs: gvpool
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [tabs, windows, files, limit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('qtb/**') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: "gvpmem-${{ hashFiles('qtb/**', 'gvpool/build.sh', 'gvpool/backend/**') }}", fail-on-cache-miss: true }
+      - name: Prepare
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends erofs-utils imagemagick
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          chmod o+x ~ ~/out ~/out/gvp ~/out/qtb
+          sudo swapoff -a; free -m; uname -r; grep . /sys/kernel/mm/transparent_hugepage/{enabled,shmem_enabled}
+          mkdir ~/shots
+      - name: Measure
+        run: |
+          export GVP_BUILD=$HOME/out/gvp QTB_IMAGE=$HOME/out/qtb/qtb-root.img SHOTS=$HOME/shots
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,SHOTS,HOME env PATH="$PATH" gvpool/test/local.sh memory ${{ matrix.what }}
+      - name: Pictures
+        if: always()
+        run: |
+          cd ~/shots; sudo chown -R "$USER" .; ls -l
+          montage *.png -resize 460x -tile 4x -geometry +3+3 -quality 45 all.jpg && { echo BEGIN-J; base64 -w 200 all.jpg; echo END-J; }
+          echo BEGIN-S; xz -9c samples.jsonl | base64 -w 200; echo END-S

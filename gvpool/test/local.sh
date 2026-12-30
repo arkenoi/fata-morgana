@@ -6,6 +6,8 @@
 #   sudo test/local.sh pattern [COUNT]  a still picture, resized: pattern.py
 #   sudo test/local.sh files            files in and out: files.py
 #   sudo test/local.sh attack           what each part may do; a sandbox is broken: attack.py
+#   sudo test/local.sh memory WHAT      how much a browser needs, with real sites over this
+#                                       machine's own network, without tor: memory.py
 #
 # Needs what build.sh has made (steps backend, gvisor, root) in $GVP_BUILD and
 # QTB_IMAGE as build.sh does; pattern, files and attack also need bench/mk-image.sh to have run,
@@ -17,7 +19,7 @@ set -euo pipefail
 QTB_IMAGE=${QTB_IMAGE:-$QTB_BUILD/dist/qtb-root.img}
 MODE=${1:-everyday}
 case $MODE in
-    everyday | control | restart) layers=$GVP_BUILD/layer ;;
+    everyday | control | restart | memory) layers=$GVP_BUILD/layer ;;
     pattern | files | attack) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
     *) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
@@ -87,10 +89,16 @@ if [ "$MODE" = restart ]; then
     chmod +x "$programs/tor"
     tor="$programs/tor qtb.SocksMux"
 fi
-python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
+limits=(--no-memory-limit)
+if [ "$MODE" = memory ]; then
+    limits=()
+    python3 -I "$HERE/../direct.py" "$W/tor.sock" > "$W/socks.err" 2>&1 &
+else
+    python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
+fi
 pids+=($!)
 gvpoold=("$GVPOOLD" --screen 1920x1080 --root "$W/root.erofs" --run "$W/run" --runsc "$runsc" --listen "$W/run/display.sock"
-    --no-memory-limit --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} --recycle "${control[@]}" --tor-command "$tor")
+    "${limits[@]}" --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} --recycle "${control[@]}" --tor-command "$tor")
 [ -z "${SESSION_LOG-}" ] || chmod 1777 "$SESSION_LOG"
 chmod 1777 "$W/shots"
 until [ -S "$W/tor.sock" ]; do sleep 0.1; done
@@ -150,6 +158,7 @@ case $MODE in
         timeout 200 python3 "$HERE/../restart.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" "$W/tor-off" ${#control[@]} || rc=$? ;;
     files) timeout 100 python3 "$HERE/../files.py" "$W/run/display.sock" "$W/grants" "$W/shots" || rc=$? ;;
     attack) timeout 100 python3 "$HERE/../attack.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/over" || rc=$? ;;
+    memory) timeout 1500 python3 "$HERE/../memory.py" "$W/run/display.sock" "$W/grants" "$W/log" "$group" "$W/shots" "$@" || rc=$? ;;
     pattern) timeout 600 python3 "$HERE/../pattern.py" "$W/run/display.sock" "$W/grants" "$@" || rc=$? ;;
 esac
 cat "$W/log"
