@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: b99d15b42f7529ebdc7efdda1558fd254b39f2ef
+  GVPOOL: a8b9bbe71acfaf35362592ad1014dbe9a132b22f
   TOR: 4e003591db418190c9b8d86feadbae3999d46436
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
