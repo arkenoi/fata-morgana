@@ -7,7 +7,7 @@
 # started if it is off.
 gvp.Display           *  @tag:gvp-proxy  @default   allow target=gvp-backend
 # The backend opens one such call when a browser is handed out: its way to tor.
-# A target @dispvm:... is a tor qube of its own for this browser, which ends
+# A target @dispvm:... (--own-tor) is a tor qube of its own for this browser, which ends
 # with the call. When the call has ended before the browser, that asks again.
 qtb.SocksMux     +again  gvp-backend     @default   allow target=@TORVM@@AGAIN@
 qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@

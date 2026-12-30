@@ -29,12 +29,12 @@ Result: `~/.cache/qtb-build/out/qtb-root.img`.
 
 ## 3. The tor unikernel
 
-A checkout of **main**: release v0.2.0 has no `qtb.SocksMux`.
+A checkout of **main**: release v0.2.0 has no `qtb.SocksMux` and no onion sites.
 
     cd ~/fm/qubes-mirage-tor
     scripts/bootstrap-toolchain.sh && scripts/build-libseccomp.sh
     . scripts/env.sh
-    scripts/vendor-tcpip.sh
+    scripts/vendor-tcpip.sh && scripts/vendor-tls.sh
     dune build ./unix              # among them muxd.exe, needed in step 5
 
 then the image as "Build" in its README says. Result:
@@ -94,20 +94,22 @@ files, the bench covers only copying in; sending them out is part of step 7.
 
 ## 7. On a real Qubes system
 
-Install as the README says ("Installing"), with `--own-tor NETVM`, where NETVM
-is the qube that gives other qubes their network on this machine. Before that,
+Install as the README says ("Installing"), without an option for tor. Before that,
 make sure nothing in use has the names `fata-morgana`, `gvp-backend`,
-`gvp-dvm`, `gvp-template` or `gvp-tor`; `install.sh` refuses qubes that it did
-not make. `uninstall.sh` takes everything back. Then, in this order:
+`gvp-dvm` or `gvp-template`; `install.sh` refuses qubes that it did
+not make. A `core-tor-u` that is there already is used and must
+stay as it is. `uninstall.sh` takes everything back. Then, in this order:
 
 | do | expect | if not |
 |---|---|---|
 | look at the menu | one entry, `fata-morgana`, with Tor Browser | `qvm-features fata-morgana` |
 | wait, `qvm-ls` | one `disp...` of `fata-morgana`, paused | qubesd's log: `journalctl -u qubesd` |
 | click, with a watch | a window; write down the time, also for a click right after it | `/var/log/xen/console/guest-disp....log` |
-| `qvm-ls` | another `disp...`, of `gvp-tor`, for this window | `journalctl -u gvpool` in `gvp-backend` |
-| open https://check.torproject.org | "Congratulations"; write down the time to the first page | console log of the tor disposable |
-| a second window, same page | another address; a second tor disposable | |
+| `qvm-ls` | `core-tor-u` runs, and there is only one | `journalctl -u gvpool` in `gvp-backend` |
+| `qvm-run --pass-io --no-gui --service core-tor-u liteqube.TorStatus` | "ready", within 5 minutes of its first start | `/var/log/xen/console/guest-core-tor-u.log` |
+| open https://check.torproject.org | "Congratulations"; write down the time to the first page | the same log |
+| open an onion site, for instance https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion | the page | the same log |
+| a second window, check.torproject.org | usually another address; other circuits in the circuit display | |
 | in `work`: `qvm-copy FILE`, target the window's `disp...` | the strip names the folder; upload dialog finds the file | dom0: `journalctl -t qrexec-policy-daemon` |
 | the same with a folder, and with 200 MB | the window still reacts while it runs | |
 | the same file again | `qvm-copy` says that it exists | |

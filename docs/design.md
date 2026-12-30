@@ -30,7 +30,15 @@ nothing of a backend that has meanwhile been replaced.
 The call `qubes.StartApp` lasts as long as the browser: `qvm-run` removes the
 disposable when it returns.
 
-## A tor for each browser
+## Where tor runs
+
+By default all browsers use one tor qube, `core-tor-u`, and the policy's target
+for `qtb.SocksMux` is that qube. gvpoold makes the call once for each browser,
+at the handout. The unikernel takes every call for a client of its own, so two
+browsers never share a circuit; they do share the tor process, its guard and
+its limits. The qube runs all the time: no browser waits for tor to start, and
+the guard stays the same until the next restart. The installer makes it only
+if there is none, and never changes one that it has not made.
 
 With `--own-tor` the policy's target for `qtb.SocksMux` is `@dispvm:gvp-tor`.
 gvpoold makes that call once for each browser, at the handout, so qrexec

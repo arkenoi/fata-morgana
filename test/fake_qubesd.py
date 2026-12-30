@@ -16,7 +16,7 @@ DEFAULTS = {
     "label": ("label", "red"), "template": ("vm", ""), "netvm": ("vm", "sys-firewall"), "audiovm": ("vm", "dom0"), "guivm": ("vm", "dom0"),
     "memory": ("int", 400), "maxmem": ("int", 4000), "vcpus": ("int", 2), "virt_mode": ("str", "pvh"),
     "kernel": ("str", "6.12.47-1.fc41"), "kernelopts": ("str", "swiotlb=2048"), "debug": ("bool", False),
-    "template_for_dispvms": ("bool", False), "include_in_backups": ("bool", True),
+    "template_for_dispvms": ("bool", False), "include_in_backups": ("bool", True), "autostart": ("bool", False), "provides_network": ("bool", False),
 }
 
 
@@ -159,6 +159,8 @@ class Qubesd:
                 raise Fault("cannot be set: " + arg)
             if arg == "kernel" and text not in self.kernels():
                 raise Fault("no such kernel: " + text)
+            if arg == "template_for_dispvms" and text == "False" and any(v["props"].get("template") == dest for v in self.vms.values()):
+                raise Fault("has disposables: " + dest)
             vm["props"][arg] = text
             return ""
         if method in ("admin.vm.feature.Get", "admin.vm.feature.CheckWithTemplate"):
@@ -183,6 +185,8 @@ class Qubesd:
         if method == "admin.vm.tag.Set":
             vm["tags"].append(arg)
             return ""
+        if method == "admin.property.Get" and arg == "default_netvm":
+            return f"default=False type=vm {self.default_netvm}"
         if method in ("admin.label.Get", "admin.label.Index"):
             return "0xcc0000" if method.endswith("Get") else "1"
         if method == "admin.label.List":

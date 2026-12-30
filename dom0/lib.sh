@@ -5,6 +5,7 @@ DVM=gvp-dvm
 GUI=fata-morgana                    # disposable template: the one the user sees
 TAG=gvp-proxy                       # its disposables have it from there
 TOR=gvp-tor                         # disposable template of --own-tor
+SHARED=core-tor-u                   # the one tor qube for all, made only if there is none
 MARK=gvpool-managed                 # feature of the qubes made here
 FILE_MARK=gvpool-managed-file       # in every file written here
 DESTDIR=${GVP_DESTDIR:-}            # for tests
@@ -22,6 +23,8 @@ managed() { [ "$(qvm-features "$1" "$MARK" 2> /dev/null)" = 1 ]; }
 old_proxies() { qvm-ls --raw-data --fields NAME | grep -E '^gvp-proxy-[0-9]+$' || true; }
 # disposables TEMPLATE: those that exist now
 disposables() { qvm-ls --raw-data --fields NAME,CLASS,TEMPLATE | awk -F'|' -v t="$1" -v b="$BACKEND" '$2 == "DispVM" && $3 == t && $1 != b { print $1 }'; }
+# clients NAME: qubes that somebody has connected to the network through it
+clients() { qvm-ls --raw-data --fields NAME,NETVM | awk -F'|' -v n="$1" '$2 == n { print $1 }'; }
 klass() { qvm-ls --raw-data --fields NAME,CLASS | awk -F'|' -v n="$1" '$1 == n { print $2 }'; }
 
 running() { qvm-check --quiet --running "$1" > /dev/null 2>&1; }
@@ -37,10 +40,26 @@ stop_all() {
     if exists "$GUI" && managed "$GUI" && [ -n "$(qvm-features "$GUI" preload-dispvm-max 2> /dev/null)" ]; then
         run qvm-features --unset "$GUI" preload-dispvm-max
     fi
-    for name in $(disposables "$GUI") "$BACKEND" $(disposables "$TOR") $(old_proxies); do
+    for name in $(disposables "$GUI") "$BACKEND" $(disposables "$TOR") "$SHARED" $(old_proxies); do
+        if [ "$name" = "$SHARED" ] && [ -n "$(clients "$name")" ]; then continue; fi
         # one can be gone by now: the last window took it along
         if managed "$name" && running "$name"; then run qvm-kill "$name" || true; fi
     done
+    # Qubes itself removes disposables that were killed, a moment later. Until
+    # then their templates can be neither removed nor made ordinary qubes.
+    for ((name = 0; name < 20; name++)); do
+        [ -n "$(disposables "$GUI")$(disposables "$TOR")" ] || break
+        sleep 0.5
+    done
+}
+# remove_tor NAME: if it was made here, and nothing else uses it
+remove_tor() {
+    if ! exists "$1" || ! managed "$1"; then return 0; fi
+    if [ -n "$(clients "$1")" ]; then
+        echo "  $1 stays, these qubes are connected to it:" $(clients "$1")
+        return 0
+    fi
+    run qvm-remove --force "$1"
 }
 remove_old() {
     local f q
