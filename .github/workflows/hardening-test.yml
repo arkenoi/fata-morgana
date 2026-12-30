@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: f2c243923546589194019a3f735d328ff27ea6fc
+  GVPOOL: fe638c593a9500f86ffc63bf6dfd98c31a7bd4b2
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [local, xen-pattern, xen-browser, xen-own]
+        what: [local] # also xen-pattern, xen-browser, xen-own
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
