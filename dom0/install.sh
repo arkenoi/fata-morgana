@@ -15,10 +15,6 @@
 #   --tor NAME         a tor qube that is there already, with the service
 #                      qtb.SocksMux: qtb's torvm part, or that unikernel
 # options
-#   --own-backend      on trial: a backend qube for each window in place of one
-#                      for all, so that Xen is between two browsers, too. Takes
-#                      more memory: see README.md. --sessions and --waiting do
-#                      not go with it.
 #   --tor-guard ID     with --shared-tor and --own-tor: the entry guard (40 hex
 #                      digits); otherwise every start of tor picks one at random
 #   --tor-control      with --tor: it answers control connections too (the
@@ -26,8 +22,7 @@
 #                      shows its circuits. The other two imply it.
 #   --sessions N       browsers that can exist at once, open and waiting [3]
 #   --waiting N        of them kept ready and waiting [1]
-#   --preload N        proxy qubes that Qubes keeps started in advance, and with
-#                      --own-backend as many backends [1]
+#   --preload N        proxy qubes that Qubes keeps started in advance [1]
 #   --session-mib M    memory limit of one browser, MiB [1200]
 #   --proxy-mib M      memory of one proxy qube [64; more than 1920x1080: 128]
 #   --yes              close browsers that are open without asking
@@ -39,12 +34,11 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' OWN=0 SESSIONS='' WAITING='' PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
         --tor-control) TOR_CONTROL=1; shift; continue ;;
-        --own-backend) OWN=1; shift; continue ;;
         --template) TEMPLATE=${2-} ;;
         --tor) TORVM=${2-}; TOR_MODES=$((TOR_MODES + 1)) ;;
         --shared-tor) TOR_NET=${2-}; TOR_MODES=$((TOR_MODES + 1)) ;;
@@ -60,11 +54,6 @@ while [ $# -gt 0 ]; do
     [ $# -ge 2 ] || die "$1 needs a value"
     shift 2
 done
-if [ "$OWN" = 1 ]; then
-    [ -z "$SESSIONS$WAITING" ] || die "with --own-backend each qube has one browser: --sessions and --waiting do not go with it"
-    SESSIONS=1
-fi
-SESSIONS=${SESSIONS:-3} WAITING=${WAITING:-1}
 for n in "$SESSIONS" "$WAITING" "$SESSION_MIB" "${PROXY_MIB:-64}"; do
     [[ $n =~ ^[1-9][0-9]{0,5}$ ]] || die "not a number: $n"
 done
@@ -78,7 +67,7 @@ done
 command -v qvm-prefs > /dev/null || die "this is not dom0 of Qubes OS"
 if [ "$TOR_MODES" = 0 ]; then
     # never another tor than before because an option was forgotten
-    if exists "$DVM"; then die "say again which tor to use: --shared-tor, --own-tor or --tor (see --help)"; fi
+    if exists "$BACKEND"; then die "say again which tor to use: --shared-tor, --own-tor or --tor (see --help)"; fi
     TOR_NET=$(qubes-prefs default_netvm)
 fi
 # MAKE_TOR: the tor qube or disposable template that is made or changed here
@@ -120,7 +109,6 @@ done
 
 # A proxy holds one picture as large as all screens together.
 SCREEN=$(xrandr -q | sed -n 's/^Screen 0: .*current \([0-9]*\) x \([0-9]*\),.*/\1x\2/p')
-[ "$OWN" = 0 ] || [ -n "$SCREEN" ] || die "the size of the screen is not known: run this in your desktop session"
 if [ -z "$PROXY_MIB" ]; then
     PIXELS=${SCREEN/x/ * }
     PROXY_MIB=64
@@ -134,8 +122,7 @@ MAXMEM=$(((400 + SESSIONS * SESSION_MIB) * 103 / 100 + 100))
 # which it needs sudo.
 WAITING_MIB=$((SESSION_MIB < 600 ? SESSION_MIB : 600))
 MEMORY=$((MAXMEM - SESSIONS * SESSION_MIB + WAITING * WAITING_MIB + 16))
-# A backend for one window has its size for good, so nothing in dom0 has to follow it.
-if [ "$OWN" = 1 ] || [ "$MEMORY" -ge "$MAXMEM" ] || ! sudo -kn true 2> /dev/null; then MEMORY=$MAXMEM MAXMEM=0; fi
+if [ "$MEMORY" -ge "$MAXMEM" ] || ! sudo -kn true 2> /dev/null; then MEMORY=$MAXMEM MAXMEM=0; fi
 
 # set VM PROPERTY VALUE
 # A default is made explicit even where it is right: defaults follow others.
@@ -157,24 +144,6 @@ set_feature() {
     if ! have=$(qvm-features "$1" "$2" 2> /dev/null) || [ "$have" != "$3" ]; then
         run qvm-features "$1" "$2" "$3"
     fi
-}
-# drop_feature VM NAME
-drop_feature() {
-    if qvm-features "$1" "$2" > /dev/null 2>&1; then run qvm-features --unset "$1" "$2"; fi
-}
-# backend VM: settings of the qube that runs gvpoold, or of the template of such qubes
-backend() {
-    set_pref "$1" memory "$MEMORY"
-    set_pref "$1" maxmem "$MAXMEM"
-    set_pref "$1" vcpus 4
-    set_pref "$1" include_in_backups False
-    set_feature "$1" gui ''
-    if [ -n "$SCREEN" ]; then set_feature "$1" vm-config.gvp-screen "$SCREEN"; fi
-    set_feature "$1" vm-config.gvp-pool "$WAITING"
-    set_feature "$1" vm-config.gvp-sessions "$SESSIONS"
-    set_feature "$1" vm-config.gvp-session-mib "$SESSION_MIB"
-    set_feature "$1" vm-config.gvp-waiting-mib "$WAITING_MIB"  # less than that is enough until one is used
-    set_feature "$1" vm-config.gvp-tor-control "$TOR_CONTROL"
 }
 # make CLASS NAME [option...]
 make() {
@@ -220,48 +189,36 @@ else
     # Asking again must not start a tor qube that was shut down on purpose.
     TARGET=${TORVM:-$SHARED} AGAIN=' autostart=no'
 fi
-SOURCE=$BACKEND DISPLAY_AT=$BACKEND
-if [ "$OWN" = 1 ]; then SOURCE=@tag:$OWNED DISPLAY_AT=@dispvm:$DVM; fi
 WORK=$(mktemp)
 trap 'rm -f "$WORK"' EXIT
-sed "s/@TORVM@/$TARGET/; s/@AGAIN@/$AGAIN/; s/@BACKEND@/$SOURCE/; s/@DISPLAY@/$DISPLAY_AT/" "$HERE/30-gvpool.policy.in" > "$WORK"
+sed "s/@TORVM@/$TARGET/; s/@AGAIN@/$AGAIN/" "$HERE/30-gvpool.policy.in" > "$WORK"
 # the late file first: without it, the early one alone would leave the proxies what Qubes allows every qube
 put "$HERE/31-gvpool.policy" "$POLICY_LATE" 0664
 put "$WORK" "$POLICY" 0664
-if [ "$OWN" = 0 ]; then
-    put "$HERE/gvpool-manager" "$BIN/gvpool-manager" 0755
-    echo "Backend: $SESSIONS sessions of $SESSION_MIB MiB; from $MEMORY to $((MAXMEM ? MAXMEM : MEMORY)) MiB"
-else
-    # it starts the one backend and keeps it as large as needed
-    for f in "$AUTOSTART" "$BIN/gvpool-manager"; do
-        if [ -e "$f" ]; then run sudo rm -f "$f"; fi
-    done
-    echo "Backends: one of $MEMORY MiB for each window"
-fi
+put "$HERE/gvpool-manager" "$BIN/gvpool-manager" 0755
+
+echo "Backend: $SESSIONS sessions of $SESSION_MIB MiB; from $MEMORY to $((MAXMEM ? MAXMEM : MEMORY)) MiB"
 make AppVM "$DVM" --template "$TEMPLATE"
 set_pref "$DVM" template "$TEMPLATE"
 set_pref "$DVM" template_for_dispvms True
 set_pref "$DVM" netvm ''
 set_pref "$DVM" audiovm ''
 set_feature "$DVM" internal 1           # not in the menu; its disposable neither
-if [ "$OWN" = 1 ]; then
-    if exists "$BACKEND"; then run qvm-remove --force "$BACKEND"; fi
-    backend "$DVM"
-    # as below for the windows
-    set_feature "$DVM" qrexec 1
-    set_feature "$DVM" supported-rpc.qubes.WaitForRunningSystem 1
-    qvm-tags "$DVM" list "$OWNED" > /dev/null 2>&1 || run qvm-tags "$DVM" add "$OWNED"
-else
-if qvm-tags "$DVM" list "$OWNED" > /dev/null 2>&1; then
-    run qvm-tags "$DVM" del "$OWNED"
-    for f in screen pool sessions session-mib waiting-mib tor-control; do drop_feature "$DVM" "vm-config.gvp-$f"; done
-fi
 make DispVM "$BACKEND" --template "$DVM"
 set_pref "$BACKEND" netvm ''
 set_pref "$BACKEND" audiovm ''
+set_pref "$BACKEND" memory "$MEMORY"
+set_pref "$BACKEND" maxmem "$MAXMEM"
+set_pref "$BACKEND" vcpus 4
+set_pref "$BACKEND" include_in_backups False
+set_feature "$BACKEND" gui ''
 set_feature "$BACKEND" internal 1
-backend "$BACKEND"
-fi
+if [ -n "$SCREEN" ]; then set_feature "$BACKEND" vm-config.gvp-screen "$SCREEN"; fi
+set_feature "$BACKEND" vm-config.gvp-pool "$WAITING"
+set_feature "$BACKEND" vm-config.gvp-sessions "$SESSIONS"
+set_feature "$BACKEND" vm-config.gvp-session-mib "$SESSION_MIB"
+set_feature "$BACKEND" vm-config.gvp-waiting-mib "$WAITING_MIB"  # less than that is enough until one is used
+set_feature "$BACKEND" vm-config.gvp-tor-control "$TOR_CONTROL"
 
 if [ -n "$MAKE_TOR" ]; then
     if [ "$OWN_TOR" = 1 ]; then echo "Tor: one disposable for each browser, 96 MiB, connected to $TOR_NET"
@@ -312,17 +269,8 @@ if [ ! -e "$MENU/apps.templates/tor-browser.desktop" ] || [ ! -e "$MENU/apps.tem
     run qvm-appmenus --update --force "$GUI" || true
     run qvm-shutdown "$TEMPLATE" || true
 fi
-if [ "$PRELOAD" -gt 0 ]; then
-    if [ "$OWN" = 1 ]; then set_feature "$DVM" preload-dispvm-max "$PRELOAD"; fi
-    set_feature "$GUI" preload-dispvm-max "$PRELOAD"
-fi
+if [ "$PRELOAD" -gt 0 ]; then set_feature "$GUI" preload-dispvm-max "$PRELOAD"; fi
 
-if [ "$OWN" = 1 ]; then
-    echo "Done. In the menu there is now $GUI with one entry, Tor Browser."
-    echo "Qubes starts $PRELOAD backend(s) in advance. ./gvpool-memory shows what everything takes."
-    echo "After connecting a larger monitor run this again."
-    exit 0
-fi
 put "$HERE/gvpool-manager.desktop" "$AUTOSTART" 0644
 echo "Done. In the menu there is now $GUI with one entry, Tor Browser."
 echo "gvpool-manager starts with your next login; to start it now:"

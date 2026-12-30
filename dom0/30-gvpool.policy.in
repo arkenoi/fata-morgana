@@ -9,23 +9,21 @@
 # 30-qtb.policy does with qtb.SocksMux.
 
 # Each proxy fetches the picture of one browser from the backend, which is
-# started if it is off. With --own-backend each gets a backend of its own, a
-# disposable of gvp-dvm with the tag gvp-backend, which ends with the call.
-gvp.Display           *  @tag:gvp-proxy  @default   allow target=@DISPLAY@
+# started if it is off.
+gvp.Display           *  @tag:gvp-proxy  @default   allow target=gvp-backend
 # The backend opens one such call when a browser is handed out: its way to tor.
 # A target @dispvm:... (--own-tor) is a tor qube of its own for this browser, which ends
 # with the call. When the call has ended before the browser, that asks again.
-qtb.SocksMux     +again  @BACKEND@     @default   allow target=@TORVM@@AGAIN@
-qtb.SocksMux          *  @BACKEND@     @default   allow target=@TORVM@
+qtb.SocksMux     +again  gvp-backend     @default   allow target=@TORVM@@AGAIN@
+qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@
 
 # The backend sets its clock by dom0's, as every qube does; the browsers have
 # no other.
-qubes.GetDate         *  @BACKEND@     @default   allow target=dom0
+qubes.GetDate         *  gvp-backend     @default   allow target=dom0
 
 # Sending a downloaded file: the parts of Fata Morgana itself are never
 # offered.
-qubes.Filecopy        *  @tag:gvp-proxy  @BACKEND@               deny notify=no
-qubes.Filecopy        *  @tag:gvp-proxy  @dispvm:@tag:gvp-backend  deny notify=no
+qubes.Filecopy        *  @tag:gvp-proxy  gvp-backend             deny notify=no
 qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-tor            deny notify=no
 qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-proxy          deny notify=no
 qubes.Filecopy        *  @tag:gvp-proxy  @dispvm:@tag:gvp-proxy  deny notify=no
@@ -37,8 +35,8 @@ qubes.Filecopy        *  @tag:gvp-proxy  @dispvm:@tag:gvp-proxy  deny notify=no
 *                     *  @tag:gvp-proxy  @dispvm    deny notify=no
 # Nothing else for the backend and the tor qubes, and nothing for others to
 # start or read here.
-*                     *  @BACKEND@     @anyvm     deny notify=no
-*                     *  @BACKEND@     @adminvm   deny notify=no
+*                     *  gvp-backend     @anyvm     deny notify=no
+*                     *  gvp-backend     @adminvm   deny notify=no
 *                     *  @tag:gvp-tor    @anyvm     deny notify=no
 *                     *  @tag:gvp-tor    @adminvm   deny notify=no
 gvp.Display           *  @anyvm          @anyvm     deny

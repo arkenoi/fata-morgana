@@ -251,54 +251,6 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(set(self.q.vms), before | {"fw-net"})
         self.assertEqual(self.files(), [])
 
-    def test_a_backend_for_each_window(self):
-        before = set(self.q.vms)
-        features = {"gvp-screen": "1920x1080", "gvp-pool": "1", "gvp-sessions": "1", "gvp-session-mib": "1200",
-                    "gvp-waiting-mib": "600", "gvp-tor-control": "0"}
-        own = [*ARGS, "--own-backend"]
-        self.script("install.sh", *own)
-        self.assertEqual(set(self.q.vms) - before, {"gvp-dvm", "fata-morgana"})
-        dvm = self.q.vms["gvp-dvm"]
-        self.assertEqual(self.settings("gvp-dvm", "memory", "maxmem", "vcpus", "netvm", "template_for_dispvms"), ["1748", "0", "4", "", "True"])
-        self.assertEqual(dvm["tags"], ["gvp-backend"])
-        self.assertEqual(dvm["features"], {
-            "gvpool-managed": "1", "gui": "", "internal": "1", "qrexec": "1", "supported-rpc.qubes.WaitForRunningSystem": "1",
-            "preload-dispvm-max": "1", **{"vm-config." + k: v for k, v in features.items()}})
-        self.assertEqual(self.policy().count("allow target=@dispvm:gvp-dvm\n"), 1)
-        self.assertEqual(self.policy().count("  @tag:gvp-backend  "), 6)
-        self.assertNotIn("@BACKEND@", self.policy())
-        # nothing that has to run in dom0
-        self.assertEqual([f for f in self.files() if "gvpool-manager" in f], [])
-        for args in [*own, "--sessions", "2"], [*own, "--waiting", "1"], ["--template", "gvp-template", "--own-backend"]:
-            self.script("install.sh", *args, fails=True)
-
-        # what takes how much, with one window open and one backend started in advance
-        for name, template, state in ("disp1", "gvp-dvm", "Running"), ("disp2", "gvp-dvm", "Paused"), ("disp3", "fata-morgana", "Running"), ("disp4", "gvp-template", "Running"):
-            self.q.add(name, klass="DispVM", gvpool_managed="1")
-            self.q.vms[name]["props"] = {"template": template, "memory": self.q.vms[template]["props"].get("memory", "400")}
-            self.q.run(self.q.start(name))
-            self.q.vms[name]["state"] = state
-        self.program("python-as-qvm", (pathlib.Path(self.tmp.name, "bin/qvm-ls").read_text().partition("import sys")[0]
-                                   + "import runpy, sys\nsys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name='__main__')\n"))
-        self.program("qvm-run", '#!/bin/sh\n[ "$4" = disp1 ] || exit 1\necho 1700000 1000000\necho 524288000\n')
-        r = subprocess.run([pathlib.Path(self.tmp.name, "bin/python-as-qvm"), self.bundle / "gvpool-memory"], env=self.env, capture_output=True, text=True, timeout=60)
-        self.assertEqual([line.split() for line in r.stdout.splitlines()[1:]], [
-            ["disp1", "backend", "Running", "1748", "500", "183"], ["disp2", "backend", "Paused", "1748"], ["disp3", "window", "Running", "64"],
-            [], "3560 MiB in all, with 1 window(s) and 1 running backend(s)".split()], r.stderr)
-
-        # to one for all, which asks first, and back
-        self.assertIn("nothing changed", self.script("install.sh", *ARGS, answer="n\n", fails=True))
-        self.script("install.sh", *ARGS, "--yes")
-        self.assertEqual([n for n in self.q.vms if n.startswith("disp")], ["disp4"])        # somebody else's
-        self.assertEqual({k: v for k, v in dvm["features"].items() if k.startswith(("vm-config.", "preload"))}, {})
-        self.assertEqual((dvm["tags"], self.settings("gvp-backend", "memory", "maxmem")), ([], ["1236", "4220"]))
-        self.assertEqual(len(self.files()), 5)
-        self.script("install.sh", *own)
-        self.assertNotIn("gvp-backend", self.q.vms)
-        self.script("uninstall.sh")
-        self.assertEqual(set(self.q.vms), before | {"disp4"})
-        self.assertEqual(self.files(), [])
-
     def test_replaces_the_first_version(self):
         self.q.add("gvp-proxy-1", state="Running", gvpool_managed="1")
         self.q.add("gvp-proxy-2")       # not ours
@@ -347,7 +299,6 @@ class BackendTest(unittest.TestCase):
             shutil.copy(backend / "install.sh", bundle)
             shutil.copy(backend / "qubes/gvpool.service", bundle)
             shutil.copy(backend / "qubes/gvpool-clock.timer", bundle)
-            shutil.copy(backend / "qubes/gvpool-ready.service", bundle)
             shutil.copy(backend / "qubes/tor-browser.desktop", bundle)
             shutil.copy(backend / "qubes/fata-morgana.svg", bundle)
             shutil.copytree(backend / "qubes/rpc-config", bundle / "rpc-config")
@@ -368,8 +319,6 @@ class BackendTest(unittest.TestCase):
             self.assertEqual(os.readlink(dest / "etc/qubes-rpc/gvp.Display"), "/run/gvpool/display.sock")
             self.assertEqual((dest / "etc/systemd/system/multi-user.target.wants/gvpool.service").read_text(),
                              (backend / "qubes/gvpool.service").read_text())
-            self.assertEqual((dest / "etc/systemd/system/multi-user.target.wants/gvpool-ready.service").read_text(),
-                             (backend / "qubes/gvpool-ready.service").read_text())
             self.assertIn("gvpool-clock.timer", (dest / "etc/systemd/system/gvpool.service").read_text())
             self.assertTrue((dest / "etc/systemd/system/gvpool-clock.timer").exists())
             run("--remove")
@@ -381,8 +330,6 @@ class PolicyTest(unittest.TestCase):
         from qrexec.policy.parser import Request, StringPolicy
         from qrexec import exc
         early = (DOM0 / "30-gvpool.policy.in").read_text().replace("@TORVM@", "sys-whonix").replace("@AGAIN@", " autostart=no")
-        one = lambda text: text.replace("@BACKEND@", "gvp-backend").replace("@DISPLAY@", "gvp-backend")
-        early = one(early)
         late = (DOM0 / "31-gvpool.policy").read_text()
         stock = "\n* * @anyvm @anyvm allow\n* * @anyvm @adminvm allow\n"
         # as dom0 reads them: ours, what sorts between the two (the user's 30-user.policy, qtb's 30-qtb.policy), ours
@@ -483,8 +430,7 @@ class PolicyTest(unittest.TestCase):
         del info["domains"]["fata-morgana"], info["domains"]["work-dvm"]
 
         # a tor for each browser
-        template = (DOM0 / "30-gvpool.policy.in").read_text().replace("@TORVM@", "@dispvm:gvp-tor").replace("@AGAIN@", "")
-        early = one(template)
+        early = (DOM0 / "30-gvpool.policy.in").read_text().replace("@TORVM@", "@dispvm:gvp-tor").replace("@AGAIN@", "")
         policy = read()
         info["domains"]["gvp-tor"] = {**vm("AppVM", ["gvp-tor"]), "template_for_dispvms": True, "power_state": "Halted"}
         info["domains"]["disp7"] = vm("DispVM", ["gvp-tor"])
@@ -492,25 +438,6 @@ class PolicyTest(unittest.TestCase):
             self.assertEqual(ask("gvp-backend", "qtb.SocksMux", "@default", arg), "@dispvm:gvp-tor")
         for target in "work", "@adminvm", "gvp-backend", "@dispvm":
             self.assertEqual(ask("disp7", "liteqube.SignalTor", target), "deny")
-
-        # a backend for each window
-        early = template.replace("@BACKEND@", "@tag:gvp-backend").replace("@DISPLAY@", "@dispvm:gvp-dvm")
-        policy = read("* * @anyvm @anyvm allow\n* * @anyvm @adminvm allow\n* * @anyvm @dispvm allow\n")
-        del info["domains"]["gvp-backend"]
-        info["domains"]["gvp-dvm"] = {**vm("AppVM", ["gvp-backend"]), "template_for_dispvms": True, "power_state": "Halted"}
-        info["domains"]["disp8"] = vm("DispVM", ["gvp-backend"])
-        info["domains"]["disp9"] = vm("DispVM", ["gvp-backend"])
-        self.assertEqual(ask("gvp-proxy-1", "gvp.Display", "@default"), "@dispvm:gvp-dvm")
-        for arg in "+", "+again":
-            self.assertEqual(ask("disp8", "qtb.SocksMux", "@default", arg), "@dispvm:gvp-tor")
-        self.assertEqual(ask("disp8", "qubes.GetDate", "@default", "+nanoseconds"), "dom0")
-        for target in "work", "dom0", "@adminvm", "@dispvm", "@dispvm:gvp-dvm", "gvp-proxy-1", "disp9", "disp7":
-            for service in "qubes.VMShell", "qubes.Filecopy", "gvp.Display", "qtb.SocksMux", "admin.vm.List":
-                self.assertEqual(ask("disp8", service, target), "deny", (service, target))
-        for target in "disp8", "gvp-dvm", "@dispvm:gvp-dvm", "disp7":
-            self.assertEqual(ask("gvp-proxy-1", "qubes.Filecopy", target), "deny", target)
-            self.assertEqual(ask("work", "gvp.Display", target), "deny", target)
-        self.assertEqual(ask("work", "qtb.SocksMux", "disp7"), "disp7")      # as the user's own line says
 
 
 if __name__ == "__main__":
