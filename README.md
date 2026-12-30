@@ -210,7 +210,15 @@ proxy's libraries are pinned there too; for newer ones, put new commits into
 * A window can be no larger than the screens were together when the backend
   was started. After connecting a larger monitor, close all browsers once.
 * No sound, no camera, no printer.
-* A clipboard of more than 256000 bytes arrives empty.
+* More than 64000 bytes of text cannot be copied out of a browser; Qubes'
+  clipboard is empty then. That is Qubes' limit for any qube. The feature
+  `gui-max-clipboard-size` of `fata-morgana` raises it for new windows, to
+  256000 at most, which is also the most that gvpool passes on. Into a browser,
+  the limit of the qube that the text comes from counts.
+* The short names of SecureDrop sites (`....securedrop.tor.onion`) lead where
+  the list in the bundle says, which is as old as the bundle. Tor Browser asks
+  for a newer one when it starts, but here it has no way to tor then. If a
+  newsroom has a new address since, use that, or build new bundles.
 * While there is no connection to the tor qube, the window's title begins with
   "Waiting for the tor qube". The browser asks for one every few seconds
   until it is back. With `--own-tor` that starts a new one; one tor qube for
