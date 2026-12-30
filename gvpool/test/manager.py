@@ -316,7 +316,8 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         a, b, c = (x * 40 for x in "ABC")
         ready = lambda *g: f"ready guard={g[0]} circuits=3 consensus-valid-until=1 paths=100% guards={','.join(g)} clients=2"
         said, today = {}, [740000]
-        self.qubesd.add("core-tor-u", klass="AppVM", state="Running", gvpool_guards="")
+        # Liteqube makes this one as a StandaloneVM
+        self.qubesd.add("core-tor-u", klass="StandaloneVM", state="Running", gvpool_guards="")
         self.qubesd.add("gvp-tor", klass="AppVM", gvpool_guards="")
         self.qubesd.add("other-tor", klass="AppVM", state="Running")
         for n in "12":

@@ -7,7 +7,9 @@
 # windows too, and so does one that allows it. What Qubes Global Config sets
 # is read later and does not change these lines.
 
-# Pasting out of a browser asks, as with any other qube.
+# Pasting text into another qube, as with any other qube: Ctrl+Shift+V there is
+# your consent. dom0's GUI daemon takes "ask" for a yes here, and shows no
+# question.
 qubes.ClipboardPaste  *  @tag:gvp-proxy  @anyvm     ask
 # Sending a downloaded file asks for the qube, as with any other qube.
 qubes.Filecopy        *  @tag:gvp-proxy  @anyvm     ask

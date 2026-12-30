@@ -123,6 +123,6 @@ stay as it is. `uninstall.sh` takes everything back. Then, in this order:
 | download a file | after about 2 s the strip offers it | |
 | "Send to qube...", refuse in dom0 | the strip says refused, the button is back | |
 | again, choose `work` | "was sent"; `sha256sum` equal on both sides | |
-| copy and paste text in and out, Ctrl+Shift+C and V | works; dom0 asks only when pasting out of the browser | |
+| copy and paste text in and out, Ctrl+Shift+C and V | works, without a question in dom0 | |
 | close the windows | their `disp...` are gone within seconds, `gvp-backend` restarts | `journalctl --user -t gvpool-manager` |
 | suspend, resume, click | a window with a working browser | |
