@@ -76,6 +76,7 @@ refused "a changed file" "SIGNATURE" --again
 unset FMB_DIST
 says x
 refused "an answer that is none" "could not be asked"
+check "  what failed before is not forgotten" status "* now failed *"
 FMB_PROTO==https FMB_CURRENT=http://127.0.0.1/x refused "no network" "could not be asked"
 check "  apt goes on without it" env FMB_CURRENT=https://nothing.invalid/x apt-get -q update
 says "$now"
@@ -94,7 +95,9 @@ says "$next"
 check "in a qube that is based on the template it does nothing" test -z "$($F refresh 2>&1)"
 
 echo "== removal"
-apt-get -yq purge fata-morgana-backend > /tmp/apt 2>&1
+umount $S        # a volume here, since docker's own file system cannot be a part of an overlay
+$F prepare; touch $S/dl/x
+apt-get -yq purge fata-morgana-backend > /tmp/apt 2>&1 || { tail -n 30 /tmp/apt; exit 1; }
 check "nothing is left" test ! -e /usr/lib/gvpool -a ! -e /usr/lib/fata-morgana -a ! -e /etc/qubes-rpc/gvp.Display -a -z "$(ls -A $S 2> /dev/null)" -a ! -e /etc/apt/apt.conf.d/50fata-morgana
 check "apt works" apt-get -q update
 echo "all $n checks passed"

@@ -230,7 +230,11 @@ print(v if re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}", v) else "")' "$WORK/cu
         rm -f "$STATE"/repo/*.deb
         index
     fi
-    if [ -n "$have" ] && ! newer "$target+$KIT" "$have"; then rm -f "$STATE/failed"; return 0; fi
+    if [ -n "$have" ] && ! newer "$target+$KIT" "$have"; then
+        # without an answer it is not known whether what has failed still counts
+        [ -z "$newest" ] || rm -f "$STATE/failed"
+        return 0
+    fi
     # dom0's part has to know what this kit speaks
     known=$(qubesdb-read /vm-config/gvp-protocol 2> /dev/null || true)
     if [[ $known =~ ^[0-9]+$ ]] && [ "$known" -lt "$PROTOCOL" ]; then

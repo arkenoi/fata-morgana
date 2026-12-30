@@ -1,5 +1,5 @@
 # The packages for Qubes Update (gvpool/pkg), made from the bundles of a run of bundles.yml and tested with the
-# Tor Project's servers and Qubes' own updater, in 15 minutes. Nothing is published: the key is made here and thrown away.
+# Tor Project's servers and Qubes' own updater, in 20 minutes. Nothing is published: the key is made here and thrown away.
 name: packages
 on:
   workflow_dispatch:
