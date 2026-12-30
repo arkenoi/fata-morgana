@@ -1,0 +1,18 @@
+# Throwaway lab, not for main: tries Liteqube's systemd restrictions in a Debian 13 virtual machine.
+name: liteqube-lab
+on:
+  push:
+    branches: [claude/project-thread-h0hkak]
+    paths: [lab/**, .github/workflows/liteqube-lab.yml]
+permissions:
+  contents: read
+concurrency:
+  group: liteqube-lab-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash lab/host.sh
