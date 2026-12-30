@@ -120,7 +120,7 @@ for q in "$DVM" "$BACKEND" "$GUI" "$TOR"; do
         die "there is a qube $q that was not made by this script"
     fi
 done
-for f in "$POLICY" "$POLICY_LATE" "$BIN/gvpool-manager" "$BIN/gvpool-update" "$AUTOSTART"; do
+for f in "$POLICY" "$POLICY_LATE" "$BIN/gvpool-manager" "$BIN/gvpool-update" "$AUTOSTART" "$REPO"; do
     if [ -e "$f" ] && ! grep -q "$FILE_MARK" "$f"; then
         die "there is a file $f that was not made by this script"
     fi
@@ -241,6 +241,13 @@ put "$HERE/31-gvpool.policy" "$POLICY_LATE" 0664
 put "$WORK" "$POLICY" 0664
 put "$HERE/gvpool-manager" "$BIN/gvpool-manager" 0755
 put "$HERE/gvpool-update" "$BIN/gvpool-update" 0755
+if [ "$PACKAGES" = 1 ] && [ -e "$HERE/fata-morgana.repo" ]; then
+    # The key goes into rpm's own list first. Qubes looks only there, and
+    # throws away all updates for dom0 when one of them has an unknown key.
+    if ! cmp -s "$HERE/RPM-GPG-KEY-fata-morgana" "$REPO_KEY"; then run sudo rpmkeys --import "$HERE/RPM-GPG-KEY-fata-morgana"; fi
+    put "$HERE/RPM-GPG-KEY-fata-morgana" "$REPO_KEY" 0644
+    put "$HERE/fata-morgana.repo" "$REPO" 0644
+fi
 
 echo "Backend: $SESSIONS sessions of $SESSION_MIB MiB; from $MEMORY to $((MAXMEM ? MAXMEM : MEMORY)) MiB"
 make AppVM "$DVM" --template "$TEMPLATE"

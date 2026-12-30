@@ -50,8 +50,23 @@ jobs:
           time sudo REPO_URL=https://example.invalid/fata-morgana REPO_KEY=$HOME/key.asc gvpool/pkg/packages.sh $B/gvpool-backend.tar.gz ~/w/gvpool-dom0.tar.gz ~/packages
           sudo chown -R $USER ~/packages
           gvpool/pkg/sign.sh $K ~/packages ~/site
+          # later: the site as it is, and packages of another project, four versions of them
+          mkdir -p ~/other/DEBIAN ~/more
+          for v in 9 10 11 12; do
+            printf "Package: other\nVersion: 1.$v\nArchitecture: all\nMaintainer: x\nDescription: x\n" > ~/other/DEBIAN/control
+            dpkg-deb --root-owner-group -b ~/other ~/more/other_1.${v}_all.deb > /dev/null
+          done
+          printf 'Name: other\nVersion: 1.9\nRelease: 1\nSummary: x\nLicense: x\nBuildArch: noarch\n%%description\nx\n%%files\n' > ~/other.spec
+          rpmbuild -bb --quiet --define "_topdir $HOME/rb" ~/other.spec; cp ~/rb/RPMS/noarch/*.rpm ~/more/
+          cp -r ~/site ~/bad; cp -r ~/site ~/bad2
+          gvpool/pkg/sign.sh $K ~/more ~/site
+          [ "$(ls ~/site/deb/other_* | xargs -n1 basename | sort -V | paste -sd ' ')" = "other_1.10_all.deb other_1.11_all.deb other_1.12_all.deb" ]
+          printf x >> ~/bad/deb/fata-morgana-backend_*.deb
+          if gvpool/pkg/sign.sh $K ~/more ~/bad; then echo "signed a changed deb"; exit 1; fi
+          cp ~/packages/*.rpm ~/bad2/rpm/
+          if gvpool/pkg/sign.sh $K ~/more ~/bad2; then echo "took an rpm without a signature"; exit 1; fi
           find ~/site -type f | xargs ls -l
-          dpkg-deb -c ~/site/deb/*.deb | awk '{print $3, $6}'
+          dpkg-deb -c ~/site/deb/fata*.deb | awk '{print $3, $6}'
       - name: dom0's part
         run: docker run --rm -v ~/site:/site:ro -v $PWD/gvpool/test:/test:ro fedora:41 bash /test/packages-dom0.sh
       - name: The template's part

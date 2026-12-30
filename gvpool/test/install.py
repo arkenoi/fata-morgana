@@ -409,12 +409,20 @@ class InstallTest(unittest.TestCase):
             shutil.copytree(t / "new/gvpool-dom0", package)
             (package / "PROTOCOL").write_text("3\n")
             (package / "PACKAGED").touch()
+            (package / "RPM-GPG-KEY-fata-morgana").write_text("key\n")
+            (package / "fata-morgana.repo").write_text("# gvpool-managed-file\n[fata-morgana]\n")
             subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=package, check=True)
 
+        # Qubes throws all updates for dom0 away over one unknown key, so rpm has to know it before the repository is there
+        repo = self.root / "etc/yum.repos.d/fata-morgana.repo"
+        self.program("rpmkeys", f"#!/bin/sh\n[ ! -e {repo} ] || echo LATE >> {t}/keys\necho $1 >> {t}/keys\n")
         ship("2026123011")
         self.assertIn("newer release is installed", self.script(package / "install.sh", *args, fails=True))
         ship("2026123021")
+        self.assertFalse(repo.exists())
         self.assertIn("come with Qubes Update", self.script(package / "install.sh", *args))
+        self.assertTrue(repo.exists())
+        self.assertEqual((t / "keys").read_text(), "--import\n")
         backend, template = self.q.vms["gvp-backend"]["features"], self.q.vms["gvp-template"]["features"]
         self.assertEqual((backend["gvpool-packages"], backend["gvpool-release"]), ("2026123021", "2026123012 16.0.5 2026-12-30"))
         self.assertEqual((backend["restart-after-update"], template["vm-config.gvp-protocol"], backend["gvpool-options"]), ("", "3", " ".join(args)))

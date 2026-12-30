@@ -1,7 +1,7 @@
 #!/bin/bash
 # The part of packages.sh that runs in the template.
 set -euo pipefail
-S=/var/lib/fata-morgana F=/usr/bin/fata-morgana-browser number=$(ls /packages/deb/*.deb | grep -o '_20[0-9]*' | tr -d _)
+S=/var/lib/fata-morgana F=/usr/bin/fata-morgana-browser number=$(ls /packages/deb/fata-morgana-backend_*.deb | grep -o '_20[0-9]*' | tr -d _)
 export DEBIAN_FRONTEND=noninteractive
 n=0
 check() { local what=$1; shift; if "$@"; then n=$((n + 1)); echo "ok   $what"; else echo "FAIL $what"; echo "status: $($F status)"; cat "$S/failed" 2> /dev/null || true; exit 1; fi; }
@@ -12,7 +12,7 @@ notify() { /usr/lib/qubes/upgrades-status-notify > /tmp/notify 2>&1; }
 mkdir -p /run/qubes /qubesdb/vm-config
 touch /run/qubes/persistent-full
 install -m 0755 /qubes/qubes-core-agent-linux/package-managers/upgrades-{status-notify,installed-check} /usr/lib/qubes/
-proto=$(dpkg-deb --fsys-tarfile /packages/deb/*.deb | tar -xO ./usr/lib/fata-morgana/protocol)
+proto=$(dpkg-deb --fsys-tarfile /packages/deb/fata-morgana-backend_*.deb | tar -xO ./usr/lib/fata-morgana/protocol)
 echo "$proto" > /qubesdb/vm-config/gvp-protocol
 today=$(date +%F)
 

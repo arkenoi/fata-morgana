@@ -116,18 +116,16 @@ r=$W/rpm/root
 mkdir -p "$r/usr/share/fata-morgana" "$r/usr/bin"
 mv "$d" "$r/usr/share/fata-morgana/dom0"
 touch "$r/usr/share/fata-morgana/dom0/PACKAGED"
+if [ -n "${REPO_URL:-}" ]; then
+    # install.sh puts them in place: never the repository before rpm knows the key
+    install -m 0644 "$REPO_KEY" "$r/usr/share/fata-morgana/dom0/RPM-GPG-KEY-fata-morgana"
+    printf '# gvpool-managed-file\n[fata-morgana]\nname = Fata Morgana\nbaseurl = %s/rpm\nenabled = 1\ngpgcheck = 1\ngpgkey = file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fata-morgana\nmetadata_expire = 6h\nskip_if_unavailable = 1\n' "$REPO_URL" > "$r/usr/share/fata-morgana/dom0/fata-morgana.repo"
+fi
 (cd "$r/usr/share/fata-morgana/dom0" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > "$W/sums" && mv "$W/sums" SHA256SUMS && chmod 0644 SHA256SUMS)
 for x in setup:install.sh remove:uninstall.sh; do
     printf '#!/bin/sh\nexec /usr/share/fata-morgana/dom0/%s "$@"\n' "${x#*:}" > "$r/usr/bin/fata-morgana-${x%%:*}"
     chmod 0755 "$r/usr/bin/fata-morgana-${x%%:*}"
 done
-files=''
-if [ -n "${REPO_URL:-}" ]; then
-    install -D -m 0644 "$REPO_KEY" "$r/etc/pki/rpm-gpg/RPM-GPG-KEY-fata-morgana"
-    mkdir -p "$r/etc/yum.repos.d"
-    printf '[fata-morgana]\nname = Fata Morgana\nbaseurl = %s/rpm\nenabled = 1\ngpgcheck = 1\ngpgkey = file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fata-morgana\nmetadata_expire = 6h\nskip_if_unavailable = 1\n' "$REPO_URL" > "$r/etc/yum.repos.d/fata-morgana.repo"
-    files=$'/etc/pki/rpm-gpg/RPM-GPG-KEY-fata-morgana\n%config(noreplace) /etc/yum.repos.d/fata-morgana.repo'
-fi
 cat > "$W/rpm/fata-morgana-dom0.spec" <<S
 %global __os_install_post %{nil}
 %global _build_id_links none
@@ -147,18 +145,20 @@ Installing this package changes no qube and no policy. For the first time, run
 as the normal user: fata-morgana-setup --help
 Later versions are taken into use by gvpool-manager when no browser is open.
 
+%install
+cp -a $r/. %{buildroot}/
+
 %preun
 if [ "\$1" = 0 ] && [ -e /usr/local/bin/gvpool-manager ]; then
     echo "Fata Morgana's qubes are still there. fata-morgana-remove, before this, removes them." >&2
 fi
+if [ "\$1" = 0 ]; then rm -f /etc/yum.repos.d/fata-morgana.repo; fi
 
 %files
 /usr/share/fata-morgana
 /usr/bin/fata-morgana-setup
 /usr/bin/fata-morgana-remove
-$files
 S
-rpmbuild -bb --quiet --buildroot "$W/rpm/br" --define "_topdir $W/rpm" --define "_binary_payload w19.zstdio" \
-    --define "__spec_install_pre %{___build_pre} && cp -a $r/. $W/rpm/br/" "$W/rpm/fata-morgana-dom0.spec"
+rpmbuild -bb --quiet --define "_topdir $W/rpm" --define "_binary_payload w19.zstdio" "$W/rpm/fata-morgana-dom0.spec"
 cp "$W"/rpm/RPMS/noarch/*.rpm "$out/"
 ls -l "$out"

@@ -2,7 +2,7 @@
 # In a container with Fedora: does dom0 take the rpm? dom0 checks each one as
 # qubes-receive-updates does, before dnf sees it. /site is what sign.sh made.
 set -euo pipefail
-f=$(ls /site/rpm/*.rpm)
+f=$(ls /site/rpm/fata*.rpm)
 strict=(--define '_pkgverify_level all' --define '_pkgverify_flags 0x0')
 check() { local what=$1; shift; if "$@"; then echo "ok   $what"; else echo "FAIL $what"; exit 1; fi; }
 not() { ! "$@"; }
@@ -17,6 +17,6 @@ rpm -qlp "$f"; rpm -qp --requires "$f"
 rpm -i --nodeps "$f"
 check "its files are whole" sh -c 'cd /usr/share/fata-morgana/dom0 && sha256sum --quiet -c SHA256SUMS'
 check "its command answers" sh -c 'fata-morgana-setup --help | grep -q -- --template'
-check "nothing is in use yet" test ! -e /etc/qubes/policy.d/30-gvpool.policy
+check "nothing is in use yet, nor our repository known" test ! -e /etc/qubes/policy.d/30-gvpool.policy -a ! -e /etc/yum.repos.d/fata-morgana.repo
 rpm -e fata-morgana-dom0
 check "it goes without a trace" test ! -e /usr/share/fata-morgana/dom0
