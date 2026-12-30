@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds gvpool into $GVP_BUILD and packs dist/gvpool-backend.tar.gz (for the
 # template) and dist/gvpool-dom0.tar.gz.
-#   sudo ./build.sh [STEP...]      backend proxy gvisor root dist   [all]
+#   sudo ./build.sh [STEP...]      backend proxy kernel gvisor root dist   [all]
 #   ./build.sh lock                newer libraries for the proxy: first put new
 #                                  commits into OPAM_REPO and OVERLAYS below
 #
@@ -15,7 +15,7 @@
 # (openssl genpkey -algorithm ed25519); see dom0/gvpool-update.
 #
 # It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs-utils,
-# zstd (for gVisor's archive), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
+# zstd (for gVisor's archive), clang, lld, llvm, flex, bison, bc, lz4, libelf-dev (kernel), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=${GVP_BUILD:-$HOME/.cache/gvpool-build}
@@ -28,6 +28,9 @@ GVISOR_SHA512=e6dac9fa577727c787cdbc8bfa720e186acd1e2a3f5c7772bacff555d5b92c1ebd
 OPAM_REPO=git+https://github.com/ocaml/opam-repository.git#f948af8079f381218a75ceaafcf9dc62dbd87889
 OVERLAYS=https://github.com/dune-universe/opam-overlays.git#393c219a4234da1b575581baf8bfa7b87869086a
 OCAML=5.5.2
+
+LINUX=6.18.71
+LINUX_SHA256=d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536
 
 step_backend() {
     local target=x86_64-unknown-linux-musl
@@ -85,6 +88,35 @@ step_proxy() {
     )
     loader_clears_bss "$w/dist/gvp-proxy.xen"
     cp "$w/dist/gvp-proxy.xen" "$B/gvp-proxy.xen"
+}
+
+# The backend's own kernel, with its first program in it; for clang, lld and
+# llvm (or CLANG=-19 and the like), and what else a kernel needs.
+step_kernel() {
+    local o=$B/kernel src=$B/linux-$LINUX f=${LINUX_TARBALL:-$B/linux-$LINUX.tar.xz} line sym make
+    [ -e "$f" ] || curl -fsS -o "$f" "https://cdn.kernel.org/pub/linux/kernel/v${LINUX%%.*}.x/linux-$LINUX.tar.xz"
+    echo "$LINUX_SHA256  $f" | sha256sum -c --quiet
+    [ -e "$src/Makefile" ] || { mkdir -p "$src"; tar -C "$src" --strip-components=1 -xf "$f"; }
+    mkdir -p "$o"
+    make=(make -C "$src" O="$o" ARCH=x86_64 LLVM="${CLANG:-1}" RUSTC=unused BINDGEN=unused PAHOLE=unused
+        KBUILD_BUILD_USER=gvpool KBUILD_BUILD_HOST=gvpool KBUILD_BUILD_TIMESTAMP=2026-01-01)
+    install -m 0755 "$B/cargo/x86_64-unknown-linux-musl/release/gvp-boot" "$o/init"
+    printf '%s\n' "dir /dev 0755 0 0" "nod /dev/console 0600 0 0 c 5 1" "file /init $o/init 0755 0 0" > "$o/first.list"
+    { grep -v '^##' "$HERE/kernel/config"; echo "CONFIG_INITRAMFS_SOURCE=\"$o/first.list\""; } > "$o/wanted"
+    "${make[@]}" -s KCONFIG_ALLCONFIG="$o/wanted" allnoconfig
+    # what does not hold: a name that is gone, or something else that is missing
+    line=$(grep -E '^(CONFIG_|# CONFIG_.* is not set)' "$o/wanted" | while read -r line; do
+        sym=$(grep -o 'CONFIG_[A-Z0-9_a-z]*' <<< "$line" | head -n 1)
+        case $line in
+            '#'*) ! grep -q "^$sym=" "$o/.config" || echo "$sym is on" ;;
+            *) grep -qxF -- "$line" "$o/.config" || echo "$line is not" ;;
+        esac
+    done)
+    [ -z "$line" ] || { echo "kernel/config: $line" >&2; return 1; }
+    [ -z "${CONFIG_ONLY:-}" ] || return 0
+    "${make[@]}" -s -j"$(nproc)" vmlinux
+    "llvm-objcopy${CLANG:-}" --strip-all "$o/vmlinux" "$B/vmlinuz"
+    readelf -nW "$B/vmlinuz" | grep -q Xen || { echo "the kernel lacks the entry that Xen starts" >&2; return 1; }
 }
 
 step_gvisor() {
@@ -157,6 +189,13 @@ step_dist() {
             { echo "$TOR_KERNEL: this image cannot open onion sites; build it from main of qubes-mirage-tor" >&2; return 1; }
         install -D -m 0644 "$TOR_KERNEL" "$w/dom0/vm-kernels/gvp-tor/vmlinuz"
     fi
+    if [ -e "$B/vmlinuz" ]; then
+        install -D -m 0644 "$B/vmlinuz" "$w/dom0/vm-kernels/gvp-backend/vmlinuz"
+        echo "$LINUX" > "$w/dom0/vm-kernels/gvp-backend/version"
+        # Qubes puts the qube's own options right behind the first ones
+        echo "root=/dev/mapper/dmroot ro console=hvc0 quiet clocksource=tsc swiotlb=noforce xen_privcmd.unrestricted xen_gntalloc.limit=1073741824 page_alloc.shuffle=1 " > "$w/dom0/vm-kernels/gvp-backend/default-kernelopts-common.txt"
+        echo > "$w/dom0/vm-kernels/gvp-backend/default-kernelopts-nopci.txt"
+    fi
     cp "$HERE"/dom0/* "$w/dom0/"
     printf 'fata-morgana 1\nnumber %s\nbrowser %s\nbuilt %s\nurgent %s\n' "$(date -u +%Y%m%d%H)" "$(cat "$B/browser-version")" "$(date -u +%F)" "${URGENT:-0}" > "$w/dom0/RELEASE"
     # shellcheck disable=SC2094
@@ -172,7 +211,7 @@ step_dist() {
     [ -z "${RELEASE_KEY:-}" ] || openssl pkeyutl -sign -rawin -inkey "$RELEASE_KEY" -in "$d/release.txt" -out "$d/release.txt.sig"
 }
 
-ALL=(backend proxy gvisor root dist)
+ALL=(backend proxy kernel gvisor root dist)
 [ $# -gt 0 ] || set -- "${ALL[@]}"
 for s in "$@"; do
     [[ " ${ALL[*]} lock " == *" $s "* ]] || { sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2; }

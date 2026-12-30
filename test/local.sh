@@ -25,7 +25,7 @@ shift || true
 
 W=$(mktemp -d /run/gvp-test.XXXXXX)
 group=$W/cg/gvpool-${W##*.}
-pids=() unit=''
+pids=() unit='' programs=$W
 # shellcheck disable=SC2317
 end() {
     [ -n "$unit" ] || pkill -KILL -u $ID -f "^$GVPOOLD .*$W/" || true
@@ -39,6 +39,7 @@ end() {
     for m in "$W/cg" "$W/root" "$W/image"; do umount "$m" 2> /dev/null || true; done
     # never into something that is still mounted
     if grep -q " $W/" /proc/mounts; then echo "still mounted under $W" >&2; else rm -rf "${W:?}"; fi
+    [ "$programs" = "$W" ] || rm -rf "${programs:?}"
 }
 trap end EXIT
 chmod 711 "$W"
@@ -53,12 +54,23 @@ if [ "$MODE" = files ]; then
     printf '%s\n' / /gvp/bin/busybox sh /gvp/bin/files.sh > "$W/files/etc/qtb/browser.cmd"
     layers=$W/files:$layers
 fi
+muxd=$QTB/torvm/qtb-muxd runsc=${RUNSC:-$RUNSC_DIR/runsc}
+if [ "${UNIT-}" = 1 ]; then
+    # the unit sees no home directories, where these may be; in the qube they are in /usr/lib
+    programs=$(mktemp -d /usr/local/lib/gvp-test.XXXXXX)
+    chmod 755 "$programs"
+    cp -r "$(dirname "$runsc")" "$programs/gvisor"
+    cp "$GVPOOLD" "$muxd" ${TOR_MUXD:+"$TOR_MUXD"} "$programs/"
+    chmod -R a+rX "$programs"
+    GVPOOLD=$programs/${GVPOOLD##*/} runsc=$programs/gvisor/${runsc##*/} muxd=$programs/${muxd##*/}
+    TOR_MUXD=${TOR_MUXD:+$programs/${TOR_MUXD##*/}}
+fi
 mount -o loop,ro "$QTB_IMAGE" "$W/image"
 mount -t overlay overlay -o "ro,lowerdir=$layers:$W/image" "$W/root"
 mkfs.erofs --quiet "$W/root.erofs" "$W/root"
 mount -t cgroup2 none "$W/cg"
 
-control=() tor="$QTB/torvm/qtb-muxd --verbose --socks $W/tor.sock"
+control=() tor="$muxd --verbose --socks $W/tor.sock"
 if [ "$MODE" = control ] || [ "$MODE" = restart ]; then
     port=$((20000 + RANDOM % 10000))
     control=(--tor-control)
@@ -69,13 +81,13 @@ if [ "$MODE" = restart ]; then
     if [ "${1-}" = plain ]; then control=(); fi
     # a call to a qube that may be off, as qrexec-client-vm and dom0 treat it
     printf '#!/bin/sh\necho "tor call $$: $1" >&2\n[ ! -e %s ] || { echo "Request refused" >&2; exit 126; }\nexec %s\n' \
-        "$W/tor-off" "$tor" > "$W/tor"
-    chmod +x "$W/tor"
-    tor="$W/tor qtb.SocksMux"
+        "$W/tor-off" "$tor" > "$programs/tor"
+    chmod +x "$programs/tor"
+    tor="$programs/tor qtb.SocksMux"
 fi
 python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
 pids+=($!)
-gvpoold=("$GVPOOLD" --screen 1920x1080 --root "$W/root.erofs" --run "$W/run" --runsc "${RUNSC:-$RUNSC_DIR/runsc}" --listen "$W/run/display.sock"
+gvpoold=("$GVPOOLD" --screen 1920x1080 --root "$W/root.erofs" --run "$W/run" --runsc "$runsc" --listen "$W/run/display.sock"
     --no-memory-limit --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} --recycle "${control[@]}" --tor-command "$tor")
 [ -z "${SESSION_LOG-}" ] || chmod 1777 "$SESSION_LOG"
 chmod 1777 "$W/shots"
