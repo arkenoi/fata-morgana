@@ -12,7 +12,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 : "${GVP_SCREEN:=1920x1080}" "${GVP_MEM:=4000}" "${GVP_PROXY_MEM:=64}" "${GVP_READY:=1500}"
-IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1500 WAITING_MIB=700 SESSIONS=0
+IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=700 SESSIONS=0
 if [ "$SCENARIO" = pattern ]; then
     IMAGE=pattern.erofs TEST=pattern.test.sh SESSION_MIB=500 WAITING_MIB=300 SESSIONS=2 GVP_MEM=1800 START_MEM=1100
     : "${GVP_WAIT:=600}"

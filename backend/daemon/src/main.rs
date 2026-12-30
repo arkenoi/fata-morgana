@@ -50,7 +50,7 @@ pub struct Opts {
 const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --screen WxH          size of dom0's screen
   --pool N              sessions kept waiting (1)
-  --session-mib N       memory limit of a session (1500)
+  --session-mib N       memory limit of a session (1200)
   --reserve-mib N       memory of the qube that is not for sessions (700)
   --waiting-mib N       memory for a session until it is in use (700)
   --max N               sessions at the same time, waiting ones included (as
@@ -78,7 +78,7 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1500, waiting_mib: 700, reserve_mib: 700, limits: true, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 700, reserve_mib: 700, limits: true, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, recycle: vec![],
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
@@ -441,9 +441,9 @@ mod tests {
         let mut c = Count::default();
         assert_eq!(c.with_one_more(0, &o), 700 + 700);
         c.active = 1; // given out, but the memory is not there yet
-        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 1500, 700 + 2 * 700));
+        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 1200, 700 + 2 * 700));
         c.lifted = 1;
-        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 2 * 1500, 700 + 1500 + 700));
+        assert_eq!((c.with_next_lifted(&o), c.with_one_more(0, &o)), (700 + 2 * 1200, 700 + 1200 + 700));
     }
 
     #[test]

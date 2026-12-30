@@ -105,7 +105,7 @@ stay as it is. `uninstall.sh` takes everything back. Then, in this order:
 | look at the menu | one entry, `fata-morgana`, with Tor Browser | `qvm-features fata-morgana` |
 | wait, `qvm-ls` | one `disp...` of `fata-morgana`, paused | qubesd's log: `journalctl -u qubesd` |
 | click, with a watch | a window; write down the time, also for a click right after it | `/var/log/xen/console/guest-disp....log` |
-| `qvm-ls --fields NAME,MEMORY gvp-backend`, before the first window, with one, with two, and after closing one | about 1670, 3170, 4670, 3170 MiB, each within some seconds | `journalctl --user -t gvpool-manager` |
+| `qvm-ls --fields NAME,MEMORY gvp-backend`, before the first window, with one, with two, and after closing one | about 1650, 2850, 4050, 2850 MiB, each within some seconds | `journalctl --user -t gvpool-manager` |
 | `qvm-ls` | `core-tor-u` runs, and there is only one | `journalctl -u gvpool` in `gvp-backend` |
 | `qvm-run --pass-io --no-gui --service core-tor-u liteqube.TorStatus` | "ready", within 5 minutes of its first start | `/var/log/xen/console/guest-core-tor-u.log` |
 | open https://check.torproject.org | "Congratulations"; write down the time to the first page | the same log |

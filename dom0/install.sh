@@ -23,7 +23,7 @@
 #   --sessions N       browsers that can exist at once, open and waiting [3]
 #   --waiting N        of them kept ready and waiting [1]
 #   --preload N        proxy qubes that Qubes keeps started in advance [1]
-#   --session-mib M    memory limit of one browser, MiB [1500]
+#   --session-mib M    memory limit of one browser, MiB [1200]
 #   --proxy-mib M      memory of one proxy qube [64; more than 1920x1080: 128]
 #   --yes              close browsers that are open without asking
 #
@@ -34,7 +34,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1500 PROXY_MIB='' TOR_CONTROL=0
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;

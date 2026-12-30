@@ -104,10 +104,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.q.vms["gvp-dvm"]["features"]["internal"], "1")
         backend = self.q.vms["gvp-backend"]
         self.assertEqual((backend["class"], backend["props"]["template"]), ("DispVM", "gvp-dvm"))
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1672", "5456"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1645", "4529"])
         self.assertEqual(backend["features"], {
             "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
-            "vm-config.gvp-session-mib": "1500", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-tor-control": "0"})
+            "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-tor-control": "0"})
 
         # the one qube that is in the menu
         self.assertEqual(self.settings("fata-morgana", "template", "template_for_dispvms", "kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus"),
@@ -153,10 +153,10 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("disp1", self.q.vms)
         self.assertEqual(self.q.vms.pop("disp2")["state"], "Running")   # somebody else's
         self.assertEqual(self.q.vms["gvp-backend"]["state"], "Halted")
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1627", "3911"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1609", "3293"])
         self.program("sudo", '#!/bin/sh\n[ "$1" != -kn ] && exec "$@"\n')     # wants a password
         self.script("install.sh", *ARGS, "--sessions", "2", "--yes")
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["3911", "0"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["3293", "0"])
 
         self.script("uninstall.sh")
         self.assertEqual({n: v["class"] for n, v in self.q.vms.items()}, {n: v["class"] for n, v in before.items()})
