@@ -16,7 +16,7 @@ bt mark guest-init
 echo "guest: kernel $(uname -r), $(sed -n 's/MemTotal: *//p' /proc/meminfo)"
 qubesdb-daemon 0 || echo "guest: qubesdb FAILED"
 # from the kernel's command line; see run.sh
-[ -z "${gvp_fill:-}" ] || { mkdir /run/fill; mount -t tmpfs -o size=2g tmpfs /run/fill; head -c "${gvp_fill}M" /dev/urandom > /run/fill/x; }
+[ -z "${gvp_fill:-}" ] || { mkdir /run/fill; mount -t tmpfs -o size=2g tmpfs /run/fill; head -c $((gvp_fill * 1048576)) /dev/urandom > /run/fill/x; }
 hostname "$(qubesdb-read /name)"
 ifconfig lo 127.0.0.1 up
 mkdir /sys/fs/cgroup/gvpool
