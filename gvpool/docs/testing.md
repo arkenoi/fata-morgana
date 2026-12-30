@@ -64,7 +64,7 @@ The images for the bench are also needed by `pattern`, `files` and `attack`:
 
 These can run at the same time where there is memory for it (2 GB each):
 
-    for t in everyday control restart 'restart plain' 'pattern 300' files attack; do
+    for t in everyday control restart 'restart plain' names 'names control' 'pattern 300' files attack; do
         echo "== $t"; sudo --preserve-env=$KEEP test/local.sh $t; echo "exit $?"
     done
 

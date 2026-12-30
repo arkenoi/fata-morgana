@@ -61,6 +61,13 @@ is under "Tests" below.
    page need not wait for it. (With `--own-tor` a new tor starts at the moment
    the browser is given out and is gone with it; the first page has to wait
    until it has started and fetched the list of relays.)
+9. The short names of SecureDrop sites (`NAME.securedrop.tor.onion`) lead
+   where SecureDrop's signed list says. The bundle has the list of the day it
+   was built. Every browser asks securedrop.org for a newer one by itself, as
+   Tor Browser does when it starts, and takes none without SecureDrop's
+   signature. Here it asks when its window is given out, if it has waited for
+   more than a minute by then; otherwise a minute after it was started; and
+   then once a day. `about:rulesets` shows the list in use.
 
 If a sandbox comes to an end in a way that only an attack explains, no other
 browser is opened in that backend. The windows that are open say "CLOSE THIS:
@@ -330,9 +337,11 @@ run `./build.sh lock`.
   256000 at most, which is also the most that gvpool passes on. Into a browser,
   the limit of the qube that the text comes from counts.
 * The short names of SecureDrop sites (`....securedrop.tor.onion`) lead where
-  the list in the bundle says, which is as old as the bundle. Tor Browser asks
-  for a newer one when it starts, but here it has no way to tor then. If a
-  newsroom has a new address since, use that, or build new bundles.
+  the list in the bundle says until the browser has the newest one: for the
+  first seconds of a window, and for up to a minute if its browser was started
+  less than a minute before. If securedrop.org cannot be reached then, for
+  instance because tor itself is not ready yet, that window keeps the bundle's
+  list: the browser asks again only a day later. A new window asks for itself.
 * While there is no connection to the tor qube, the window's title begins with
   "Waiting for the tor qube". The browser asks for one every few seconds
   until it is back. With `--own-tor` that starts a new one; one tor qube for
@@ -423,6 +432,7 @@ that is there. The header of
 | the list of system calls against what a session does | `sudo test/syscalls.sh everyday`, or another test of `local.sh` | the same |
 | what each part may do in the qube, and what happens when a sandbox is broken | `sudo test/local.sh attack` | the same, with a small program in place of the browser |
 | files in and out: checksum, limits, refusal, a second attempt, the strip in a resized window | `sudo test/local.sh files` | the same, with a small program in place of the browser |
+| the short names of SecureDrop sites: a newer list, an older one, one with a wrong signature, a site that cannot be reached; a browser that has waited, one that has not, one at level Safer | `sudo test/local.sh names`, and `names control` with a control port | real gVisor and the real browser, with a list and a key of the test's own in place of SecureDrop's |
 | manager in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |
 | policy | `test/install.py PolicyTest` (1) | R4.3's policy parser |
@@ -450,8 +460,9 @@ preloading, files to and from another qube (on the emulated Xen both
 directions go through R4.3's qrexec, with small programs in place of `qvm-copy`
 and of the other qube; R4.3's `qfile-agent` and the code of `qfile-unpacker`
 have copied to and from a session without qrexec between them), the clipboard
-(tested up to the bridge, not through dom0), several monitors, suspend and
-resume, and all timings on real Xen.
+(tested up to the bridge, not through dom0), the newer list of SecureDrop's
+short names from securedrop.org itself (the test has a site and a key of its
+own), several monitors, suspend and resume, and all timings on real Xen.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a
 stand-in for tor on the same machine:

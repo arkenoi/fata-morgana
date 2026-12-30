@@ -113,10 +113,12 @@ fn oci_config(o: &Opts, dir: &Path) -> String {
         r#"{{"ociVersion":"1.0.2","hostname":"localhost","root":{{"path":{},"readonly":true}},
 "annotations":{{"dev.gvisor.spec.rootfs.source":{},"dev.gvisor.spec.rootfs.type":"erofs"}},
 "process":{{"terminal":false,"user":{{"uid":{USER},"gid":{USER}}},"cwd":"/","args":["/gvp/bin/gvp-inner","{}x{}x24",{}],
-"env":["PATH=/usr/bin:/bin"{}],"noNewPrivileges":true,"capabilities":{{}}}},
+"env":["PATH=/usr/bin:/bin","GVP_START_LIMIT={}"{}],"noNewPrivileges":true,"capabilities":{{}}}},
 "mounts":[{}],"linux":{{{}"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}],
 "seccomp":{{"defaultAction":"SCMP_ACT_ERRNO","defaultErrnoRet":{},"architectures":["SCMP_ARCH_X86_64"],"syscalls":[{{"names":[{}],"action":"SCMP_ACT_ALLOW"}}]}}}}}}"#,
         json(dir.join("empty").to_str().unwrap_or("")), json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","),
+        // by this gvp-inner knows a time at which the session waits frozen or is in use: see names_due there
+        o.start_timeout.as_secs(),
         if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), told, ns.join(","), libc::ENOSYS, calls.join(",")
     )
 }

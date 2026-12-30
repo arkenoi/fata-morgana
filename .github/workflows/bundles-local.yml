@@ -82,7 +82,7 @@ jobs:
           case ${{ matrix.what }} in
           local)
             export UNIT=1 SESSION_LOG=/var/slog
-            for t in everyday control attack files restart 'restart plain' 'pattern 300'; do echo "== $t"; sudo mkdir -p /var/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /var/slog/* | head -200"; }; sudo find /var/slog -type f -delete; done ;;
+            for t in everyday control attack files restart 'restart plain' names 'names control' 'pattern 300'; do echo "== $t"; sudo mkdir -p /var/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /var/slog/* | head -200"; }; sudo find /var/slog -type f -delete; done ;;
           esac
           [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo tail -60 "$f"; }; done
           exit $rc
