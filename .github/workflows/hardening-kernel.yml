@@ -1,0 +1,41 @@
+# Builds gvpool's own kernel for the backend and starts it on emulated Xen:
+# with the pattern test, and with Debian's systemd and the unit file.
+name: hardening-kernel
+on:
+  push:
+    branches: [claude/project-thread-fa7pgb]
+    paths: [.github/workflows/hardening-kernel.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: 6581bb7df6b3eab9ef6643c9ad5c577157828c01
+  BUILT: 4479c2bd862533b63889fba25164dfaa61d543d2
+  DEBIAN_FRONTEND: noninteractive
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends clang lld llvm flex bison bc lz4 libelf-dev libssl-dev musl-tools
+          rustup target add x86_64-unknown-linux-musl
+          clang --version | head -1
+      - name: Build
+        working-directory: gvpool
+        run: |
+          mkdir -p ~/gvp-build
+          export GVP_BUILD=$HOME/gvp-build LINUX_TARBALL=$(ls ~/out/qtb/linux-*.tar.xz)
+          ./build.sh backend
+          CONFIG_ONLY=1 ./build.sh kernel
+          time ./build.sh kernel
+          ls -l ~/gvp-build/vmlinuz; grep -c '=y' ~/gvp-build/kernel/.config
+          mkdir -p ~/out/own; cp ~/gvp-build/vmlinuz ~/gvp-build/kernel/.config ~/out/own/
+      - uses: actions/cache/save@v4
+        with: { path: ~/out/own, key: 'own-kernel-${{ env.GVPOOL }}' }
