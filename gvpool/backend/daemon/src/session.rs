@@ -101,16 +101,18 @@ fn oci_config(o: &Opts, dir: &Path) -> String {
     let ns: Vec<String> = ["pid", "ipc", "uts", "mount", "network", "user"].iter().map(|n| format!(r#"{{"type":"{n}"}}"#)).collect();
     // the ids of the namespace that runsc runs in: see own_users
     let ids = format!(r#"{{"containerID":0,"hostID":0,"size":{IDS}}}"#);
+    // Only told, in /proc/meminfo: runsc sets no limits here, gvpoold does.
+    let told = if o.told_mib > 0 { format!(r#""resources":{{"memory":{{"limit":{}}}}},"#, o.told_mib << 20) } else { String::new() };
     let calls: Vec<String> = SYSCALLS.lines().chain(SPARE_SYSCALLS).map(json).collect();
     format!(
         r#"{{"ociVersion":"1.0.2","hostname":"localhost","root":{{"path":{},"readonly":true}},
 "annotations":{{"dev.gvisor.spec.rootfs.source":{},"dev.gvisor.spec.rootfs.type":"erofs"}},
 "process":{{"terminal":false,"user":{{"uid":{USER},"gid":{USER}}},"cwd":"/","args":["/gvp/bin/gvp-inner","{}x{}x24",{}],
 "env":["PATH=/usr/bin:/bin"{}],"noNewPrivileges":true,"capabilities":{{}}}},
-"mounts":[{}],"linux":{{"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}],
+"mounts":[{}],"linux":{{{}"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}],
 "seccomp":{{"defaultAction":"SCMP_ACT_ERRNO","defaultErrnoRet":{},"architectures":["SCMP_ARCH_X86_64"],"syscalls":[{{"names":[{}],"action":"SCMP_ACT_ALLOW"}}]}}}}}}"#,
         json(dir.join("empty").to_str().unwrap_or("")), json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","),
-        if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), ns.join(","), libc::ENOSYS, calls.join(",")
+        if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), told, ns.join(","), libc::ENOSYS, calls.join(",")
     )
 }
 
@@ -218,7 +220,9 @@ impl Session {
 
     fn prepare(&mut self, limit: Duration, urgent: &dyn Fn() -> bool) -> Result<()> {
         self.wait_until_quiet(limit, urgent)?;
-        self.group.freeze(true)
+        self.group.freeze(true)?;
+        self.group.squeeze();
+        Ok(())
     }
 
     pub fn alive(&mut self) -> bool {

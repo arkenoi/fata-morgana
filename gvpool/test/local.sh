@@ -7,7 +7,8 @@
 #   sudo test/local.sh files            files in and out: files.py
 #   sudo test/local.sh attack           what each part may do; a sandbox is broken: attack.py
 #   sudo test/local.sh memory WHAT      how much a browser needs, with real sites over this
-#                                       machine's own network, without tor: memory.py
+#                                       machine's own network, without tor: memory.py;
+#                                       OPTIONS= for gvpoold
 #
 # Needs what build.sh has made (steps backend, gvisor, root) in $GVP_BUILD and
 # QTB_IMAGE as build.sh does; pattern, files and attack also need bench/mk-image.sh to have run,
@@ -91,7 +92,7 @@ if [ "$MODE" = restart ]; then
 fi
 limits=(--no-memory-limit)
 if [ "$MODE" = memory ]; then
-    limits=()
+    read -ra limits <<< "${OPTIONS-}"    # more options of gvpoold
     python3 -I "$HERE/../direct.py" "$W/tor.sock" > "$W/socks.err" 2>&1 &
 else
     python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &

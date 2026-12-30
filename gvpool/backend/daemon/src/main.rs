@@ -37,6 +37,8 @@ pub struct Opts {
     /// what a session gets until it is in use
     pub waiting_mib: u64,
     reserve_mib: u64,
+    /// what a browser believes that the computer has; 0: the qube's memory
+    pub told_mib: u64,
     limits: bool,
     pub root: PathBuf,
     pub run: PathBuf,
@@ -59,6 +61,12 @@ const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --session-mib N       memory limit of a session (1200)
   --reserve-mib N       memory of the qube that is not for sessions (400)
   --waiting-mib N       memory for a session until it is in use (600)
+  --told-mib N          memory that a browser is told the computer has. When
+                        little of it is left the browser gives up what it can
+                        do without, and unloads tabs (0: the qube's)
+  --compress            what sessions have not used for long is compressed, in
+                        memory: needs zswap and a swap device, to which
+                        nothing is written
   --max N               sessions at the same time, waiting ones included (as
                         many as the qube has memory for at the start). dom0 may
                         change the qube's memory while it runs: a session is
@@ -86,17 +94,21 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 600, reserve_mib: 400, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 600, reserve_mib: 400, told_mib: 0, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, tor_group: None, recycle: false,
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
             cgroup: cgroup::Parent::default(),
         };
-        let mut cg = None::<PathBuf>;
+        let (mut cg, mut compress) = (None::<PathBuf>, false);
         let mut args = args;
         while let Some(a) = args.next() {
             if a == "--no-memory-limit" {
                 o.limits = false;
+                continue;
+            }
+            if a == "--compress" {
+                compress = true;
                 continue;
             }
             if a == "--recycle" {
@@ -119,6 +131,7 @@ impl Opts {
                 "--session-mib" => o.session_mib = num()?.into(),
                 "--waiting-mib" => o.waiting_mib = num()?.into(),
                 "--reserve-mib" => o.reserve_mib = num()?.into(),
+                "--told-mib" => o.told_mib = num()?.into(),
                 "--root" => o.root = v.into(),
                 "--run" => o.run = v.into(),
                 "--runsc" => o.runsc = v.into(),
@@ -149,6 +162,9 @@ impl Opts {
             None => cgroup::Parent::own(o.limits),
         };
         o.cgroup = cg.map_err(|e| format!("cgroup: {e}"))?;
+        if compress && o.limits {
+            o.cgroup.compress();
+        }
         Ok(o)
     }
 }

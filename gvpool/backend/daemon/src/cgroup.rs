@@ -9,17 +9,23 @@ use std::path::{Path, PathBuf};
 pub struct Parent {
     dir: PathBuf,
     limits: bool,
+    /// see `Parent::compress`
+    compress: bool,
 }
 
 pub struct Group {
     pub dir: PathBuf,
     limits: bool,
+    compress: bool,
 }
 
 /// CPU weights: a session that is being prepared must not slow down the one
 /// that was just handed out, which is when a refill happens.
 const REFILL: &str = "10";
 const FULL: &str = "100";
+/// 0: what is swapped out stays in memory, compressed, and what cannot be
+/// compressed is not swapped out
+const WRITEBACK: &str = "memory.zswap.writeback";
 
 fn put(dir: &Path, file: &str, value: &str) -> Result<()> {
     let p = dir.join(file);
@@ -45,21 +51,38 @@ impl Parent {
         }
         // left over from a daemon that was killed
         for e in fs::read_dir(dir)?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("session-")) {
-            Group { dir: e.path(), limits }.remove();
+            Group { dir: e.path(), limits, compress: false }.remove();
         }
-        Ok(Parent { dir: dir.into(), limits })
+        Ok(Parent { dir: dir.into(), limits, compress: false })
+    }
+
+    /// From now on the kernel may compress what sessions do not use. Its zswap
+    /// does that, for which there has to be a swap device; the setting that
+    /// nothing is written to it is there since Linux 6.8.
+    pub fn compress(&mut self) {
+        let on = fs::read_to_string("/sys/module/zswap/parameters/enabled").is_ok_and(|s| s.trim() == "Y");
+        let device = fs::read_to_string("/proc/swaps").is_ok_and(|s| s.lines().count() > 1);
+        let kept = self.dir.join("daemon").join(WRITEBACK).exists();
+        self.compress = on && device && kept;
+        if !self.compress {
+            eprintln!("gvpoold: memory is not compressed (zswap {on}, swap device {device}, never written to {kept})");
+        }
     }
 
     /// `mem_mib`: the limit; `waiting_mib`: until `Group::lift` the group
     /// is slowed down when it wants more than this.
     pub fn group(&self, name: &str, mem_mib: u64, waiting_mib: u64) -> Result<Group> {
-        let g = Group { dir: self.dir.join(format!("session-{name}")), limits: self.limits };
+        let g = Group { dir: self.dir.join(format!("session-{name}")), limits: self.limits, compress: self.compress };
         fs::create_dir(&g.dir)?;
         if self.limits {
             put(&g.dir, "memory.max", &(mem_mib << 20).to_string())?;
             put(&g.dir, "memory.high", &(waiting_mib << 20).to_string())?;
-            // Without this the limit would not hold where the qube has swap.
-            match put(&g.dir, "memory.swap.max", "0") {
+            // What a browser has seen must not get to a disk: either no swap at
+            // all, or compressed memory only. That counts towards the limit.
+            if self.compress {
+                put(&g.dir, WRITEBACK, "0")?;
+            }
+            match put(&g.dir, "memory.swap.max", if self.compress { "max" } else { "0" }) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
                 _ => {}
             }
@@ -75,6 +98,22 @@ impl Parent {
 impl Group {
     pub fn freeze(&self, on: bool) -> Result<()> {
         put(&self.dir, "cgroup.freeze", if on { "1" } else { "0" })
+    }
+
+    /// For a session that is frozen: compresses all it has. The image, which
+    /// others use as well, stays as it is.
+    pub fn squeeze(&self) {
+        if self.compress {
+            let all = fs::read_to_string(self.dir.join("memory.current")).unwrap_or_default();
+            // Older kernels do not know the first. EAGAIN: it was less in the
+            // end, which it always is.
+            for how in ["max", "200"] {
+                match put(&self.dir, "memory.reclaim", &format!("{} swappiness={how}", all.trim())) {
+                    Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {}
+                    _ => return,
+                }
+            }
+        }
     }
 
     pub fn full_share(&self) -> Result<()> {

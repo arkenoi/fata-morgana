@@ -103,6 +103,12 @@ jobs:
       fail-fast: false
       matrix:
         what: [tabs, windows, files, limit]
+        set: [old, told, zswap]
+        include:
+          # what the backend with one window tells the browser that waits
+          - { set: old, options: --told-mib 2420 }
+          - { set: told, options: --told-mib 1200 }
+          - { set: zswap, options: --told-mib 1200 --compress }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -116,12 +122,20 @@ jobs:
           sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           chmod o+x ~ ~/out ~/out/gvp ~/out/qtb
-          sudo swapoff -a; free -m; uname -r; grep . /sys/kernel/mm/transparent_hugepage/{enabled,shmem_enabled}
+          sudo swapoff -a
+          if [ ${{ matrix.set }} = zswap ]; then
+            sudo fallocate -l 4G /swp; sudo chmod 600 /swp; sudo mkswap -q /swp; sudo swapon /swp
+            echo lz4 | sudo tee /sys/module/zswap/parameters/compressor || true
+            echo 60 | sudo tee /sys/module/zswap/parameters/max_pool_percent
+            echo Y | sudo tee /sys/module/zswap/parameters/enabled
+            grep . /sys/module/zswap/parameters/*
+          fi
+          free -m; uname -r; grep . /sys/kernel/mm/transparent_hugepage/{enabled,shmem_enabled}
           mkdir ~/shots
       - name: Measure
         run: |
-          export GVP_BUILD=$HOME/out/gvp QTB_IMAGE=$HOME/out/qtb/qtb-root.img SHOTS=$HOME/shots
-          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,SHOTS,HOME env PATH="$PATH" gvpool/test/local.sh memory ${{ matrix.what }}
+          export GVP_BUILD=$HOME/out/gvp QTB_IMAGE=$HOME/out/qtb/qtb-root.img SHOTS=$HOME/shots OPTIONS='${{ matrix.options }}'
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,SHOTS,OPTIONS,HOME env PATH="$PATH" gvpool/test/local.sh memory ${{ matrix.what }}
       - name: Pictures
         if: always()
         run: |
