@@ -443,6 +443,7 @@ class BackendTest(unittest.TestCase):
             shutil.copy(backend / "install.sh", bundle)
             shutil.copy(backend / "qubes/gvpool.service", bundle)
             shutil.copy(backend / "qubes/gvpool-clock.timer", bundle)
+            shutil.copy(backend / "qubes/gvpool-swap.service", bundle)
             for name in "tor-browser.desktop", "tor-browser-safer.desktop":
                 shutil.copy(backend / "qubes" / name, bundle)
             shutil.copy(backend / "qubes/fata-morgana.svg", bundle)
@@ -469,6 +470,8 @@ class BackendTest(unittest.TestCase):
                              (backend / "qubes/gvpool.service").read_text())
             self.assertIn("gvpool-clock.timer", (dest / "etc/systemd/system/gvpool.service").read_text())
             self.assertTrue((dest / "etc/systemd/system/gvpool-clock.timer").exists())
+            self.assertIn("gvpool-swap.service", (dest / "etc/systemd/system/gvpool.service").read_text())
+            self.assertTrue((dest / "etc/systemd/system/gvpool-swap.service").exists())
             run("--remove")
             self.assertEqual([p.name for p in dest.rglob("*") if not p.is_dir()], ["group", "qrexec-client-vm"])
 

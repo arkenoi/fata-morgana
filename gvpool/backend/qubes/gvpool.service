@@ -1,7 +1,8 @@
 [Unit]
 Description=Sandboxed Tor Browsers, waiting to be shown
 # Proxies call as soon as the qrexec agent runs; the socket has to be there.
-After=qubes-db.service
+After=qubes-db.service gvpool-swap.service
+Wants=gvpool-swap.service
 Before=qubes-qrexec-agent.service
 
 [Service]

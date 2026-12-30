@@ -197,9 +197,9 @@ step_dist() {
     mkdir -p "$d" "$w/$n/lib" "$w/dom0/vm-kernels/gvp-proxy"
 
     install -m 0755 "$HERE/backend/install.sh" "$w/$n/"
-    install -m 0644 "$HERE/backend/qubes/gvpool.service" "$HERE/backend/qubes/gvpool-clock.timer" "$HERE/backend/qubes/"tor-browser{,-safer}.desktop "$HERE/backend/qubes/fata-morgana.svg" "$w/$n/"
+    install -m 0644 "$HERE/backend/qubes/gvpool.service" "$HERE/backend/qubes/gvpool-clock.timer" "$HERE/backend/qubes/gvpool-swap.service" "$HERE/backend/qubes/"tor-browser{,-safer}.desktop "$HERE/backend/qubes/fata-morgana.svg" "$w/$n/"
     cp -r "$HERE/backend/qubes/rpc-config" "$w/$n/"
-    install -m 0755 "$HERE/backend/qubes/gvpool-start" "$B/cargo/x86_64-unknown-linux-musl/release/gvpoold" "$B/gvisor/runsc" "$w/$n/lib/"
+    install -m 0755 "$HERE/backend/qubes/gvpool-start" "$HERE/backend/qubes/gvpool-swap" "$B/cargo/x86_64-unknown-linux-musl/release/gvpoold" "$B/gvisor/runsc" "$w/$n/lib/"
     cp -r "$B/gvisor/gvisor-bin" "$w/$n/lib/"
     install -m 0644 "$B/root.erofs" "$w/$n/lib/"
     tar -C "$w" --numeric-owner -cf - "$n" | gzip > "$d/gvpool-backend.tar.gz"
