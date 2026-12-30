@@ -41,6 +41,7 @@ check "but not beside gvpoold" sh -c "echo \$\$ > $g/cgroup.procs; ! head -c 1 /
 check "no module can be loaded" sh -c '[ ! -e /proc/modules ]'
 check "only the loopback device" sh -c '[ "$(ls /sys/class/net)" = lo ]'
 check "nobody but root loads BPF" sh -c '[ "$(cat /proc/sys/kernel/unprivileged_bpf_disabled)" != 0 ]'
+journalctl -u gvpool.service --no-pager -o cat | tail -n 25 | sed "s/^/@gvpoold /"
 say "failed units: $(systemctl list-units --failed --plain --no-legend | cut -d' ' -f1 | tr '\n' ' ')"
 say "started in: $(systemd-analyze 2>&1 | head -1)"
 say "memory: $(grep -E 'MemTotal|MemAvailable' /proc/meminfo | tr -s ' \n' ' ')"

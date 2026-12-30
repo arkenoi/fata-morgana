@@ -13,7 +13,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::JoinHandle;
@@ -240,7 +240,8 @@ impl Session {
             }
         };
         let oom = self.group.oom_kills() > 0;
-        let broken = is_break(status.code(), oom);
+        // a signal: runsc itself was ended, which is in the group as well
+        let broken = is_break(status.code().or(status.signal().map(|s| 128 + s)), oom);
         if broken || oom {
             eprintln!("gvpoold: session {}: gVisor ended, {status}{}", self.id, if oom { ", out of memory" } else { "" });
         }
