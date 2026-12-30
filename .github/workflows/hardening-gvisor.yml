@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 7f4c21616e037b9586c0f05e9fbd73ce12ba6cd6 # the tests and gvpoold
-  BUILT: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # the bundles
+  GVPOOL: f44d4d4b2667905bef2a76d88d960b880c6be5ed # the tests and gvpoold
+  BUILT: c788056865485979e02db572cc2d5db0a75e2829 # the bundles
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [own, own-2, own-3]
+        what: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
@@ -71,26 +71,29 @@ jobs:
       - name: Other builds
         working-directory: gvpool
         run: |
-          rustup target add x86_64-unknown-linux-musl
-          (cd backend && sudo chown -R $USER $GVP_BUILD/cargo && CARGO_TARGET_DIR=$GVP_BUILD/cargo cargo build --locked --release --target x86_64-unknown-linux-musl)
-          G=$HOME/g; mkdir $G; cp -r $GVP_BUILD/gvisor $G/
-          case ${{ matrix.what }} in
-          own*) GVP_BUILD=$G ./build.sh gvisor ;;
-          unpatched) mv backend/gvisor/fewer-calls.patch /tmp/; : > backend/gvisor/none.patch; GVP_BUILD=$G ./build.sh gvisor ;;
-          release) GVP_BUILD=$G GVISOR=release ./build.sh gvisor ;;
-          esac
-          chmod -R o+rX $G; echo "RUNSC_DIR=$G/gvisor" >> $GITHUB_ENV; $G/gvisor/runsc --version
+          uname -r; lscpu | grep -E 'Model name|Vendor|Hypervisor|Virtual|Address|L3'; grep -m1 flags /proc/cpuinfo
+          cat /sys/kernel/mm/transparent_hugepage/enabled /proc/sys/vm/{overcommit_memory,max_map_count,mmap_min_addr} /proc/sys/kernel/randomize_va_space
+          mv backend/gvisor/fewer-calls.patch /tmp/; : > backend/gvisor/none.patch
+          for g in unpatched release; do mkdir ~/g-$g; done
+          GVP_BUILD=$HOME/g-unpatched ./build.sh gvisor & GVP_BUILD=$HOME/g-release GVISOR=release ./build.sh gvisor; wait
+          ln -s ~/out/gvp ~/g-own; chmod -R o+rX ~/g-*
       - name: Test
         working-directory: gvpool
         run: |
-          export SESSION_LOG=/var/slog KEEP=$KEEP,RUNSC_DIR
+          KEEP=$KEEP,RUNSC_DIR
           s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
-          rc=0
-          for i in 1 2 3 4; do for t in control everyday 'restart plain'; do
-            echo "== $i $t"; sudo mkdir -p /var/slog
-            s test/local.sh $t > /tmp/out 2>&1 || { rc=1; echo "FAILED: $t"; }
-            grep -vE '^ok|muxd|tor call|refused|asks for tor' /tmp/out | cut -c1-250
-            if grep -qE 'ended|relay [0-9]+:|ALARM' /tmp/out; then sudo sh -c 'for f in /var/slog/*; do echo "--- $f"; grep -vE "xkbcomp|keysym" "$f" | cut -c1-300 | (head -60; echo ...; tail -60); done'; fi
+          rc=0; sudo mkdir -p /var/slog
+          for i in 1 2 3; do for g in release unpatched own; do
+            export RUNSC_DIR=$HOME/g-$g/gvisor SESSION_LOG=/var/slog
+            echo "== $i $g"; s timeout 100 test/local.sh pattern 5 > /tmp/out 2>&1 || { rc=1; echo "FAILED: $g"; tail -n 15 /tmp/out | cut -c1-250; }
+            grep ' ended,' /tmp/out
             sudo find /var/slog -type f -delete
           done; done
+          if [ $rc != 0 ]; then
+            sudo dmesg | tail -n 30
+            sudo mkdir /var/dbg; sudo chmod 1777 /var/dbg
+            printf '#!/usr/bin/python3 -I\nimport os,subprocess,sys\nfor o in (["--bind","/var/dbg","/var/dbg"],["-o","remount,bind,rw","/var/dbg"]): subprocess.run(["mount",*o],check=True)\nos.execv("%s/g-own/gvisor/runsc",["runsc","--debug","--debug-log=/var/dbg/%%ID%%.%%COMMAND%%",*sys.argv[1:]])\n' "$HOME" | sudo tee /usr/local/bin/runsc-debug > /dev/null; sudo chmod 755 /usr/local/bin/runsc-debug
+            KEEP=$KEEP,RUNSC; RUNSC=/usr/local/bin/runsc-debug RUNSC_DIR=$HOME/g-own/gvisor s timeout 60 test/local.sh pattern 5 > /tmp/out 2>&1 || true
+            for f in $(sudo sh -c 'ls /var/dbg/*1.*'); do echo "--- $f"; sudo grep -v 'config.go' "$f" | cut -c1-300 | (head -150; echo ...; tail -80); done
+          fi
           exit $rc

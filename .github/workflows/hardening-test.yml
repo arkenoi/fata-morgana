@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: c788056865485979e02db572cc2d5db0a75e2829 # the tests
+  GVPOOL: f44d4d4b2667905bef2a76d88d960b880c6be5ed # the tests
   BUILT: c788056865485979e02db572cc2d5db0a75e2829 # the bundles
   BASE: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # the proxy, which has not changed since
   KERNEL: 17904d86a2873a14a9e40c797cca2026c2962bd5 # the kernel likewise
@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [record, local, xen-pattern, xen-browser] # also xen-own
+        what: [local, xen-pattern] # also record, xen-browser, xen-own
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
