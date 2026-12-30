@@ -87,7 +87,7 @@ cases() {
     ap_start psk ; seen lab-psk ; connect psk >/dev/null 2>&1
     nmcli c modify psk connection.autoconnect yes
     kill -9 "$(systemctl show -P MainPID wpa_supplicant)" ; sleep 3
-    want "comes back after a crash" systemctl is-active wpa_supplicant
+    want "control socket for wpa_cli" wpa_cli -p /run/wpa_supplicant -i "$STA" ping ; want "comes back after a crash" systemctl is-active wpa_supplicant
     want "and connects again" state_is connected ; nmcli c modify psk connection.autoconnect no
     sleep 1
     echo "--- [$PHASE] refused calls:" ; grep -E 'EPERM|EACCES|EROFS' "$P/strace.$PHASE" | sed 's/^[0-9]* *//' | sort | uniq -c | sort -rn | head -20
