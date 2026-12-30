@@ -15,5 +15,12 @@ jobs:
           curl -fsSL -o opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux; chmod 755 opam; sudo mv opam /usr/local/bin/
           sudo apt-get install -yq bubblewrap > /dev/null
           opam init --disable-sandboxing --bare -n -y git+https://github.com/ocaml/opam-repository.git#f948af8079f381218a75ceaafcf9dc62dbd87889 > /dev/null
-          for p in arp ethernet tls tls-mirage x509 asn1-combinators mirage-crypto cstruct digestif eqaf tcpip solo5 ocaml-solo5 mirage ocaml-base-compiler dns kdf zarith lwt mirage-xen mirage-net-xen mirage-qubes vchan xenstore shared-memory-ring opam-monorepo; do echo "$p: $(opam show -f all-versions $p 2>&1 | tr '\n' ' ' | tr -s ' ')"; done
-          for p in arp.4.0.1 mirage-crypto.2.4.1 mirage-crypto-ec.2.4.1 mirage-crypto-rng.2.4.1 cstruct.6.3.0 tls.2.0.3 x509.1.0.6 tcpip.9.0.1 mirage.4.10.1; do echo "=== $p"; opam show $p -f depends:,url.src:,url.checksum: 2>&1; done
+          for p in arp.4.1.0 mirage-crypto.2.4.1 mirage-crypto-ec.2.4.1 mirage-crypto-pk.2.4.1 mirage-crypto-rng.2.4.1 mirage-crypto-rng-mirage.2.4.1 mirage-crypto.2.0.3 cstruct.6.3.0 cstruct-lwt.6.3.0 digestif.1.3.1 tls.2.0.4 tls-mirage.2.0.4 asn1-combinators.0.3.3 tcpip.9.0.2 xenstore.2.4.1 x509.1.0.6 kdf.1.0.0; do echo "=== $p"; opam show $p -f depends:,url.src:,url.checksum: 2>&1 || true; done
+          git clone -q --depth 1 -b claude/project-thread-fa7pgb https://github.com/arkenoi/qubes-mirage-tor tor
+          mkdir src
+          for p in tls.2.0.3 tls.2.0.4 asn1-combinators.0.3.2 asn1-combinators.0.3.3 tcpip.9.0.1 tcpip.9.0.2 xenstore.2.4.0 xenstore.2.4.1; do opam source --dir src/$p $p > /dev/null 2>&1 || echo "no source $p"; done
+          for p in tls:2.0.3:2.0.4:tls-2.0.3 asn1-combinators:0.3.2:0.3.3:asn1-combinators-0.3.2 tcpip:9.0.1:9.0.2:mirage-tcpip-9.0.1 xenstore:2.4.0:2.4.1:xenstore-2.4.0; do
+            IFS=: read -r n old new patch <<< "$p"
+            for v in $old $new; do echo "=== $n.$v with $patch"; patch --dry-run -p1 -d src/$n.$v < tor/patches/$patch.patch 2>&1 | grep -v "^checking" | tail -15; done
+            echo "=== $n: $old to $new"; diff -ruN src/$n.$old src/$n.$new | diffstat 2>/dev/null || diff -rq src/$n.$old src/$n.$new; diff -u src/$n.$old/CHANGES.md src/$n.$new/CHANGES.md | head -40 || true
+          done
