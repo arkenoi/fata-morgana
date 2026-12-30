@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: d951b2527ad5a2a10b4cf6e77bbb6bf87959a214
+  GVPOOL: 3ccb4175e9f91a022f4179028a64302a51b25f8a
   # the bundles to test, as bundles.yml printed them
   BACKEND_SHA: 0050c2e42f3724034e48de7e518590067b6a9c1d9fccd8de6668742c7d29e132
   DOM0_SHA: 7eb8b5112f44be2a8cb2d3908129a69be0c1150fec7308aea524a2d5e1bae8e2
