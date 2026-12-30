@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 3fbc6889bd2df09692981ffa5013d25e9bb80d28
+  GVPOOL: 2ff6e5f15392cc6c4c1f1a5e720f644a7ccec6e5
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: audit-proxy-${{ github.sha }}
