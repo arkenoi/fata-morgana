@@ -51,8 +51,8 @@ const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --screen WxH          size of dom0's screen
   --pool N              sessions kept waiting (1)
   --session-mib N       memory limit of a session (1200)
-  --reserve-mib N       memory of the qube that is not for sessions (700)
-  --waiting-mib N       memory for a session until it is in use (700)
+  --reserve-mib N       memory of the qube that is not for sessions (400)
+  --waiting-mib N       memory for a session until it is in use (600)
   --max N               sessions at the same time, waiting ones included (as
                         many as the qube has memory for at the start). dom0 may
                         change the qube's memory while it runs: a session is
@@ -78,7 +78,7 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 700, reserve_mib: 700, limits: true, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 600, reserve_mib: 400, limits: true, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, recycle: vec![],
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
@@ -452,17 +452,17 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         let o = o.unwrap();
         let mut c = Count::default();
-        assert_eq!(c.with_one_more(0, &o), 700 + 700);
+        assert_eq!(c.with_one_more(0, &o), 400 + 600);
         c.active = 1; // given out, but the memory is not there yet
-        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (700 + 1200, 700 + 2 * 700));
+        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (400 + 1200, 400 + 2 * 600));
         // the others keep what they have
-        assert_eq!(c.with_next_lifted(1, &o), 700 + 1200 + 700);
+        assert_eq!(c.with_next_lifted(1, &o), 400 + 1200 + 600);
         c.starting = 1;
-        assert_eq!(c.with_next_lifted(1, &o), 700 + 1200 + 2 * 700);
+        assert_eq!(c.with_next_lifted(1, &o), 400 + 1200 + 2 * 600);
         (c.starting, c.active) = (0, 2);
-        assert_eq!(c.with_next_lifted(0, &o), 700 + 1200 + 700);
+        assert_eq!(c.with_next_lifted(0, &o), 400 + 1200 + 600);
         (c.active, c.lifted) = (1, 1);
-        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (700 + 2 * 1200, 700 + 1200 + 700));
+        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (400 + 2 * 1200, 400 + 1200 + 600));
     }
 
     #[test]

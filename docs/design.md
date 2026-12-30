@@ -215,7 +215,7 @@ seconds, the proxy ends.
 
 ## Limits per session
 
-`memory.max` 1200 MiB, `memory.high` 700 MiB until the session is in use and
+`memory.max` 1200 MiB, `memory.high` 600 MiB until the session is in use and
 the qube has the memory (see "The size of the backend"), no swap, `memory.oom.group` (the session ends as a
 whole), `pids.max` 4096, `cpu.weight` 100. A refill starts at the moment a browser is given out and must
 not slow that browser down, so its weight is 10, until somebody waits for it or

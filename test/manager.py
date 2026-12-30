@@ -61,14 +61,14 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         qubesadmin.config.QUBESD_RECONNECT_DELAY = 0.2
         self.qubesd = Qubesd(f"{d}/qubesd.sock", self.calls)
         self.qubesd.add("gvp-backend", klass="DispVM", gui="")
-        self.qubesd.vms["gvp-backend"]["props"].update(memory="1645", maxmem="4529")
+        self.qubesd.vms["gvp-backend"]["props"].update(memory="1236", maxmem="4220")
         self.qubesd.vms["gvp-backend"]["features"].update(
-            {"vm-config.gvp-sessions": "3", "vm-config.gvp-session-mib": "1200", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-pool": "1"})
+            {"vm-config.gvp-sessions": "3", "vm-config.gvp-session-mib": "1200", "vm-config.gvp-waiting-mib": "600", "vm-config.gvp-pool": "1"})
         self.qmemman = Qmemman(f"{d}/qmemman.sock")
         gm.QMEMMAN, gm.SHRINK_DELAY, gm.MEMORY_RETRY = f"{d}/qmemman.sock", 0.1, 0.3
         # "xl mem-set XID SIZEm" while qmemman is held, and "xl list XID"
         self.real_root, gm.root = gm.root, self.root
-        self.static_max = 1645
+        self.static_max = 1236
         self.told = []
         self.qubesd.add("work", klass="AppVM")
         self.qubesd.serve()
@@ -170,7 +170,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         return f"Name ID Mem VCPUs\ngvp-backend {xid} {self.now()} 4\n"
 
     def now(self):
-        return self.qmemman.set.get(self.qubesd.vms["gvp-backend"]["xid"], 1645)
+        return self.qmemman.set.get(self.qubesd.vms["gvp-backend"]["xid"], 1236)
 
     async def size(self, mib):
         await self.until(lambda: self.now() == mib)
@@ -182,7 +182,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.qubesd.run(self.qubesd.start(name))
 
     async def test_memory_follows_the_windows(self):
-        idle, one, two, three = 1645, 2845, 4045, 4529
+        idle, one, two, three = 1236, 2436, 3636, 4220
         self.start_manager()
         await self.runs(1)
         await self.size(idle)
@@ -233,18 +233,18 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
     async def test_too_little_memory(self):
         self.start_manager()
         await self.runs(1)
-        await self.size(1645)
+        await self.size(1236)
         self.qmemman.free = 1000                    # enough for a browser, not for the next one
         self.window("disp1")
-        await self.size(2145)
+        await self.size(1836)
         self.assertEqual(self.told, [])
         self.qmemman.free = 0
         self.window("disp2")
         await self.until(lambda: self.told)
         self.assertEqual(len(self.told), 1)
-        await self.size(2145)
+        await self.size(1836)
         self.qmemman.free = 3000                    # tried again without an event
-        await self.size(4045)
+        await self.size(3636)
 
     async def test_without_sudo(self):
         def refused(*_args):

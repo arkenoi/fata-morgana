@@ -59,10 +59,10 @@ The backend is as large as the browsers need. With the default of three:
 
 | | the backend qube |
 |---|---|
-| no window open, one browser waiting | 1.6 GiB |
-| one window | 2.8 GiB |
-| two | 4.0 GiB |
-| three | 4.4 GiB |
+| no window open, one browser waiting | 1.2 GiB |
+| one window | 2.4 GiB |
+| two | 3.6 GiB |
+| three | 4.1 GiB |
 
 `gvpool-manager` in dom0 sets that from the windows that dom0 itself has
 started; the backend has no say in it, so a browser that breaks out cannot take
@@ -72,14 +72,14 @@ closed, its memory goes back after some seconds.
 
 * A session gets at most 1200 MiB; one that needs more is ended, no other.
   `install.sh --session-mib` sets another limit.
-* A browser that waits has 700 MiB, and so has one that was just opened, until
+* A browser that waits has 600 MiB, and so has one that was just opened, until
   the rest has come. If there is none, dom0 says so. The browser goes on, but
   gets slow when it needs more, until something else is closed.
 * If there is not even memory to keep the next browser waiting, a further click
   gives a small window that says so.
 * `gvpool-manager` needs `sudo` in dom0 without a password, as Qubes has it. Where
-  there is none, `install.sh` gives the backend the whole 4.4 GiB, all the time.
-  Where only the manager does not run, a browser gets slow above 700 MiB. If it
+  there is none, `install.sh` gives the backend the whole 4.1 GiB, all the time.
+  Where only the manager does not run, a browser gets slow above 600 MiB. If it
   takes more all the same and the backend has no more, the largest browser is
   ended.
 
@@ -189,7 +189,7 @@ qubes are connected to it.
 | `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
 | `core-tor-u` | tor for all browsers; made only if there is none, starts with the computer | no | 96 MiB |
 | `gvp-tor` | only with `--own-tor`, in place of it: disposable template of the tor qubes | no | 96 MiB for each open browser |
-| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1645 to 4529 MiB, see "Memory" |
+| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1236 to 4220 MiB, see "Memory" |
 
 **When something does not work:** `journalctl --user -t gvpool-manager` in
 dom0, `/var/log/xen/console/guest-disp1234.log` for a proxy or a tor qube, and
