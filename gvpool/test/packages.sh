@@ -25,6 +25,8 @@ RUN mkdir -p /s/DEBIAN /s/usr/bin /s/usr/lib/qubes /s/etc/apt/apt.conf.d \
  && sed -i 's,http://deb.debian.org,https://deb.debian.org,' /etc/apt/sources.list.d/debian.sources
 CMD ["/sbin/init"]
 D
+# Ubuntu's rule against sandboxes that programs make for themselves; neither Debian nor Qubes' kernels have it
+sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 2> /dev/null || true
 docker build -q -t fm-template "$W" > /dev/null
 docker network create --internal fm-inside > /dev/null
 gate=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' fm-inside)

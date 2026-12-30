@@ -71,5 +71,4 @@ jobs:
         run: docker run --rm -v ~/site:/site:ro -v $PWD/gvpool/test:/test:ro fedora:41 bash /test/packages-dom0.sh
       - name: The template's part
         run: |
-          # it is a file from the test's own repository here, and that one is not on the network
           sudo gvpool/test/packages.sh ~/site ~/qubes
