@@ -37,6 +37,8 @@ pub struct Opts {
     /// what a session gets until it is in use
     pub waiting_mib: u64,
     reserve_mib: u64,
+    /// what a browser believes that the computer has; 0: the qube's memory
+    pub told_mib: u64,
     limits: bool,
     pub root: PathBuf,
     pub run: PathBuf,
@@ -58,7 +60,13 @@ const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --pool N              sessions kept waiting (1)
   --session-mib N       memory limit of a session (1200)
   --reserve-mib N       memory of the qube that is not for sessions (400)
-  --waiting-mib N       memory for a session until it is in use (600)
+  --waiting-mib N       memory for a session until it is in use (400)
+  --told-mib N          memory that a browser is told the computer has. When
+                        little of it is left the browser gives up what it can
+                        do without (0: the qube's)
+  --compress            what sessions have not used for long is compressed, in
+                        memory: needs zswap and a swap device, to which
+                        nothing is written
   --max N               sessions at the same time, waiting ones included (as
                         many as the qube has memory for at the start). dom0 may
                         change the qube's memory while it runs: a session is
@@ -86,17 +94,21 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 600, reserve_mib: 400, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 400, reserve_mib: 400, told_mib: 0, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, tor_group: None, recycle: false,
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
             cgroup: cgroup::Parent::default(),
         };
-        let mut cg = None::<PathBuf>;
+        let (mut cg, mut compress) = (None::<PathBuf>, false);
         let mut args = args;
         while let Some(a) = args.next() {
             if a == "--no-memory-limit" {
                 o.limits = false;
+                continue;
+            }
+            if a == "--compress" {
+                compress = true;
                 continue;
             }
             if a == "--recycle" {
@@ -119,6 +131,7 @@ impl Opts {
                 "--session-mib" => o.session_mib = num()?.into(),
                 "--waiting-mib" => o.waiting_mib = num()?.into(),
                 "--reserve-mib" => o.reserve_mib = num()?.into(),
+                "--told-mib" => o.told_mib = num()?.into(),
                 "--root" => o.root = v.into(),
                 "--run" => o.run = v.into(),
                 "--runsc" => o.runsc = v.into(),
@@ -149,6 +162,9 @@ impl Opts {
             None => cgroup::Parent::own(o.limits),
         };
         o.cgroup = cg.map_err(|e| format!("cgroup: {e}"))?;
+        if compress && o.limits {
+            o.cgroup.compress();
+        }
         Ok(o)
     }
 }
@@ -179,6 +195,10 @@ const GIVE_UP: i32 = 75;
 
 /// How often to look whether dom0 has given the qube more memory.
 const MEMORY_INTERVAL: Duration = Duration::from_millis(100);
+/// How often to look whether a browser uses up its own, and how long that has
+/// to be over before its window stops saying so.
+const FULL_INTERVAL: Duration = Duration::from_secs(1);
+const FULL_OVER: u32 = 5;
 
 /// The next session is not started before the one that was given out has had
 /// this long to show its window, unless somebody waits for it.
@@ -385,7 +405,8 @@ impl Shared {
     /// Gives a session that is in use now its whole limit, as soon as the qube
     /// has the memory. The browser need not wait for that: until then it has
     /// what it had while it was waiting, and gets slow if it wants more.
-    pub fn lift_when_there(&'static self, s: &Session) {
+    /// After that, its window says so when it is about to use all of that.
+    pub fn lift_when_there(&'static self, s: &Session, desk: Desk) {
         let (id, dir, begin) = (s.id, s.cgroup().to_path_buf(), Instant::now());
         std::thread::spawn(move || while dir.exists() {
             let mut p = self.lock();
@@ -395,11 +416,29 @@ impl Shared {
                     p.lifted.push(id);
                     eprintln!("gvpoold: session {id} has all its memory after {:.1} s", begin.elapsed().as_secs_f32());
                 }
-                return;
+                drop(p);
+                return if self.o.limits { self.watch(id, &dir, &desk) };
             }
             drop(p);
             std::thread::sleep(MEMORY_INTERVAL);
         });
+    }
+
+    fn watch(&self, id: u64, dir: &std::path::Path, desk: &Desk) {
+        let (mut said, mut fine) = (false, 0);
+        while let Ok(full) = cgroup::Group::nearly_full(dir, self.o.cgroup.compress) {
+            fine = if full { 0 } else { fine + 1 };
+            if full != said && (full || fine >= FULL_OVER) {
+                if full {
+                    eprintln!("gvpoold: session {id} has nearly used up its memory");
+                }
+                if desk.send(desk::MEMORY, &u32::from(full).to_le_bytes(), &[]).is_err() {
+                    return;
+                }
+                said = full;
+            }
+            std::thread::sleep(FULL_INTERVAL);
+        }
     }
 
     /// After this there are no new browsers until the qube has been given up,
@@ -491,9 +530,10 @@ impl Shared {
                 }
             }
             if wanted && matches!(now, Place::Visitor) {
+                let warn = desk.try_clone()?;
                 match self.take() {
                     Ok(mut s) => {
-                        self.lift_when_there(&s);
+                        self.lift_when_there(&s, warn);
                         let r = s.hand_out(&self.o, desk);
                         *now = Place::Has(s);
                         r?;
@@ -611,7 +651,7 @@ mod tests {
     #[test]
     fn memory_follows_the_sessions() {
         let dir = std::env::temp_dir().join(format!("gvpoold-memory-{}", std::process::id())); // stands for a cgroup
-        let o = Opts::parse(["--screen", "800x600", "--no-memory-limit", "--cgroup", dir.to_str().unwrap()].map(String::from).into_iter());
+        let o = Opts::parse(["--screen", "800x600", "--no-memory-limit", "--waiting-mib", "600", "--cgroup", dir.to_str().unwrap()].map(String::from).into_iter());
         std::fs::remove_dir_all(&dir).unwrap();
         let o = o.unwrap();
         let mut c = Count::default();

@@ -87,9 +87,9 @@ The backend is as large as the browsers need. With the default of three:
 
 | | the backend qube |
 |---|---|
-| no window open, one browser waiting | 1.2 GiB |
-| one window | 2.4 GiB |
-| two | 3.6 GiB |
+| no window open, one browser waiting | 1.0 GiB |
+| one window | 2.2 GiB |
+| two | 3.4 GiB |
 | three | 4.1 GiB |
 
 `gvpool-manager` in dom0 sets that from the windows that dom0 itself has
@@ -99,9 +99,14 @@ is missing from other qubes, and the window does not wait for it. When one is
 closed, its memory goes back after some seconds.
 
 * A session gets at most 1200 MiB. Once the backend has that memory for it, one
-  that needs more is ended, and no other.
+  that needs more is ended, and no other. Before that its window's title begins
+  with "Memory nearly full, close tabs".
   `install.sh --session-mib` sets another limit.
-* A browser that waits has 600 MiB, and so has one that was just opened, until
+* What a browser has not used for a while is compressed, in memory; nothing of
+  it is written to a disk. That about doubles what fits: ten tabs of large
+  sites instead of four or five (see "Tests"). The qube's kernel has to be 6.8
+  or newer for it.
+* A browser that waits has 400 MiB, and so has one that was just opened, until
   the rest has come. If there is none, dom0 says so. The browser goes on, but
   gets slow when it needs more, until something else is closed. Slow is no
   limit: if it goes on taking memory until the backend has no more, the largest
@@ -111,7 +116,7 @@ closed, its memory goes back after some seconds.
 * `gvpool-manager` needs `sudo` in dom0 without a password, as Qubes has it. Where
   there is none, `install.sh` gives the backend the whole 4.1 GiB, all the time.
   Where only the manager does not run, no browser is given more than its
-  600 MiB, and the same holds for all of them.
+  400 MiB, and the same holds for all of them.
 
 ## Files
 
@@ -149,7 +154,9 @@ these rules.
 
 * Only files directly in the folder `Downloads` are offered, one at a time.
 * 256 MiB may be copied into one session. Its files are in its 1200 MiB of
-  memory, downloads too.
+  memory, downloads too, and most files cannot be compressed. They may take
+  400 MiB (a third of the limit): a download that is larger fails, and the
+  browser goes on. Without compression it can still be ended by that.
 * Names must be UTF-8, and symbolic links are not taken.
 * Everything is gone when the window is closed. A download that has not been
   sent is not asked about.
@@ -285,7 +292,7 @@ GUI daemon, the backend's kernel. Update those first.
 | `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser, Tor Browser (Safer)** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
 | `core-tor-u` | tor for all browsers; made only if there is none, starts with the computer | no | 96 MiB |
 | `gvp-tor` | only with `--own-tor`, in place of it: disposable template of the tor qubes | no | 96 MiB for each open browser |
-| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1236 to 4220 MiB, see "Memory" |
+| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1036 to 4220 MiB, see "Memory" |
 
 **When something does not work:** `journalctl --user -t gvpool-manager` in
 dom0, `/var/log/xen/console/guest-disp1234.log` for a proxy or a tor qube, and
@@ -458,7 +465,13 @@ and of the other qube; R4.3's `qfile-agent` and the code of `qfile-unpacker`
 have copied to and from a session without qrexec between them), the clipboard
 (tested up to the bridge, not through dom0), the newer list of SecureDrop's
 short names from securedrop.org itself (the test has a site and a key of its
-own), several monitors, suspend and resume, and all timings on real Xen.
+own), several monitors, and suspend and resume.
+
+On a second one, a laptop with R4.3 (2026-12-30): the backend had 1036, 2236,
+3436 and 4220 MiB with no window to three, and nothing was written to the swap
+file. Ten ordinary tabs stayed open in one window beside a second one; going to
+another tab took about a quarter of a second. A window was there 1.7 to 2 s
+after the click.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a
 stand-in for tor on the same machine:
@@ -466,18 +479,24 @@ stand-in for tor on the same machine:
 | | |
 |---|---|
 | preparing a browser, in the background | 4.5 to 7 s, 5 s of CPU time |
-| first picture of a waiting browser after the handout | 9 ms |
+| first picture of a waiting browser after the handout | 23 to 65 ms |
 | page title after the first key of the address | 0.7 to 1.2 s |
 | answer to a resize | 4 to 20 ms |
-| memory of one browser, idle | about 370 to 400 MiB with one tab, 570 to 600 MiB with four (*) |
+| memory of a waiting browser | about 80 MiB, 340 before it is compressed |
 
-(*) 330 and 530 MiB were measured before each session got its own copy of the
-browser's data; the copy added 36 to 67 MiB in the pattern scenario on Xen.
+And with real sites, large ones, opened without tor:
+
+| | needs, with no limit and no compression | with the limit of 1200 MiB |
+|---|---|---|
+| 1 tab | 500 MiB | 400 MiB |
+| 3 tabs | 700 to 1050 MiB | 700 to 1100 MiB |
+| 6 tabs | 1100 to 1650 MiB | fits, partly compressed |
+| 10 tabs | about 2300 MiB | fits, half of it compressed; back to an old tab in 0.02 to 0.15 s |
+| 1 tab, after nine were closed | about 740 MiB | 440 to 480 MiB |
 
 From a click to the window, dom0's part comes on top: a disposable that was
 started in advance is resumed, or a new one starts, and qubes-guid has to start
-and connect. On the emulated Xen all of it takes 3 to 4 s, most of which is
-the emulation; what it is on real hardware is not known.
+and connect.
 
 `docs/design.md` describes how the parts work together.
 

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Lets the kernel compress what the browsers have not used for a while, in
+# memory (zswap). It does that only where there is a swap device, and gvpoold
+# forbids it to write to one what belongs to a browser. This one could not keep
+# anything on a disk either: it is a file in memory that consists of a hole.
+# Without all this the browsers run as well, but need more memory.
+set -eu
+zswap=/sys/module/zswap/parameters
+[ -w $zswap/enabled ] || { echo "gvpool-swap: this kernel has no zswap" >&2; exit 0; }
+hole=/run/gvpool-swap
+(umask 077; truncate -s 6G $hole)
+device=$(losetup -f --show $hole)
+mkswap "$device" > /dev/null
+swapon -p 100 "$device"
+# zstd needs about a quarter less room than lz4. If the kernel has neither, it
+# keeps its own choice.
+for c in zstd lz4; do echo $c > $zswap/compressor 2> /dev/null && break; done || true
+# Nothing is gained by reading the neighbours of a page as well, as from a disk:
+# they would only stand in memory again, not compressed.
+echo 0 > /proc/sys/vm/page-cluster
+echo 50 > $zswap/max_pool_percent
+echo Y > $zswap/enabled

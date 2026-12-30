@@ -84,6 +84,11 @@ fn json(s: &str) -> String {
 }
 
 fn oci_config(o: &Opts, dir: &Path) -> String {
+    // Files are memory that cannot be compressed, as a rule. A download that is
+    // too large shall fail, not end the browser.
+    let files = format!(r#""size={}m""#, o.session_mib / 3);
+    let tmp = format!(r#""nosuid","nodev","noexec","mode=1777",{files}"#);
+    let home = format!(r#""nosuid","nodev","noexec","mode=0700","uid=1000","gid=1000",{files}"#);
     let mounts: &[(&str, &str, &str)] = &[
         ("/proc", "proc", ""),
         ("/dev", "tmpfs", r#""nosuid","noexec","mode=755""#),
@@ -91,9 +96,9 @@ fn oci_config(o: &Opts, dir: &Path) -> String {
         ("/dev/shm", "tmpfs", r#""nosuid","nodev","noexec","mode=1777""#),
         ("/sys", "sysfs", r#""ro""#),
         ("/run", "tmpfs", r#""nosuid","nodev","noexec","mode=1777""#),
-        ("/tmp", "tmpfs", r#""nosuid","nodev","noexec","mode=1777""#),
+        ("/tmp", "tmpfs", &tmp),
     ];
-    let private = PRIVATE.iter().map(|(_, to)| (*to, "tmpfs", r#""nosuid","nodev","noexec","mode=0700","uid=1000","gid=1000""#));
+    let private = PRIVATE.iter().map(|(_, to)| (*to, "tmpfs", home.as_str()));
     let copies: Vec<String> = PRIVATE.iter().map(|(from, to)| json(&format!("{from}:{to}"))).collect();
     let mounts: Vec<String> = mounts.iter().copied().chain(private)
         .map(|(d, t, opt)| format!(r#"{{"destination":{},"type":{t:?},"source":{t:?},"options":[{opt}]}}"#, json(d)))
@@ -101,18 +106,20 @@ fn oci_config(o: &Opts, dir: &Path) -> String {
     let ns: Vec<String> = ["pid", "ipc", "uts", "mount", "network", "user"].iter().map(|n| format!(r#"{{"type":"{n}"}}"#)).collect();
     // the ids of the namespace that runsc runs in: see own_users
     let ids = format!(r#"{{"containerID":0,"hostID":0,"size":{IDS}}}"#);
+    // Only told, in /proc/meminfo: runsc sets no limits here, gvpoold does.
+    let told = if o.told_mib > 0 { format!(r#""resources":{{"memory":{{"limit":{}}}}},"#, o.told_mib << 20) } else { String::new() };
     let calls: Vec<String> = SYSCALLS.lines().chain(SPARE_SYSCALLS).map(json).collect();
     format!(
         r#"{{"ociVersion":"1.0.2","hostname":"localhost","root":{{"path":{},"readonly":true}},
 "annotations":{{"dev.gvisor.spec.rootfs.source":{},"dev.gvisor.spec.rootfs.type":"erofs"}},
 "process":{{"terminal":false,"user":{{"uid":{USER},"gid":{USER}}},"cwd":"/","args":["/gvp/bin/gvp-inner","{}x{}x24",{}],
 "env":["PATH=/usr/bin:/bin","GVP_START_LIMIT={}"{}],"noNewPrivileges":true,"capabilities":{{}}}},
-"mounts":[{}],"linux":{{"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}],
+"mounts":[{}],"linux":{{{}"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}],
 "seccomp":{{"defaultAction":"SCMP_ACT_ERRNO","defaultErrnoRet":{},"architectures":["SCMP_ARCH_X86_64"],"syscalls":[{{"names":[{}],"action":"SCMP_ACT_ALLOW"}}]}}}}}}"#,
         json(dir.join("empty").to_str().unwrap_or("")), json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","),
         // by this gvp-inner knows a time at which the session waits frozen or is in use: see names_due there
         o.start_timeout.as_secs(),
-        if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), ns.join(","), libc::ENOSYS, calls.join(",")
+        if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), told, ns.join(","), libc::ENOSYS, calls.join(",")
     )
 }
 
@@ -220,7 +227,9 @@ impl Session {
 
     fn prepare(&mut self, limit: Duration, urgent: &dyn Fn() -> bool) -> Result<()> {
         self.wait_until_quiet(limit, urgent)?;
-        self.group.freeze(true)
+        self.group.freeze(true)?;
+        self.group.squeeze();
+        Ok(())
     }
 
     pub fn alive(&mut self) -> bool {

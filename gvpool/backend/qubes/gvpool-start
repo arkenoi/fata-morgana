@@ -13,5 +13,11 @@ if [ -z "$screen" ]; then
     exit 1
 fi
 if [ "$(setting tor-control 0)" = 1 ]; then set -- --tor-control "$@"; fi
-exec /usr/lib/gvpool/gvpoold --screen "$screen" --pool "$(setting pool 1)" --max "$(setting sessions 0)" --waiting-mib "$(setting waiting-mib 600)" \
-    --session-mib "$(setting session-mib 1200)" --recycle "$@"
+limit=$(setting session-mib 1200)
+# What a browser is told that there is: it goes by that in what it keeps and how
+# many processes it starts in advance. Of three values this one let it have the
+# most tabs, see docs/design.md.
+told=$((limit * 7 / 6))
+if [ $told -lt 1000 ]; then told=1000; fi
+exec /usr/lib/gvpool/gvpoold --screen "$screen" --pool "$(setting pool 1)" --max "$(setting sessions 0)" --waiting-mib "$(setting waiting-mib 400)" \
+    --session-mib "$limit" --told-mib $told --compress --recycle "$@"

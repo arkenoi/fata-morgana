@@ -38,6 +38,8 @@ pub const MAX_WHY: usize = 300;
 
 /// Stands before the titles of the others after an ALARM.
 const ALARM: &str = "CLOSE THIS: another browser was attacked - ";
+/// And this before the title of one that is about to be ended for its memory.
+const MEMORY: &str = "Memory nearly full, close tabs - ";
 
 const CALLS: [libc::c_long; 29] = [
     libc::SYS_read, libc::SYS_write, libc::SYS_readv, libc::SYS_writev, libc::SYS_recvfrom, libc::SYS_sendto, libc::SYS_recvmsg, libc::SYS_sendmsg,
@@ -106,7 +108,7 @@ pub fn main(size: &str, empty: &str) -> Result<()> {
         unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
     }
     lock(empty)?;
-    Relay { desk, proxy, w, h, input: Decoder::new(Link::ProxyToBridge), to_proxy: Vec::new(), safer: false, focus: None, alarm: false, title: None }.run()
+    Relay { desk, proxy, w, h, input: Decoder::new(Link::ProxyToBridge), to_proxy: Vec::new(), safer: false, focus: None, alarm: false, full: false, title: None }.run()
 }
 
 struct Session {
@@ -133,6 +135,8 @@ struct Relay {
     safer: bool,
     focus: Option<Msg>,
     alarm: bool,
+    /// the session has nearly used up its memory
+    full: bool,
     title: Option<Msg>,
 }
 
@@ -189,6 +193,8 @@ impl Relay {
         loop {
             match self.desk.recv(MAX_WINDOW)? {
                 Some(p) if p.ty == desk::ALARM => self.alarm = true,
+                // about the session before
+                Some(p) if p.ty == desk::MEMORY => {}
                 p => return Ok(p),
             }
         }
@@ -231,9 +237,10 @@ impl Relay {
     fn say_title(&mut self) {
         let Some(m) = &self.title else { return };
         let mut m = m.clone();
-        if self.alarm {
+        let warning = if self.alarm { ALARM } else { MEMORY };
+        if self.alarm || self.full {
             // both end within the field: it is 128 bytes, the last of them 0
-            let mut t = ALARM.as_bytes().to_vec();
+            let mut t = warning.as_bytes().to_vec();
             t.extend(m.body.iter().take_while(|b| **b != 0));
             t.resize(127, 0);
             t.push(0);
@@ -245,6 +252,7 @@ impl Relay {
     /// Returns when either side is gone, or the session has served.
     fn relay(&mut self, s: &mut Session, surface: &Surface, activate: &mut Msg) -> Result<End> {
         let (w, h) = (self.w, self.h);
+        self.full = false;
         let mut to_session = Vec::new();
         let mut rects: Vec<Rect> = vec![(0, 0, w, h)];
         let mut buf = vec![0; 65536];
@@ -325,9 +333,13 @@ impl Relay {
                 }
             }
             if fds[2].revents != 0 {
-                match self.desk.recv(0)? {
+                match self.desk.recv(4)? {
                     Some(p) if p.ty == desk::ALARM => {
                         self.alarm = true;
+                        self.say_title();
+                    }
+                    Some(p) if p.ty == desk::MEMORY => {
+                        self.full = p.words().next() == Some(1);
                         self.say_title();
                     }
                     _ => return Ok(End::Proxy),

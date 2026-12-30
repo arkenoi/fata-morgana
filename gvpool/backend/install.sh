@@ -16,11 +16,12 @@ QUIET=$DESTDIR/etc/systemd/system/qubes-meminfo-writer.service.d/gvpool.conf
 ICON=$DESTDIR/usr/share/pixmaps/fata-morgana.svg
 WANT=$DESTDIR/etc/systemd/system/multi-user.target.wants/gvpool.service
 CLOCK=$DESTDIR/etc/systemd/system/gvpool-clock.timer
+SWAP=$DESTDIR/etc/systemd/system/gvpool-swap.service
 
 [ "$(id -u)" = 0 ] || { echo "install.sh: run as root" >&2; exit 1; }
 rm -rf "$LIB.new"
 if [ "${1:-}" = --remove ]; then
-    rm -rf "$LIB" "$UNIT" "$CALL" "$CONF" "$WANT" "$MENU" "$SAFER" "$ICON" "$QUIET" "$CLOCK"
+    rm -rf "$LIB" "$UNIT" "$CALL" "$CONF" "$WANT" "$MENU" "$SAFER" "$ICON" "$QUIET" "$CLOCK" "$SWAP"
     echo "removed"
     exit 0
 fi
@@ -34,6 +35,7 @@ rm -rf "$LIB"
 mv "$LIB.new" "$LIB"
 install -m 0644 "$HERE/gvpool.service" "$UNIT"
 install -m 0644 "$HERE/gvpool-clock.timer" "$CLOCK"
+install -m 0644 "$HERE/gvpool-swap.service" "$SWAP"
 install -m 0644 "$HERE/rpc-config/gvp.Display" "$CONF"
 install -m 0644 "$HERE/tor-browser.desktop" "$MENU"
 install -m 0644 "$HERE/tor-browser-safer.desktop" "$SAFER"

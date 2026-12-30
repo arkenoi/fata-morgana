@@ -1,0 +1,9 @@
+# Wanted by gvpool.service, whose own rules allow it no disks.
+[Unit]
+Description=Compressed memory for the browsers
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/bin/sh -c '/usr/bin/qubesdb-read -q /vm-config/gvp-pool > /dev/null'
+ExecStart=/usr/lib/gvpool/gvpool-swap

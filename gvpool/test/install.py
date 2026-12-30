@@ -111,10 +111,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.q.vms["gvp-dvm"]["features"]["internal"], "1")
         backend = self.q.vms["gvp-backend"]
         self.assertEqual((backend["class"], backend["props"]["template"]), ("DispVM", "gvp-dvm"))
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1236", "4220"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1036", "4220"])
         self.assertEqual(backend["features"], {
             "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
-            "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "600", "vm-config.gvp-tor-control": "0",
+            "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "400", "vm-config.gvp-tor-control": "0",
             "gvpool-options": " ".join(ARGS)})
 
         # the one qube that is in the menu
@@ -173,7 +173,7 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("disp1", self.q.vms)
         self.assertEqual(self.q.vms.pop("disp2")["state"], "Running")   # somebody else's
         self.assertEqual(self.q.vms["gvp-backend"]["state"], "Halted")
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1200", "2984"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1000", "2984"])
         self.program("sudo", '#!/bin/sh\n[ "$1" != -kn ] && exec "$@"\n')     # wants a password
         self.script("install.sh", *ARGS, "--sessions", "2", "--yes")
         self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["2984", "0"])
@@ -443,6 +443,7 @@ class BackendTest(unittest.TestCase):
             shutil.copy(backend / "install.sh", bundle)
             shutil.copy(backend / "qubes/gvpool.service", bundle)
             shutil.copy(backend / "qubes/gvpool-clock.timer", bundle)
+            shutil.copy(backend / "qubes/gvpool-swap.service", bundle)
             for name in "tor-browser.desktop", "tor-browser-safer.desktop":
                 shutil.copy(backend / "qubes" / name, bundle)
             shutil.copy(backend / "qubes/fata-morgana.svg", bundle)
@@ -469,6 +470,8 @@ class BackendTest(unittest.TestCase):
                              (backend / "qubes/gvpool.service").read_text())
             self.assertIn("gvpool-clock.timer", (dest / "etc/systemd/system/gvpool.service").read_text())
             self.assertTrue((dest / "etc/systemd/system/gvpool-clock.timer").exists())
+            self.assertIn("gvpool-swap.service", (dest / "etc/systemd/system/gvpool.service").read_text())
+            self.assertTrue((dest / "etc/systemd/system/gvpool-swap.service").exists())
             run("--remove")
             self.assertEqual([p.name for p in dest.rglob("*") if not p.is_dir()], ["group", "qrexec-client-vm"])
 
