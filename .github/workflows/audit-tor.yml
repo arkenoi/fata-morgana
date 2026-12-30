@@ -9,7 +9,7 @@ permissions:
   contents: read
 env:
   GVPOOL: 0b663ce
-  TOR: 31ce56e86852da5d3e019010d395488323fc87fb
+  TOR: 88e8bec0182f7bed008a50f24fb63f3b86b43efa
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: audit-tor-${{ github.sha }}
@@ -69,7 +69,7 @@ jobs:
           mirage configure -t xen --extra-repos=opam-overlays:https://github.com/dune-universe/opam-overlays.git#3320932b74afc1d049ceeaf60dfe501d664bb143,mirage-overlays:https://github.com/dune-universe/mirage-opam-overlays.git#797cb363df3ff763c43c8fbec5cd44de2878757e
           git checkout mirage/qubes-tor-xen.opam.locked
           opam install --no-depexts -y ./mirage/qubes-tor-xen.opam --deps-only
-          env OPAMVAR_monorepo=opam-monorepo opam monorepo pull -l mirage/qubes-tor-xen.opam.locked -r .
+          env OPAMVAR_monorepo=opam-monorepo opam monorepo pull -l mirage/qubes-tor-xen.opam.locked -r "$PWD"
           (cd .. && scripts/vendor-xenlibs.sh unikernel/duniverse)
           # the vendored dune sources have a duplicate rule
           { echo "(data_only_dirs dune_ csexp)"; echo "(vendored_dirs $(cd duniverse; ls -d */ | tr -d / | grep -vxE 'dune_|csexp' | tr '\n' ' '))"; } > /tmp/dune
