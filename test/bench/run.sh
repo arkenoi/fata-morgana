@@ -19,7 +19,7 @@ done
 : "${GVP_SCREEN:=1920x1080}" "${GVP_MEM:=4000}" "${GVP_PROXY_MEM:=64}" "${GVP_READY:=1500}"
 IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-600} SESSIONS=${GVP_GROWN:+3}
 if [ "$SCENARIO" = pattern ]; then
-    IMAGE=pattern.erofs TEST=pattern.test.sh SESSION_MIB=500 WAITING_MIB=300 SESSIONS=2 GVP_MEM=1800 START_MEM=1100
+    IMAGE=pattern.erofs TEST=pattern.test.sh SESSION_MIB=500 WAITING_MIB=300 SESSIONS=2 GVP_MEM=1800 START_MEM=850
     : "${GVP_WAIT:=600}"
 fi
 : "${GVP_WAIT:=1500}"    # the browser takes some 650 s to load a page in the emulator
