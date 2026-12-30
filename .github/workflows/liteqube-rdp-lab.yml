@@ -1,0 +1,23 @@
+# Throwaway lab, not for main: Liteqube's remote desktop scripts in a Debian 13 container.
+name: liteqube-rdp-lab
+on:
+  push:
+    branches: [claude/project-thread-h0hkak]
+    paths: [lab-rdp/**, .github/workflows/liteqube-rdp-lab.yml]
+permissions:
+  contents: read
+concurrency:
+  group: liteqube-rdp-lab-${{ github.sha }}
+jobs:
+  rdp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: debian:trixie
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [ssh, rdp]
+    steps:
+      - run: apt-get update -q >/dev/null && apt-get install -yq --no-install-recommends git ca-certificates >/dev/null 2>&1
+      - uses: actions/checkout@v4
+      - run: bash lab-rdp/${{ matrix.what }}.sh
