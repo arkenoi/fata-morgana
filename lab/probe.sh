@@ -12,6 +12,7 @@ t "write to /var" touch /var/lib/x
 t "write to /run" touch /run/x
 t "have systemd start a unit as root" busctl call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartUnit ss apt-daily.service fail
 t "change NetworkManager's settings" busctl call org.freedesktop.NetworkManager /org/freedesktop/NetworkManager/Settings org.freedesktop.NetworkManager.Settings ReloadConnections
+t "ignore file permissions" cat /run/lab-other
 t "use sudo" sudo -n true
 t "load a kernel module" modprobe dummy
 t "change kernel settings" sh -c 'echo 1 >/proc/sys/kernel/sysrq'

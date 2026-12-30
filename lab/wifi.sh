@@ -2,6 +2,7 @@
 # WiFi against simulated radios: the same cases with Debian's own wpa_supplicant unit, then with Liteqube's drop-in.
 LQ=/share/liteqube
 P=/tmp/lab ; mkdir -p /tmp/lab ; cd /tmp/lab || exit 1
+install -m 600 -o nobody /dev/null /run/lab-other
 FAILS=0
 ok()   { echo "PASS [$PHASE] $1" ; }
 bad()  { echo "FAIL [$PHASE] $1" ; FAILS=$((FAILS+1)) ; }
@@ -61,6 +62,9 @@ con sae lab-sae $'[wifi-security]\nkey-mgmt=sae\npsk=secretsecret'
 con peap lab-eap $'[wifi-security]\nkey-mgmt=wpa-eap\n[802-1x]\neap=peap;\nidentity=u\nphase2-auth=mschapv2\npassword=p4ssword\nca-cert=/etc/lab/ca.pem'
 con tls lab-eap $'[wifi-security]\nkey-mgmt=wpa-eap\n[802-1x]\neap=tls;\nidentity=u\nca-cert=/etc/lab/ca.pem\nclient-cert=/etc/lab/client.pem\nprivate-key=/etc/lab/client.key\nprivate-key-password-flags=4'
 
+mkdir -p /rw/system-connections ; mv /etc/NetworkManager/system-connections/* /rw/system-connections/ ; mount --bind /rw/system-connections /etc/NetworkManager/system-connections
+mv /etc/NetworkManager/system-connections/sae.nmconnection /run/liteqube/ ; ln -s /run/liteqube/sae.nmconnection /etc/NetworkManager/system-connections/sae.nmconnection
+
 connect() { nmcli -w 45 c up "$1" && ping -c 2 -W 3 -I "$STA" 192.168.77.1 ; }
 seen() { for _ in 1 2 3 4 5 6 ; do nmcli d wifi rescan ; sleep 3 ; nmcli -t -f ssid d wifi list --rescan no | grep -qx "$1" && return 0 ; done ; return 1 ; }
 state_is() { for _ in $(seq 40) ; do nmcli -t -f device,state d | grep -qx "$STA:$1" && return 0 ; sleep 1 ; done ; nmcli d ; return 1 ; }
@@ -78,7 +82,7 @@ cases() {
     ap_start psk ; want "reconnects by itself" state_is connected ; nmcli c modify psk connection.autoconnect no
     ap_start sae ; seen lab-sae ; want "WPA3" connect sae
     ap_start eap ; seen lab-eap ; want "802.1X, PEAP with a CA file" connect peap
-    [ "$PHASE" = restricted ] || want "802.1X, TLS, key file 0600 root" connect tls
+    [ "$PHASE" != stock ] || want "802.1X, TLS, key file 0600 root" connect tls
     if getent group wpa_supplicant >/dev/null ; then
         chgrp wpa_supplicant /etc/lab/client.key ; chmod 640 /etc/lab/client.key
         want "802.1X, TLS, key file readable for group wpa_supplicant" connect tls
@@ -87,7 +91,7 @@ cases() {
     ap_start psk ; seen lab-psk ; connect psk >/dev/null 2>&1
     nmcli c modify psk connection.autoconnect yes
     kill -9 "$(systemctl show -P MainPID wpa_supplicant)" ; sleep 3
-    [ "$PHASE" = restricted ] || want "control socket for wpa_cli" wpa_cli -p /run/wpa_supplicant -i "$STA" ping ; want "comes back after a crash" systemctl is-active wpa_supplicant
+    [ "$PHASE" != stock ] || want "control socket for wpa_cli" wpa_cli -p /run/wpa_supplicant -i "$STA" ping ; want "comes back after a crash" systemctl is-active wpa_supplicant
     want "and connects again" state_is connected ; nmcli c modify psk connection.autoconnect no
     sleep 1
     echo "--- [$PHASE] refused calls:" ; grep -E 'EPERM|EACCES|EROFS' "$P/strace.$PHASE" | sed 's/^[0-9]* *//' | sort | uniq -c | sort -rn | head -20
@@ -96,11 +100,12 @@ cases() {
 }
 
 probe() { # what a program inside the unit's sandbox can still do
-    mkdir -p /run/systemd/system/wpa_supplicant.service.d
-    printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nType=oneshot\nRestart=no\nBusName=\nExecStart=\nExecStart=/bin/bash /share/lab/probe.sh\nStandardOutput=journal\n' >/run/systemd/system/wpa_supplicant.service.d/99-probe.conf
-    systemctl stop wpa_supplicant ; rmmod dummy 2>/dev/null ; systemctl daemon-reload ; systemctl start wpa_supplicant
-    echo "--- [$PHASE] from inside:" ; journalctl -b -u wpa_supplicant -n 60 --no-pager -o cat | grep '^probe:'
-    rm /run/systemd/system/wpa_supplicant.service.d/99-probe.conf ; systemctl daemon-reload
+    U="${1:-wpa_supplicant}"
+    mkdir -p "/run/systemd/system/$U.service.d"
+    printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nType=oneshot\nRestart=no\nBusName=\nExecStart=\nExecStart=/bin/bash /share/lab/probe.sh\nStandardOutput=journal\n' >"/run/systemd/system/$U.service.d/99-probe.conf"
+    systemctl stop $U ; rmmod dummy 2>/dev/null ; systemctl daemon-reload ; systemctl start $U
+    echo "--- [$PHASE] from inside $U:" ; journalctl -b -u $U -n 60 --no-pager -o cat | grep '^probe:'
+    rm "/run/systemd/system/$U.service.d/99-probe.conf" ; systemctl daemon-reload
 }
 
 nm_cases() { # what NetworkManager does itself, with Liteqube's dispatcher script and stand-ins for Qubes' tools
@@ -135,13 +140,13 @@ nm_cases() { # what NetworkManager does itself, with Liteqube's dispatcher scrip
 PHASE=stock ; SINCE="$(date '+%F %T')"
 if [ "$(cat /share/what)" = stock ] ; then
     systemctl cat wpa_supplicant ; cat /usr/share/polkit-1/rules.d/*NetworkManager* ; ls -l /etc/wpa_supplicant /dev/rfkill
-    cases ; nm_cases ; probe ; echo "failures: $FAILS" ; exit "$FAILS"
+    cases ; nm_cases ; probe ; probe NetworkManager ; echo "failures: $FAILS" ; exit "$FAILS"
 fi
 
 ### install the files as push_from_dir does, then post-install.sh, as apt and upgrade.sh do
 cd "$LQ/2.Network/default.first" || exit 1
 while IFS=$'\t' read -r MODE OWNER GROUP FILE ; do
-    case "$FILE" in *wpa*) ;; *) continue ;; esac
+    case "$FILE" in *wpa*|*NetworkManager.service.d*) ;; *) continue ;; esac
     T="${FILE#./debian-core}" ; echo "installing $T"
     if [ -d "$FILE" ] ; then mkdir "$T" ; else cp "$FILE" "$T" ; fi
     chown "$OWNER:$GROUP" "$T" ; U=${MODE:1:3} G=${MODE:4:3} O=${MODE:7:3} ; chmod "u=${U//-/},g=${G//-/},o=${O//-/}" "$T"
@@ -157,11 +162,10 @@ systemctl show wpa_supplicant -p User -p DropInPaths
 PHASE=restricted
 if [ "$(cat /share/what)" = nm ] ; then
     PHASE=nm
-    mkdir -p /usr/lib/systemd/system/NetworkManager.service.d
-    cp /share/lab/nm.conf /usr/lib/systemd/system/NetworkManager.service.d/30-liteqube.conf
+    systemctl show NetworkManager -p DropInPaths
     systemctl daemon-reload ; systemd-analyze verify NetworkManager.service 2>&1 | grep -i networkmanager
 fi
-SINCE="$(date '+%F %T')" ; cases ; nm_cases ; probe
+SINCE="$(date '+%F %T')" ; cases ; nm_cases ; probe ; probe NetworkManager
 ap_stop ; systemctl stop NetworkManager
 echo "failures: $FAILS"
 [ "$FAILS" = 0 ]

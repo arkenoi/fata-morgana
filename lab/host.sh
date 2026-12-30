@@ -10,8 +10,7 @@ cp -r lab share/
 echo "$1" >share/what
 git clone -q https://github.com/arkenoi/liteqube share/liteqube
 git -C share/liteqube checkout -q "${LITEQUBE}"
-git clone -q --depth 1 https://github.com/QubesOS/qubes-core-agent-linux agent
-grep -rl 'wpa_supplicant\|supplicant' agent | head ; ls -d agent/vm-systemd/*.d ; cat agent/vm-systemd/NetworkManager*.d/* agent/network/*nm* 2>/dev/null | head -80
+[ "$1" != nm ] || git -C share/liteqube -c user.name=lab -c user.email=lab@localhost merge -q --no-edit "${LITEQUBE_NM}"
 IMG=debian-13-generic-amd64.qcow2
 curl -fsSLO "https://cloud.debian.org/images/cloud/trixie/latest/${IMG}"
 curl -fsSL "https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS" | grep " ${IMG}\$" | sha512sum -c
