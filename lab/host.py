@@ -54,20 +54,24 @@ def traced(d):
             m = re.search(r"\] \[ *\d+(?:\( *\d+\))?: *\d+(?:\( *\d+\))?\] (.*?) E (\w+)\(", l)
             if m: by[m[1]][m[2]] += 1
     return by
-subprocess.run(["runsc" if False else RUNSC, "--version"])
-d = run("trace", ["--directfs=false"], env=["LAB_NOPROBE=1"], trace=True, timeout=1500)
-by = traced(d)
-json.dump({k: dict(v) for k, v in by.items()}, open(f"{OUT}/sys.json", "w"))
-if not by: subprocess.run(f"ls -la {d}/log; for f in {d}/log/*; do head -c 3000 $f; done > {OUT}/tracehead.txt", shell=True)
-skip = {"python3", "sh", "python3.13", "mkdir", "chmod", "sleep"}
-needed = {n for k, v in by.items() if k not in skip for n in v}
-json.dump(sorted(needed), open(f"{OUT}/needed.json", "w"))
-names = {n for v in by.values() for n in v if not n.startswith("sys_")}
-short = ["LAB_SHORT=1"]
-for i in range(3):
-    run(f"now{i}", env=short)
-    run(f"nodirectfs{i}", ["--directfs=false"], env=short)
-    if names: run(f"profile{i}", ["--directfs=false"], seccomp=names, env=short)
-if names: run("profile-long", ["--directfs=false"], seccomp=names)
-run("parentjit", ["--directfs=false"], env=['LAB_PREFS=user_pref("javascript.options.main_process_disable_jit", true);;'])
-run("safer", ["--directfs=false"], env=['LAB_PREFS=user_pref("browser.security_level.security_slider", 2);;', *short])
+part = sys.argv[1]
+short, light = ["LAB_SHORT=1"], ["LAB_SCALE=0.02"]
+if part == "profile":
+    d = run("trace", ["--directfs=false"], env=["LAB_NOPROBE=1", *light], trace=True, timeout=500)
+    by = traced(d)
+    json.dump({k: dict(v) for k, v in by.items()}, open(f"{OUT}/sys.json", "w"))
+    skip = {"python3", "sh", "python3.13", "mkdir", "chmod", "sleep"}
+    names = {n for v in by.values() for n in v if not n.startswith("sys_")}
+    json.dump(sorted({n for k, v in by.items() if k not in skip for n in v}), open(f"{OUT}/needed.json", "w"))
+    run("profile-long", ["--directfs=false"], seccomp=names)
+    for i in range(3):
+        run(f"p-nodirectfs{i}", ["--directfs=false"], env=short)
+        run(f"p-profile{i}", ["--directfs=false"], seccomp=names, env=short)
+if part == "directfs":
+    for i in range(4):
+        run(f"now{i}", env=short)
+        run(f"nodirectfs{i}", ["--directfs=false"], env=short)
+if part == "prefs":
+    run("base-long", ["--directfs=false"])
+    run("parentjit", ["--directfs=false"], env=['LAB_PREFS=user_pref("javascript.options.main_process_disable_jit", true);;'])
+    run("safer", ["--directfs=false"], env=['LAB_PREFS=user_pref("browser.security_level.security_slider", 2);;', *short])

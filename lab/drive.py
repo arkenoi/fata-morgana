@@ -45,8 +45,8 @@ javascript.options.content_process_write_protect_code dom.xslt.enabled gfx.font_
 memory.phc.enabled memory.phc.min_ram_mb dom.ipc.processCount fission.autostart dom.ipc.forkserver.enable media.peerconnection.enabled dom.webgpu.enabled media.av1.enabled image.avif.enabled image.jxl.enabled pdfjs.disabled browser.security_level.security_slider network.http.http3.enable""".split()
 def web():
     ctx("content"); cmd("WebDriver:SetTimeouts", pageLoad=60000, script=60000)
-    t = time.time(); cmd("WebDriver:Navigate", url="http://bench-one.example.com/bench")
-    end = time.time() + 150
+    t = time.time(); cmd("WebDriver:Navigate", url="http://bench-one.example.com/bench?" + os.environ.get("LAB_SCALE", "1"))
+    end = time.time() + 70
     while time.time() < end:
         x = cmd("WebDriver:GetTitle")["value"]
         if x and x.startswith("{"): return dict(total=round(time.time() - t, 2), parts=json.loads(x))

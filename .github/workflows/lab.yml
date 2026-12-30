@@ -6,10 +6,17 @@ on:
     paths: [.github/workflows/lab.yml, 'lab/**']
 permissions:
   contents: read
+concurrency:
+  group: lab
+  cancel-in-progress: true
 jobs:
   lab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [profile, directfs, prefs]
     steps:
       - uses: actions/checkout@v4
       - name: Browser, system, gVisor
@@ -38,7 +45,7 @@ jobs:
           sudo chown -R $((1048576+1000)):$((1048576+1000)) /lab/root/home/user /lab/root/opt/tor-browser/Browser/TorBrowser/Data
           uname -r; nproc
       - name: Measure
-        run: sudo python3 lab/host.py
+        run: sudo python3 lab/host.py ${{ matrix.part }}
       - name: Results
         if: always()
         run: |
