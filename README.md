@@ -205,10 +205,13 @@ dom0, `/var/log/xen/console/guest-disp1234.log` for a proxy or a tor qube, and
 in the backend `journalctl -u gvpool`.
 
 **Updates.** Tor Browser does not update itself here: build new bundles, run
-`install.sh` in the template and shut the template and the backend down. The
-backend's kernel comes from dom0; gVisor's version is pinned in `build.sh`. The
-proxy's libraries are pinned there too; for newer ones, put new commits into
-`OPAM_REPO` and `OVERLAYS` and run `./build.sh lock`.
+`install.sh` in the template and shut the template and the backend down. A
+new browser may need a system call that the old one did not: before building,
+run `test/syscalls.sh everyday`, which names those that are missing from
+`backend/daemon/src/syscalls.txt`. The backend's kernel comes from dom0;
+gVisor's version is pinned in `build.sh`. The proxy's libraries are pinned
+there too; for newer ones, put new commits into `OPAM_REPO` and `OVERLAYS` and
+run `./build.sh lock`.
 
 ## Limits
 
@@ -266,13 +269,17 @@ This project is not connected with Whonix or the Tor Project.
 ## Security compared with a disposable per browser
 
 * A web page that takes over the browser is inside gVisor: its system calls
-  are answered by gVisor's own kernel. In the backend qube that one is an
-  ordinary process: with a user id that no other session has, in namespaces
-  of its own, without network, behind a seccomp filter, and unable to write to
-  the image that all sessions share. **Behind it is one Linux kernel for all
-  open browsers: a hole in that, reachable through the filter, gives access
-  to every one of them.** With one qube per browser it would take a hole in
-  Xen.
+  are answered by gVisor's own kernel, and only those that Tor Browser and its
+  X server need, by an exact list; the others end with an error before that
+  kernel looks at them. In the backend qube it is an ordinary process: with a
+  user id that no other session has, in namespaces of its own, without
+  network, behind a seccomp filter. It opens no files itself: a second process
+  of the session does that for it, and can write nowhere that another session
+  reads. No part of gVisor is root of the qube, not even while it sets a
+  sandbox up, and the qube's disks are closed to the sessions and to the
+  daemon that starts them. **Behind it is one Linux kernel for all open
+  browsers: a hole in that, reachable through the filter, gives access to
+  every one of them.** With one qube per browser it would take a hole in Xen.
 * The backend cannot reach dom0's GUI daemon. A proxy reads its messages,
   checks each and writes new ones. It never looks at the picture.
 * The backend has no network. Its only way out is the policy's single line to
@@ -305,6 +312,7 @@ that is there. The header of
 | circuit display, new circuit, New Identity, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
 | the tor qube is off, comes, goes with a page open, comes back | `sudo TOR_MUXD=... test/local.sh restart`, and `restart plain` without a control port | the same |
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |
+| the list of system calls against what a session does | `sudo test/syscalls.sh everyday`, or another test of `local.sh` | the same |
 | files in and out: checksum, limits, refusal, a second attempt, the strip in a resized window | `sudo test/local.sh files` | the same, with a small program in place of the browser |
 | manager in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |

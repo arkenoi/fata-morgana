@@ -15,6 +15,16 @@ ExecStartPost=-/usr/bin/systemctl start --no-block gvpool-clock.timer
 TimeoutStartSec=15
 # one cgroup per session, made by gvpoold
 Delegate=yes
+# For gvpoold, its helpers and all sessions: no disk and no other device but
+# those through which qubes share memory and talk to each other. A session
+# cannot open even these, since they belong to the qube's root.
+DevicePolicy=closed
+DeviceAllow=/dev/xen/gntdev rw
+DeviceAllow=/dev/xen/gntalloc rw
+DeviceAllow=/dev/xen/evtchn rw
+DeviceAllow=/dev/xen/privcmd rw
+DeviceAllow=/dev/xen/hypercall rw
+DeviceAllow=/dev/xen/xenbus rw
 OOMScoreAdjust=-900
 # A waiting session is frozen and never gets a SIGTERM that runsc handles, so
 # each stop would last until its timeout. Nothing here needs one: gvpoold does

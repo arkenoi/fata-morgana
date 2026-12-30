@@ -9,7 +9,8 @@
 # Needs what build.sh has made (steps backend, gvisor, root) in $GVP_BUILD and
 # QTB_IMAGE as build.sh does; pattern and files also need bench/mk-image.sh to have run,
 # and control and restart TOR_MUXD: _build/default/unix/regress/muxd.exe of qubes-mirage-tor
-# (dune build ./unix). SHOTS=DIRECTORY keeps the screenshots.
+# (dune build ./unix). SHOTS=DIRECTORY keeps the screenshots. UNIT=1 runs gvpoold
+# with the device rules of gvpool.service, which needs systemd, and tries them.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/bench/env.sh"
 QTB_IMAGE=${QTB_IMAGE:-$QTB_BUILD/dist/qtb-root.img}
@@ -17,21 +18,22 @@ MODE=${1:-everyday}
 case $MODE in
     everyday | control | restart) layers=$GVP_BUILD/layer ;;
     pattern | files) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
-    *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
+    *) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
 shift || true
 
 W=$(mktemp -d /run/gvp-test.XXXXXX)
+group=$W/cg/gvpool-${W##*.}
 pids=()
 # shellcheck disable=SC2317
 end() {
     [ ${#pids[@]} = 0 ] || kill "${pids[@]}" 2> /dev/null || true
     wait || true
-    for g in "$W"/cg/gvpool-"${W##*.}"/session-*/cgroup.kill; do [ ! -e "$g" ] || echo 1 > "$g"; done
+    for g in "$group"/session-*/cgroup.kill; do [ ! -e "$g" ] || echo 1 > "$g"; done
     sleep 0.5
-    find "$W/cg/gvpool-${W##*.}" -mindepth 1 -depth -type d -exec rmdir {} + 2> /dev/null || true
-    rmdir "$W/cg/gvpool-${W##*.}" || true
-    for m in "$W"/run/session-*/fb "$W/run/runsc/null-netns" "$W/cg" "$W/root" "$W/image"; do umount "$m" 2> /dev/null || true; done
+    find "$group" -mindepth 1 -depth -type d -exec rmdir {} + 2> /dev/null || true
+    [ "${UNIT-}" = 1 ] || rmdir "$group" || true
+    for m in "$W"/run/session-*/fb "$W/cg" "$W/root" "$W/image"; do umount "$m" 2> /dev/null || true; done
     # never into something that is still mounted
     if grep -q " $W/" /proc/mounts; then echo "still mounted under $W" >&2; else rm -rf "${W:?}"; fi
 }
@@ -67,8 +69,15 @@ if [ "$MODE" = restart ]; then
 fi
 python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
 pids+=($!)
-"$GVPOOLD" --screen 1920x1080 --root "$W/root" --run "$W/run" --runsc "$RUNSC_DIR/runsc" --listen "$W/display.sock" \
-    --cgroup "$W/cg/gvpool-${W##*.}" --no-memory-limit --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} \
+scope=()
+if [ "${UNIT-}" = 1 ]; then
+    unit=gvp-test-${W##*.}.scope
+    mapfile -t rules < <(sed -n 's/^\(Device.*=.*\)/--property=\1/p' "$TOP/backend/qubes/gvpool.service")
+    scope=(systemd-run --quiet --scope --slice=system.slice --unit="$unit" --property=Delegate=yes "${rules[@]}")
+    group=$W/cg/system.slice/$unit
+fi
+"${scope[@]}" "$GVPOOLD" --screen 1920x1080 --root "$W/root" --run "$W/run" --runsc "${RUNSC:-$RUNSC_DIR/runsc}" --listen "$W/display.sock" \
+    --cgroup "$group" --no-memory-limit --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} \
     "${control[@]}" --tor-command "$tor" > "$W/log" 2>&1 &
 pids+=($!)
 until [ -S "$W/display.sock" ] && [ -S "$W/tor.sock" ]; do
@@ -76,6 +85,17 @@ until [ -S "$W/display.sock" ] && [ -S "$W/tor.sock" ]; do
     sleep 0.1
 done
 rc=0
+if [ "${UNIT-}" = 1 ]; then
+    disk=$(lsblk -lnpo NAME,TYPE | awk '$2 == "disk" { print $1; exit }')
+    # reads from it, in the group $1 if there is one
+    # shellcheck disable=SC2317
+    look() { bash -c '[ -z "$2" ] || echo $$ > "$2/cgroup.procs"; head -c 1 "$1" 2>&1 > /dev/null' - "$disk" "$1"; }
+    until [ -d "$group/session-1" ]; do sleep 0.1; done
+    mkdir "$group/probe"
+    if look '' && ! said=$(look "$group/probe") && [[ $said == *"not permitted"* ]]; then echo "ok   nothing beside or below gvpoold opens $disk"
+    else echo "FAIL $disk can be opened beside gvpoold, or by nobody: ${said-}"; rc=1; fi
+    rmdir "$group/probe"
+fi
 case $MODE in
     everyday)
         touch "$W/socks.log"

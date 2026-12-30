@@ -414,19 +414,14 @@ fn run(o: Opts) -> Result<()> {
     for f in [&o.runsc, &o.root.join("gvp/bin/gvp-inner")] {
         std::fs::metadata(f).map_err(|e| Error::new(e.kind(), format!("{}: {e}", f.display())))?;
     }
-    std::fs::create_dir_all(o.run.join("runsc"))?;
+    std::fs::create_dir_all(&o.run)?;
     if let Some(d) = &o.session_log {
         std::fs::create_dir_all(d)?;
     }
     // What a daemon that was killed left behind; its processes went with
-    // their cgroups already. (runsc/null-netns is a mount of gVisor's that
-    // all sandboxes share; it stays.)
-    let stale = |e: &std::fs::DirEntry, prefix: &str| e.file_name().to_string_lossy().starts_with(prefix);
-    for e in std::fs::read_dir(&o.run)?.flatten().filter(|e| stale(e, "session-")) {
+    // their cgroups already.
+    for e in std::fs::read_dir(&o.run)?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("session-")) {
         session::remove_dir(&e.path())?;
-    }
-    for e in std::fs::read_dir(o.run.join("runsc"))?.flatten().filter(|e| stale(e, "gvp-") || stale(e, "runsc-gvp-")) {
-        std::fs::remove_file(e.path())?;
     }
     let _ = std::fs::remove_file(&o.listen);
     let listener = UnixListener::bind(&o.listen)?;

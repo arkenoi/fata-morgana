@@ -18,9 +18,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const USER: u32 = 1000;
-/// Every session has user ids of its own in the backend qube. What breaks out
-/// of a sandbox is an unknown, unprivileged user there, and a different one
-/// from the sessions beside it.
+/// Every session has user ids of its own in the backend qube, and all of its
+/// processes run in a user namespace that knows no others, gVisor's own among
+/// them. What breaks out of a sandbox is an unknown, unprivileged user there,
+/// and a different one from the sessions beside it.
 ///
 /// The image's files belong to root, who is nobody inside: a session can read
 /// what everybody may read and write nothing. What the browser needs to write
@@ -30,6 +31,16 @@ const PRIVATE: [(&str, &str); 2] = [("/gvp/private/home", "/home/user"), ("/gvp/
 fn first_id(session: u64) -> u32 {
     (16 + (session % 4096) as u32) * IDS
 }
+/// The system calls that the X server, the browser and gvp-inner make. gVisor
+/// answers every other with ENOSYS before its own code for it is reached. The
+/// program in a session is always the same, so the list can be exact;
+/// test/syscalls.sh compares it with what a session does, and has to run again
+/// for every new Tor Browser.
+const SYSCALLS: &str = include_str!("syscalls.txt");
+/// Not needed in any test: what the C library can take in place of a call that
+/// is in the list, or needs when a program ends itself.
+const SPARE_SYSCALLS: [&str; 9] =
+    ["fdatasync", "mkdirat", "mremap", "pipe", "renameat2", "restart_syscall", "tgkill", "unlinkat", "utimensat"];
 /// Ready to wait: this many intervals in a row with less than this much CPU
 /// time (as measured for qtb, see its guest/init/src/qtb-session.c), but not
 /// later than the last figure after the first paint.
@@ -41,7 +52,6 @@ const QUIET_CAP: Duration = Duration::from_secs(20);
 pub struct Session {
     pub id: u64,
     dir: PathBuf,
-    runsc: PathBuf,
     group: Group,
     child: Child,
     pub ctl: UnixStream,
@@ -59,7 +69,7 @@ fn json(s: &str) -> String {
     format!("\"{esc}\"")
 }
 
-fn oci_config(o: &Opts, dir: &std::path::Path, first_id: u32) -> String {
+fn oci_config(o: &Opts, dir: &std::path::Path) -> String {
     let fb = dir.join("fb");
     let mounts: &[(&str, &str, &str, &str)] = &[
         ("/proc", "proc", "proc", ""),
@@ -77,13 +87,17 @@ fn oci_config(o: &Opts, dir: &std::path::Path, first_id: u32) -> String {
         .map(|(d, t, s, opt)| format!(r#"{{"destination":{},"type":{},"source":{},"options":[{opt}]}}"#, json(d), json(t), json(s)))
         .collect();
     let ns: Vec<String> = ["pid", "ipc", "uts", "mount", "network", "user"].iter().map(|n| format!(r#"{{"type":"{n}"}}"#)).collect();
-    let ids = format!(r#"{{"containerID":0,"hostID":{first_id},"size":{IDS}}}"#);
+    // the ids of the namespace that runsc runs in: see own_users
+    let ids = format!(r#"{{"containerID":0,"hostID":0,"size":{IDS}}}"#);
+    let calls: Vec<String> = SYSCALLS.lines().chain(SPARE_SYSCALLS).map(json).collect();
     format!(
         r#"{{"ociVersion":"1.0.2","hostname":"localhost","root":{{"path":{},"readonly":false}},
 "process":{{"terminal":false,"user":{{"uid":{USER},"gid":{USER}}},"cwd":"/","args":["/gvp/bin/gvp-inner","{}x{}x24",{}],
 "env":["PATH=/usr/bin:/bin"{}],"noNewPrivileges":true,"capabilities":{{}}}},
-"mounts":[{}],"linux":{{"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}]}}}}"#,
-        json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","), if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), ns.join(",")
+"mounts":[{}],"linux":{{"namespaces":[{}],"uidMappings":[{ids}],"gidMappings":[{ids}],
+"seccomp":{{"defaultAction":"SCMP_ACT_ERRNO","defaultErrnoRet":{},"architectures":["SCMP_ARCH_X86_64"],"syscalls":[{{"names":[{}],"action":"SCMP_ACT_ALLOW"}}]}}}}}}"#,
+        json(o.root.to_str().unwrap_or("")), o.width, o.height, copies.join(","), if o.tor_control { r#","GVP_TOR_CONTROL=1""# } else { "" }, mounts.join(","), ns.join(","),
+        libc::ENOSYS, calls.join(",")
     )
 }
 
@@ -117,6 +131,42 @@ fn normal_oom_score() -> bool {
     }
 }
 
+/// Moves this process into a user namespace in which `map` ("0 FIRST COUNT")
+/// are all the ids there are, as its root, and into a mount namespace that
+/// belongs to that. gVisor needs a root to set a sandbox up; this one has no
+/// rights in the qube.
+/// For between fork and exec: system calls only.
+fn own_users(map: &[u8]) -> bool {
+    unsafe {
+        let (mut go, mut st) = ([0; 2], 0);
+        if libc::pipe2(go.as_mut_ptr(), libc::O_CLOEXEC) != 0 {
+            return false;
+        }
+        // The map has to come from outside of the new namespace.
+        let helper = libc::fork();
+        if helper == 0 {
+            libc::close(go[1]);
+            let mut byte = 0u8;
+            let ok = libc::read(go[0], (&raw mut byte).cast(), 1) == 1 && ["uid_map", "gid_map"].iter().all(|name| {
+                let mut path = [0; 40];
+                let _ = write!(&mut path[..39], "/proc/{}/{name}", libc::getppid());
+                let f = libc::open(path.as_ptr().cast(), libc::O_WRONLY | libc::O_CLOEXEC);
+                f >= 0 && libc::write(f, map.as_ptr().cast(), map.len()) == map.len() as isize
+            });
+            libc::_exit(!ok as i32);
+        }
+        let ok = helper > 0 && libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS) == 0 && libc::write(go[1], [0u8].as_ptr().cast(), 1) == 1;
+        let error = *libc::__errno_location();
+        libc::close(go[0]);
+        libc::close(go[1]);
+        let written = helper > 0 && libc::waitpid(helper, &mut st, 0) == helper && st == 0;
+        if !ok {
+            *libc::__errno_location() = error;
+        }
+        ok && written && libc::setgroups(0, std::ptr::null()) == 0 && libc::setresgid(0, 0, 0) == 0 && libc::setresuid(0, 0, 0) == 0
+    }
+}
+
 impl Session {
     /// `urgent` tells whether somebody waits for a session.
     pub fn start(o: &Opts, id: u64, urgent: &dyn Fn() -> bool) -> Result<Session> {
@@ -128,7 +178,12 @@ impl Session {
         fs::create_dir_all(dir.join("fb"))?;
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o711))?;
         let ids = first_id(id);
-        fs::write(dir.join("config.json"), oci_config(o, &dir, ids))?;
+        fs::write(dir.join("config.json"), oci_config(o, &dir))?;
+        // Where runsc keeps its state. Nothing outside of the sandbox reads it.
+        let state = dir.join("runsc");
+        fs::create_dir(&state)?;
+        fs::set_permissions(&state, fs::Permissions::from_mode(0o700))?;
+        std::os::unix::fs::chown(&state, Some(ids), Some(ids))?;
 
         let group = o.cgroup.group(&id.to_string(), o.session_mib, o.waiting_mib)?;
         let (ctl, ctl_in) = UnixStream::pair()?;
@@ -140,11 +195,14 @@ impl Session {
             })
         };
         let mut cmd = Command::new(&o.runsc);
-        cmd.arg("--root").arg(o.run.join("runsc"))
-            .args(["--platform=systrap", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", "--host-uds=none", "run", "-pass-fd=3:3", "-pass-fd=4:4", "-bundle"])
+        cmd.arg("--root").arg(&state)
+            // Without directfs only the gofer touches files of the qube, and the
+            // sandbox has neither capabilities nor system calls for them.
+            .args(["--platform=systrap", "--network=none", "--ignore-cgroups", "--overlay2=root:memory", "--host-uds=none", "--directfs=false", "run", "-pass-fd=3:3", "-pass-fd=4:4", "-bundle"])
             .arg(&dir).arg(format!("gvp-{id}"))
             .stdin(Stdio::null()).stdout(log()?).stderr(log()?);
         let procs = fs::OpenOptions::new().write(true).open(group.dir.join("cgroup.procs"))?;
+        let map = format!("0 {ids} {IDS}\n");
         let fds = [ctl_in.as_raw_fd(), tor_in.as_raw_fd(), procs.as_raw_fd()];
         unsafe {
             cmd.pre_exec(move || {
@@ -153,7 +211,7 @@ impl Session {
                 // be in the way.
                 let ok = libc::write(fds[2], c"0".as_ptr().cast(), 1) == 1 && normal_oom_score();
                 let (a, b) = (libc::fcntl(fds[0], libc::F_DUPFD_CLOEXEC, 10), libc::fcntl(fds[1], libc::F_DUPFD_CLOEXEC, 10));
-                if ok && a >= 0 && b >= 0 && libc::dup2(a, 3) == 3 && libc::dup2(b, 4) == 4 {
+                if ok && a >= 0 && b >= 0 && libc::dup2(a, 3) == 3 && libc::dup2(b, 4) == 4 && own_users(map.as_bytes()) {
                     Ok(())
                 } else {
                     Err(Error::last_os_error())
@@ -171,7 +229,7 @@ impl Session {
         };
         drop((ctl_in, tor_in, procs));
         let mut s = Session {
-            id, dir, runsc: o.runsc.clone(), group, child, ctl, input: Decoder::new(Link::SessionToBridge), fb: null,
+            id, dir, group, child, ctl, input: Decoder::new(Link::SessionToBridge), fb: null,
             tor: Some(tor), tor_desk: None, window: BTreeMap::new(),
         };
         match s.prepare(o.start_timeout, urgent) {
@@ -272,8 +330,6 @@ impl Session {
         if let Some(desk) = self.tor_desk.take() {
             let _ = desk.join(); // it ends with the session, and its call with it
         }
-        let _ = Command::new(&self.runsc).arg("--root").arg(self.dir.with_file_name("runsc")).args(["delete", "-force", &format!("gvp-{}", self.id)])
-            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
         if let Err(e) = remove_dir(&self.dir) {
             eprintln!("gvpoold: {}: {e}", self.dir.display());
         }

@@ -70,6 +70,12 @@ These can run at the same time where there is memory for it (2 GB each):
     done
 
 Every line must begin with `ok`, every exit be 0. `SHOTS=DIR` keeps pictures.
+`UNIT=1` runs gvpoold with the device rules of its unit, where there is systemd.
+
+A new Tor Browser can need a system call that `syscalls.txt` lacks, and then
+gets an error for it. `sudo --preserve-env=$KEEP test/syscalls.sh everyday` (or
+another of the tests) names such calls; with `--write` it adds them. Then build
+the backend again and repeat the tests above.
 
 ## 6. dom0's side, and everything on emulated Xen
 
