@@ -21,8 +21,9 @@ jobs:
           true
           cat ~/i/etc/qtb/browser.cmd ~/i/etc/qtb/browser.env
           cd ~/o; for f in $B/omni.ja $B/browser/omni.ja; do sudo cp $f x.zip; sudo chmod 644 x.zip; d=$(basename $(dirname $f)); python3 -c "import zipfile,sys; zipfile.ZipFile('x.zip').extractall('$d')" || unzip -qo x.zip -d $d || true; done
-          echo "== parent"; cat $(find . -name "OnionLocationParent.sys.mjs") | cut -c1-200
-          echo "== child"; cat $(find . -name "OnionLocationChild.sys.mjs") | cut -c1-200
-          echo "== prefs"; grep -rhn "onion" --include=firefox.js --include=*.js --include=*.inc . | grep "pref(" | cut -c1-200 | sort -u | head -60
-          echo "== settings"; grep -rn -i "onion" --include=*preferences* --include=privacy* --include=*connection* . | cut -c1-220 | head -80
-          echo "== strings"; grep -rn -i "onion" --include=*.ftl . | cut -c1-260 | head -150
+          echo "== onionize"; grep -rIl -i "onionize" . --include=*.js --include=*.mjs --include=*.jsm --include=*.html --include=*.xhtml | head -20
+          grep -rIh -i -n "onionize" . --include=*.js --include=*.mjs --include=*.html --include=*.xhtml | cut -c1-240 | head -60
+          echo "== en"; grep -rn -i "onion" --include=*.ftl . | grep -i "en-US" | cut -c1-260 | head -120
+          echo "== all"; grep -rIn "prioritizeonions\|onionLocation\b" . --include=*.js --include=*.mjs | cut -c1-240 | head -30
+          echo "== search"; grep -rIn -i "duckduckgogg42" . | cut -c1-300 | head
+          echo "== autoconfig"; grep -rIn "general.config" . --include=*.js | head; ls $B/defaults/pref $B/defaults 2>/dev/null
