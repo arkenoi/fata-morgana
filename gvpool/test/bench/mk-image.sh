@@ -1,0 +1,59 @@
+#!/bin/bash
+# Builds images of the backend qube for the bench in $GVP_BUILD:
+#   mk-image.sh ROOT       ROOT: the sessions' root file system, unpacked or mounted
+# backend.erofs has Tor Browser in the sessions, pattern.erofs has qtb-pattern
+# and a small client that loads pages.
+#
+# Userland of this host plus the release4.3 Qubes agents of qtb's bench.
+set -euo pipefail
+SESSION_ROOT="${1:?usage: mk-image.sh ROOT}"
+. "$(dirname "$0")/env.sh"
+BENCH="$HERE"
+. "$QTB/test/e2e/env.sh"
+. "$QTB/test/e2e/lib-image.sh"
+ROOT="$GVP_BUILD/bench-root"
+if mountpoint -q "$ROOT/usr/lib/gvpool/root"; then umount "$ROOT/usr/lib/gvpool/root"; fi
+rm -rf --one-file-system "${ROOT:?}"
+mkdir -p "$ROOT"/{proc,sys,dev,run,tmp,root,etc/qubes-rpc,etc/qubes/rpc-config,var} "$ROOT"/usr/{bin,sbin,lib/gvpool/root,lib64}
+for d in bin sbin lib lib64; do ln -s "usr/$d" "$ROOT/$d"; done
+ln -s ../run "$ROOT/var/run"
+ln -s ../run/log "$ROOT/var/log"
+BB="$(command -v busybox)"
+install -m 0755 "$BB" "$ROOT/usr/bin/busybox"
+for a in $("$BB" --list); do [ -e "$ROOT/usr/bin/$a" ] || ln -s busybox "$ROOT/usr/bin/$a"; done
+copy_glibc_extras "$ROOT"
+export IMAGE_LIBPATH="$CORE_R43/sysroot/usr/lib:$CORE_R43/guest/usr/lib"
+cp -a "$CORE_R43/guest/." "$ROOT/"
+for b in usr/bin/qubesdb-cmd usr/bin/qubesdb-daemon usr/lib/qubes/qrexec-agent usr/bin/qrexec-client-vm; do
+    copy_elf "$ROOT" "$CORE_R43/guest/$b" "/$b"
+done
+install -m 0755 "$HARNESS/tools/bt" "$ROOT/usr/bin/bt"
+install -m 0755 "$BENCH/init" "$ROOT/usr/sbin/init"
+install -m 0755 "$GVPOOLD" "$TOP/backend/qubes/gvpool-start" "$ROOT/usr/lib/gvpool/"
+cp -aL "$RUNSC_DIR/runsc" "$RUNSC_DIR/gvisor-bin" "$ROOT/usr/lib/gvpool/"
+ln -s /run/gvpool/display.sock "$ROOT/etc/qubes-rpc/gvp.Display"
+install -m 0644 "$TOP/backend/qubes/rpc-config/gvp.Display" "$ROOT/etc/qubes/rpc-config/gvp.Display"
+printf 'root:x:0:0:root:/root:/bin/sh\nuser:x:1000:1000:user:/tmp:/bin/sh\n' > "$ROOT/etc/passwd"
+printf 'root:x:0:\nqubes:x:98:user\nuser:x:1000:\n' > "$ROOT/etc/group"
+trap 'umount "$ROOT/usr/lib/gvpool/root"' EXIT
+pack() {
+    rm -f "$1"
+    mkfs.erofs -T 0 "$1" "$ROOT" > "$GVP_BUILD/mkfs.log" 2>&1 || { tail -5 "$GVP_BUILD/mkfs.log" >&2; exit 1; }
+    ls -la "$1"
+}
+mount --bind "$SESSION_ROOT" "$ROOT/usr/lib/gvpool/root"
+pack "$GVP_BUILD/backend.erofs"
+umount "$ROOT/usr/lib/gvpool/root"
+
+# The same with another program, and without the browser's 600 MiB.
+TOP_LAYER="$GVP_BUILD/pattern-layer"
+rm -rf "${TOP_LAYER:?}"
+mkdir -p "$TOP_LAYER"/{etc/qtb,gvp/bin}
+mknod "$TOP_LAYER/opt" c 0 0        # overlayfs: hides /opt
+touch "$TOP_LAYER/etc/qtb/browser.env"
+install -m 0755 "$E2E_STAGE/tools/usr/bin/qtb-pattern" "$TOP_LAYER/gvp/bin/"
+rustc --edition 2021 -O --target x86_64-unknown-linux-musl -o "$TOP_LAYER/gvp/bin/probe" "$BENCH/probe.rs"
+printf '%s\n' / /gvp/bin/probe /gvp/lib/ld-linux-x86-64.so.2 --library-path /gvp/lib /gvp/bin/qtb-pattern -g 1400x900+0+0 -t 'Tor Browser' \
+    > "$TOP_LAYER/etc/qtb/browser.cmd"
+mount -t overlay overlay -o "ro,lowerdir=$TOP_LAYER:$SESSION_ROOT" "$ROOT/usr/lib/gvpool/root"
+pack "$GVP_BUILD/pattern.erofs"

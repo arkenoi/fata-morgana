@@ -1,0 +1,7 @@
+# gvp.Display is not a program but gvpoold's socket (the service file is a
+# symlink to it). It wants the proxy's bytes only, not the line with the name
+# of the service and of the calling qube.
+skip-service-descriptor=true
+# When one side is gone, so is the other: a session belongs to one proxy.
+exit-on-service-eof=true
+exit-on-client-eof=true

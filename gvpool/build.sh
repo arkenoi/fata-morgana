@@ -1,0 +1,158 @@
+#!/bin/bash
+# Builds gvpool into $GVP_BUILD and packs dist/gvpool-backend.tar.gz (for the
+# template) and dist/gvpool-dom0.tar.gz.
+#   sudo ./build.sh [STEP...]      backend proxy gvisor root dist   [all]
+#   ./build.sh lock                newer libraries for the proxy: first put new
+#                                  commits into OPAM_REPO and OVERLAYS below
+#
+# Needs a built qtb image, whose Tor Browser runs in the sessions:
+#   QTB_IMAGE   qtb-root.img      [$HOME/.cache/qtb-build/dist/qtb-root.img]
+# With TOR_KERNEL=FILE, qubes-mirage-tor's qubes-tor.xen (it must have
+# qtb.SocksMux), the bundle for dom0 can bring a tor qube of its own.
+#
+# It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs in the
+# kernel, zstd (for gVisor's archive), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+B=${GVP_BUILD:-$HOME/.cache/gvpool-build}
+QTB_IMAGE=${QTB_IMAGE:-$HOME/.cache/qtb-build/dist/qtb-root.img}
+mkdir -p "$B"
+
+GVISOR_URL=https://storage.googleapis.com/gvisor/releases/release/20261226.0/x86_64/gvisor.tar.zstd
+GVISOR_SHA512=e6dac9fa577727c787cdbc8bfa720e186acd1e2a3f5c7772bacff555d5b92c1ebda102de45f68f252341e80b04f6086ae5a8ec2a8d5da84763628f833738850c
+
+OPAM_REPO=git+https://github.com/ocaml/opam-repository.git#f948af8079f381218a75ceaafcf9dc62dbd87889
+OVERLAYS=https://github.com/dune-universe/opam-overlays.git#393c219a4234da1b575581baf8bfa7b87869086a
+OCAML=5.5.2
+
+step_backend() {
+    local target=x86_64-unknown-linux-musl
+    rustup target add "$target" > /dev/null 2>&1
+    (cd "$HERE/backend" && CARGO_TARGET_DIR=$B/cargo cargo build --locked --release --target "$target")
+}
+
+# loader_clears_bss KERNEL: Xen's loader skips a segment without flags. Then the
+# unikernel's variables start with what another qube left in that memory.
+loader_clears_bss() {
+    readelf -lW "$1" | awk '$1 == "LOAD" && $7 !~ /^[RWE]/ { bad = 1 } END { exit bad }' ||
+        { echo "$1: nobody clears its .bss (linker script of solo5 before 0.13.1)" >&2; return 1; }
+}
+
+# proxy_tree DIR: OCaml, the mirage tool, and the proxy's sources in DIR
+proxy_tree() {
+    export OPAMROOT=${OPAMROOT:-$B/opam} OPAMYES=1 OPAMROOTISOK=1 OPAMSWITCH=${OPAMSWITCH:-gvpool}
+    if [ ! -d "$OPAMROOT" ]; then
+        opam init --disable-sandboxing --no-setup --bare "$OPAM_REPO"
+        # some archives are no longer where their packages say
+        opam option --global 'archive-mirrors=["https://opam.ocaml.org/cache"]'
+    fi
+    opam repository set-url default "$OPAM_REPO"
+    if ! opam switch list -s | grep -x "$OPAMSWITCH" > /dev/null; then
+        opam switch create "$OPAMSWITCH" "$OCAML"
+        # mirage 4.11.2 takes solo5 below 0.13
+        opam install mirage.4.11.2 opam-monorepo ocaml-solo5 solo5.0.12.1
+    fi
+    # solo5 0.13.1 has this change; see loader_clears_bss
+    sed -i 's/^\( *bss PT_LOAD\) FLAGS(0);/\1 FLAGS(6);/' "$(opam var --switch="$OPAMSWITCH" lib)/x86_64-solo5-none-static/solo5_xen.lds"
+    rm -rf "${1:?}"
+    mkdir -p "$1"
+    cp "$HERE"/proxy/*.ml "$1/"
+    (cd "$1" && opam exec -- mirage configure -t xen --extra-repos="opam-overlays:$OVERLAYS")
+}
+
+step_lock() {
+    local w=$B/lock
+    proxy_tree "$w"
+    (cd "$w" && opam exec -- make lock)
+    cp "$w/mirage/gvp-proxy-xen.opam.locked" "$HERE/proxy/"
+}
+
+step_proxy() {
+    local w=$B/proxy p
+    proxy_tree "$w"
+    (
+        cd "$w"
+        # exact versions and checksums of all libraries
+        cp "$HERE/proxy/gvp-proxy-xen.opam.locked" mirage/
+        opam exec -- env OPAMVAR_monorepo=opam-monorepo opam monorepo pull -l mirage/gvp-proxy-xen.opam.locked -r "$w"
+        for p in "$HERE"/proxy/patches/*.patch; do patch -p1 -d duniverse < "$p"; done
+        # dune's cache does not notice the changed linker script
+        opam exec -- env DUNE_CACHE=disabled make build
+    )
+    loader_clears_bss "$w/dist/gvp-proxy.xen"
+    cp "$w/dist/gvp-proxy.xen" "$B/gvp-proxy.xen"
+}
+
+step_gvisor() {
+    [ -e "$B/gvisor.tar.zstd" ] || curl -fsS -o "$B/gvisor.tar.zstd" "$GVISOR_URL"
+    echo "$GVISOR_SHA512  $B/gvisor.tar.zstd" | sha512sum -c --quiet
+    rm -rf "$B/gvisor"
+    mkdir "$B/gvisor"
+    tar --zstd -C "$B/gvisor" -xf "$B/gvisor.tar.zstd"
+}
+
+# What a session has besides the browser: an X server with its libraries, in
+# a directory of its own, gvp-inner, and templates of the directories that the
+# browser writes to. See PRIVATE in backend/daemon/src/session.rs.
+step_root() {
+    local l=$B/layer m=$B/image f lib
+    rm -rf "${l:?}"
+    mkdir -p "$l"/gvp/{bin,lib,fb} "$l/run"
+    for f in Xvfb xkbcomp setxkbmap; do
+        install -m 0755 "$(command -v "$f")" "$l/gvp/bin/"
+        ldd "$l/gvp/bin/$f" | grep -o '/[^ ]*' | while read -r lib; do cp -L "$lib" "$l/gvp/lib/"; done
+    done
+    cp -rL /usr/share/X11/xkb "$l/gvp/xkb"
+    install -m 0755 "$B/cargo/x86_64-unknown-linux-musl/release/gvp-inner" "$l/gvp/bin/"
+    mkdir -p "$m" "$l/gvp/private"
+    mount -o loop,ro "$QTB_IMAGE" "$m"
+    trap 'umount "$B/image"' EXIT
+    cp -a "$m/home/user" "$l/gvp/private/home"
+    cp -a "$m/opt/tor-browser/Browser/TorBrowser/Data" "$l/gvp/private/data"
+    umount "$m"
+    trap - EXIT
+    chown -R 0:0 "$l/gvp/private"
+    chmod -R u=rwX,go=rX "$l/gvp/private"
+}
+
+step_dist() {
+    local d=$B/dist w=$B/bundle n=gvpool-backend
+    rm -rf "${w:?}"
+    mkdir -p "$d" "$w/$n/lib/root" "$w/image" "$w/dom0/vm-kernels/gvp-proxy"
+
+    install -m 0755 "$HERE/backend/install.sh" "$w/$n/"
+    install -m 0644 "$HERE/backend/qubes/gvpool.service" "$HERE/backend/qubes/gvpool-clock.timer" "$HERE/backend/qubes/tor-browser.desktop" "$HERE/backend/qubes/fata-morgana.svg" "$w/$n/"
+    cp -r "$HERE/backend/qubes/rpc-config" "$w/$n/"
+    install -m 0755 "$HERE/backend/qubes/gvpool-start" "$B/cargo/x86_64-unknown-linux-musl/release/gvpoold" "$B/gvisor/runsc" "$w/$n/lib/"
+    cp -r "$B/gvisor/gvisor-bin" "$w/$n/lib/"
+    mount -o loop,ro "$QTB_IMAGE" "$w/image"
+    trap 'umount "$w/$n/lib/root" "$w/image" 2>/dev/null || true' EXIT
+    mount -t overlay overlay -o "ro,lowerdir=$B/layer:$w/image" "$w/$n/lib/root"
+    tar -C "$w" --numeric-owner -cf - "$n" | gzip > "$d/gvpool-backend.tar.gz"
+    umount "$w/$n/lib/root" "$w/image"
+    trap - EXIT
+
+    install -m 0644 "$B/gvp-proxy.xen" "$w/dom0/vm-kernels/gvp-proxy/vmlinuz"
+    if [ -n "${TOR_KERNEL:-}" ]; then
+        loader_clears_bss "$TOR_KERNEL"
+        # a string of its handshake with onion services
+        grep -q tor-hs-ntor-curve25519-sha3-256-1 "$TOR_KERNEL" ||
+            { echo "$TOR_KERNEL: this image cannot open onion sites; build it from main of qubes-mirage-tor" >&2; return 1; }
+        install -D -m 0644 "$TOR_KERNEL" "$w/dom0/vm-kernels/gvp-tor/vmlinuz"
+    fi
+    cp "$HERE"/dom0/* "$w/dom0/"
+    # shellcheck disable=SC2094
+    (cd "$w/dom0" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+    tar -C "$w" --owner=0 --group=0 --transform 's,^dom0,gvpool-dom0,' -czf "$d/gvpool-dom0.tar.gz" dom0
+    (cd "$d" && sha256sum gvpool-*.tar.* | tee SHA256SUMS)
+}
+
+ALL=(backend proxy gvisor root dist)
+[ $# -gt 0 ] || set -- "${ALL[@]}"
+for s in "$@"; do
+    [[ " ${ALL[*]} lock " == *" $s "* ]] || { sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+done
+for s in "$@"; do
+    echo "== $s"
+    "step_$s"
+done
