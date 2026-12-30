@@ -108,7 +108,8 @@ jobs:
           - { what: tabs, set: b, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
           - { what: tabs, set: c, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
           - { what: tabs, set: d, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
-          - { what: start, set: zstd, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
+          - { what: limit, set: a, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
+          - { what: limit, set: b, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
     name: measure (${{ matrix.what }}, ${{ matrix.set }})
     steps:
       - uses: actions/checkout@v4
@@ -145,5 +146,6 @@ jobs:
         run: |
           cd ~/shots; sudo chown -R "$USER" .; ls -l
           montage *.png -resize 460x -tile 4x -geometry +3+3 -quality 45 all.jpg && { echo BEGIN-J; base64 -w 200 all.jpg; echo END-J; }
+          sudo sh -c 'grep . /sys/kernel/debug/zswap/*' || true
           [ ! -e /run/gvpool-swap ] || { grep . /proc/swaps; sudo du -k /run/gvpool-swap; }
           echo BEGIN-S; xz -9c samples.jsonl | base64 -w 200; echo END-S
