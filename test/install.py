@@ -108,7 +108,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 3 * 1500) * 103 // 100 + 100))
         self.assertEqual(backend["features"], {
             "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
-            "vm-config.gvp-session-mib": "1500", "vm-config.gvp-tor-control": "0"})
+            "vm-config.gvp-session-mib": "1500", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-tor-control": "0"})
 
         # the one qube that is in the menu
         self.assertEqual(self.settings("fata-morgana", "template", "template_for_dispvms", "kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus"),

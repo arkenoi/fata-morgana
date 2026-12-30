@@ -50,6 +50,7 @@ pub fn serve(shared: &'static Shared, mut proxy: UnixStream) -> Result<()> {
             };
         }
     };
+    shared.lift_when_there(&s);
     let size = (shared.o.width, shared.o.height);
     let r = proxy.set_nonblocking(true).and_then(|()| s.hand_out(&shared.o)).and_then(|()| relay(&mut s, &mut proxy, input, &surface, activate, size));
     drop(proxy); // the window goes first, cleaning up can take a moment

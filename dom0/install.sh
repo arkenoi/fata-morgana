@@ -114,8 +114,8 @@ if [ -z "$PROXY_MIB" ]; then
     PROXY_MIB=64
     if [ $((${PIXELS:-0})) -gt $((1920 * 1080)) ]; then PROXY_MIB=128; fi
 fi
-# gvpoold keeps 700 MiB for the rest of the qube and refuses to start when
-# the sessions do not fit in what is left; the kernel takes its part before.
+# gvpoold keeps 700 MiB for the rest of the qube, and starts a session only
+# when it fits in what is left; the kernel takes its part before.
 MEMORY=$(((700 + SESSIONS * SESSION_MIB) * 103 / 100 + 100))
 
 # set VM PROPERTY VALUE
@@ -189,7 +189,7 @@ sed "s/@TORVM@/$TARGET/; s/@AGAIN@/$AGAIN/" "$HERE/30-gvpool.policy.in" > "$WORK
 put "$WORK" "$POLICY" 0664
 put "$HERE/gvpool-manager" "$BIN/gvpool-manager" 0755
 
-echo "Backend: $SESSIONS sessions of $SESSION_MIB MiB, $MEMORY MiB in all"
+echo "Backend: $SESSIONS sessions of $SESSION_MIB MiB; $MEMORY MiB when all are open"
 make AppVM "$DVM" --template "$TEMPLATE"
 set_pref "$DVM" template "$TEMPLATE"
 set_pref "$DVM" template_for_dispvms True
@@ -199,7 +199,7 @@ set_feature "$DVM" internal 1           # not in the menu; its disposable neithe
 make DispVM "$BACKEND" --template "$DVM"
 set_pref "$BACKEND" netvm ''
 set_pref "$BACKEND" audiovm ''
-set_pref "$BACKEND" maxmem 0            # no ballooning: the sum above holds
+set_pref "$BACKEND" maxmem 0            # gvpool-manager sets its size, not the balancing
 set_pref "$BACKEND" memory "$MEMORY"
 set_pref "$BACKEND" vcpus 4
 set_pref "$BACKEND" include_in_backups False
@@ -207,7 +207,9 @@ set_feature "$BACKEND" gui ''
 set_feature "$BACKEND" internal 1
 if [ -n "$SCREEN" ]; then set_feature "$BACKEND" vm-config.gvp-screen "$SCREEN"; fi
 set_feature "$BACKEND" vm-config.gvp-pool "$WAITING"
+set_feature "$BACKEND" vm-config.gvp-sessions "$SESSIONS"
 set_feature "$BACKEND" vm-config.gvp-session-mib "$SESSION_MIB"
+set_feature "$BACKEND" vm-config.gvp-waiting-mib 700    # less than that is enough until one is used
 set_feature "$BACKEND" vm-config.gvp-tor-control "$TOR_CONTROL"
 
 if [ -n "$MAKE_TOR" ]; then

@@ -97,7 +97,7 @@ impl Session {
         chown(dir.join("fb"), Some(ids + USER), Some(ids + USER))?;
         fs::write(dir.join("config.json"), oci_config(o, &dir, ids))?;
 
-        let group = o.cgroup.group(&id.to_string(), o.session_mib)?;
+        let group = o.cgroup.group(&id.to_string(), o.session_mib, o.waiting_mib)?;
         let (ctl, ctl_in) = UnixStream::pair()?;
         let (tor, tor_in) = UnixStream::pair()?;
         let log = || -> Result<Stdio> {
@@ -162,6 +162,10 @@ impl Session {
 
     pub fn alive(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
+    }
+
+    pub fn cgroup(&self) -> &std::path::Path {
+        &self.group.dir
     }
 
     pub fn cpu_secs(&self) -> f32 {

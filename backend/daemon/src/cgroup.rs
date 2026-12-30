@@ -50,11 +50,14 @@ impl Parent {
         Ok(Parent { dir: dir.into(), limits })
     }
 
-    pub fn group(&self, name: &str, mem_mib: u64) -> Result<Group> {
+    /// `mem_mib`: the limit; `waiting_mib`: until `Group::lift` the group
+    /// is slowed down when it wants more than this.
+    pub fn group(&self, name: &str, mem_mib: u64, waiting_mib: u64) -> Result<Group> {
         let g = Group { dir: self.dir.join(format!("session-{name}")), limits: self.limits };
         fs::create_dir(&g.dir)?;
         if self.limits {
             put(&g.dir, "memory.max", &(mem_mib << 20).to_string())?;
+            put(&g.dir, "memory.high", &(waiting_mib << 20).to_string())?;
             // Without this the limit would not hold where the qube has swap.
             match put(&g.dir, "memory.swap.max", "0") {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
@@ -76,6 +79,11 @@ impl Group {
 
     pub fn full_share(&self) -> Result<()> {
         if self.limits { put(&self.dir, "cpu.weight", FULL) } else { Ok(()) }
+    }
+
+    /// From now on only the limit holds.
+    pub fn lift(dir: &Path) -> Result<()> {
+        put(dir, "memory.high", "max")
     }
 
     /// CPU time used so far, microseconds

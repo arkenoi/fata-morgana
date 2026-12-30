@@ -1,14 +1,22 @@
 #!/usr/bin/python3
 # gvpool-managed-file
-"""gvpool-manager: keeps the backend qube of Fata Morgana running.
+"""gvpool-manager: keeps the backend qube of Fata Morgana running, and as
+large as the browsers need.
 
 Runs in dom0 in the user's desktop session. The backend (gvp-backend) powers
 itself off after the last browser has been closed, so that nothing of it is
 left; it is started again here, and told how large the screen is. Then the
 next browser is ready before somebody wants it.
 
+The backend starts with the memory for all browsers that may exist (its
+property `memory`). Then this makes it as small as the open and the waiting
+ones allow, and larger when dom0 starts another window. The size follows only
+from what dom0 knows; the backend has no say in it. Qubes' memory manager,
+qmemman, takes what is missing from other qubes and gives them what is free.
+
 Nothing depends on this program: without it the first browser that is wanted
-starts the backend (by dom0's qrexec policy) and takes longer to come.
+starts the backend (by dom0's qrexec policy) and takes longer to come, and the
+backend keeps all its memory.
 """
 import argparse
 import asyncio
@@ -16,6 +24,8 @@ import fcntl
 import logging
 import os
 import signal
+import socket
+import subprocess
 import sys
 import time
 
@@ -25,10 +35,19 @@ import qubesadmin.exc
 from qubesadmin.tools import qvm_start_daemon
 
 BACKEND = "gvp-backend"
+GUI = "fata-morgana"
 SCREEN_FEATURE = "vm-config.gvp-screen"
 # A qube that stops sooner than this has failed; the next start waits longer.
 SHORT_LIFE = 10
 MAX_DELAY = 60
+QMEMMAN = "/var/run/qubes/qmemman.sock"
+# Memory is given back this long after a window has gone, when the backend has
+# cleaned up, and asked for again after so long if there was none.
+SHRINK_DELAY = 3
+MEMORY_RETRY = 10
+WAITING_RETRY = 60          # the same, when only the waiting browser lacks it
+# What the backend's kernel sees is this much less than what qmemman sets.
+QMEMMAN_OFFSET = 16
 
 log = logging.getLogger("gvpool")
 
@@ -42,6 +61,113 @@ def screen_size(monitors):
     return tuple(size) if all(size) else None
 
 
+def qmemman(request):
+    """True: done. The answer can take some seconds."""
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(120)
+        s.connect(QMEMMAN)
+        s.sendall(f"{request}\n".encode("ascii"))
+        return s.recv(1024).strip() == b"OK"
+
+
+def backend_mib(full, sessions, session_mib, waiting_mib, pool, windows):
+    """The backend's size, when `full` holds `sessions` that are all in use.
+    gvpoold (Count in main.rs) calculates the same."""
+    left = sessions - min(windows, sessions)
+    waiting = min(pool, left) * min(waiting_mib, session_mib)
+    return min(full, full - left * session_mib + waiting + QMEMMAN_OFFSET)
+
+
+def notify(text):
+    try:
+        subprocess.Popen(["notify-send", "--icon=dialog-warning", "Fata Morgana", text], stdin=subprocess.DEVNULL, start_new_session=True)
+    except OSError as e:
+        log.warning("notify-send: %s", e)
+
+
+class Memory:
+    """Keeps the backend as large as the windows need."""
+
+    def __init__(self, app, vm, tell=notify):
+        self.app, self.vm, self.tell = app, vm, tell
+        self.look = asyncio.Event()
+        self.size = None        # MiB, as set last; None: as it was started
+        self.told = False
+
+    def get(self, vm, name):
+        """A property as it is now: qubesadmin remembers some."""
+        answer = self.app.qubesd_call(vm, "admin.vm.property.Get", name).decode()
+        return answer.partition(" ")[2].partition(" ")[2]
+
+    def windows(self):
+        """Disposables of fata-morgana that somebody uses or is about to."""
+        n = 0
+        for line in self.app.qubesd_call("dom0", "admin.vm.List").decode().splitlines():
+            name, _, rest = line.partition(" ")
+            if "class=DispVM" not in rest.split() or name == BACKEND or "state=Halted" in rest.split():
+                continue
+            try:
+                n += self.get(name, "template") == GUI and self.get(name, "is_preload") != "True"
+            except qubesadmin.exc.QubesException:
+                pass            # it has just gone
+        return n
+
+    def wanted(self, windows, waiting=True):
+        number = lambda name: int(self.vm.features["vm-config.gvp-" + name])
+        return backend_mib(int(self.get(BACKEND, "memory")), number("sessions"), number("session-mib"), number("waiting-mib"),
+                           number("pool") if waiting else 0, windows)
+
+    def resize(self, xid, size, now):
+        """In a thread. False: there is not enough memory."""
+        if size > now and not qmemman((size - now) << 20):
+            return False
+        # From here on qmemman counts it as the backend's. A balance that
+        # comes in between is put right by the next one.
+        done = qmemman(f"{xid}:{size << 20}")
+        if size < now and not done:
+            log.info("the backend gives its memory back slowly")
+        return True
+
+    async def follow(self):
+        """After the backend has started, until it is stopped (cancelled)."""
+        self.size = None
+        loop = asyncio.get_running_loop()
+        while True:
+            self.look.clear()
+            retry = None
+            try:
+                xid = self.get(BACKEND, "xid")
+                now = self.size or int(self.get(BACKEND, "memory"))
+                size = self.wanted(self.windows())
+                if size < now and self.size:
+                    await asyncio.sleep(SHRINK_DELAY)
+                    size = self.wanted(self.windows())
+                least = self.wanted(self.windows(), waiting=False)
+                if size != now and not await loop.run_in_executor(None, self.resize, xid, size, now):
+                    log.warning("no memory to make the backend larger, from %d to %d MiB", now, size)
+                    size, retry = now, WAITING_RETRY
+                    if now < least:
+                        if await loop.run_in_executor(None, self.resize, xid, least, now):
+                            size = least
+                        else:
+                            retry = MEMORY_RETRY
+                if size != now:
+                    log.info("backend: %d MiB", size)
+                    self.size = size
+                if size >= least:
+                    self.told = False
+                elif not self.told:
+                    self.tell("There is not enough free memory for this browser. It can be slow until you close something.")
+                    self.told = True
+            except (qubesadmin.exc.QubesException, OSError, KeyError, ValueError) as e:
+                retry = MAX_DELAY
+                log.warning("the backend's memory stays as it is: %r", e)
+            try:
+                await asyncio.wait_for(self.look.wait(), retry)
+            except asyncio.TimeoutError:
+                pass
+
+
 class Manager:
     """qubesadmin keeps the power state it learned from qubesd's events, so
     this waits for the same events: the state is right when a handler runs,
@@ -52,11 +178,15 @@ class Manager:
         self.monitors = monitors
         self.vm = app.domains[BACKEND]
         self.stopped = asyncio.Event()
+        self.memory = Memory(app, self.vm)
 
     def on_event(self, vm, _event, **_kwargs):
         """`vm`: None after a (re)connection to qubesd, when it may differ"""
         if vm in (None, self.vm) and self.vm.get_power_state() == "Halted":
             self.stopped.set()
+
+    def on_window(self, _vm, _event, **_kwargs):
+        self.memory.look.set()
 
     def tell_screen(self):
         size = screen_size(self.monitors())
@@ -77,7 +207,11 @@ class Manager:
                     # returns when the qube's qrexec agent has answered
                     await asyncio.get_running_loop().run_in_executor(None, self.vm.start)
                     log.info("started in %.1f s", time.monotonic() - begin)
-                await self.stopped.wait()
+                follow = asyncio.ensure_future(self.memory.follow())
+                try:
+                    await self.stopped.wait()
+                finally:
+                    follow.cancel()
                 short = time.monotonic() - begin < SHORT_LIFE
             except qubesadmin.exc.QubesException as e:
                 log.warning("%s", e)
@@ -89,6 +223,9 @@ class Manager:
         events = qubesadmin.events.EventsDispatcher(self.app)
         for name in ("domain-shutdown", "domain-start-failed", "connection-established"):
             events.add_handler(name, self.on_event)
+        # a disposable comes, one started in advance is taken into use, it goes
+        for name in ("domain-spawn", "domain-start", "property-reset:is_preload", "domain-shutdown", "domain-delete", "connection-established"):
+            events.add_handler(name, self.on_window)
         tasks = [asyncio.ensure_future(events.listen_for_events()), asyncio.ensure_future(self.keep_running())]
         stop = asyncio.Event()
         for s in (signal.SIGINT, signal.SIGTERM):

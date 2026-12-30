@@ -102,6 +102,25 @@ back with a socket, the call's other end (`backend/daemon/src/tor.rs`).
 dom0's daemon can go away and come back (`qvm-start-daemon`, a new login): the
 proxy accepts it again and sends ACTIVATE again, and the session goes on.
 
+## The size of the backend
+
+Its property `maxmem` is 0, so Qubes' balancing leaves it alone: that would hand
+all spare memory to it, as to any qube, and count on taking it back in time.
+gvpool-manager sets the size instead, through qmemman's socket in dom0, which
+needs no root. To grow, it first asks qmemman to free the difference, then
+sets the new size; from then on qmemman counts it as the backend's, and gets it
+from others if something came in between. Xen enforces the size, whatever the
+backend does.
+
+gvpoold is told nothing. It reads `MemTotal`, which follows the balloon, and
+starts a waiting session, or lifts a used one's `memory.high`, when there is
+room for it. Between the handout and that, a session that wants more is slowed
+down by the kernel and not killed.
+
+The backend starts at full size and shrinks, and not the other way round,
+because growing beyond the size at start needs memory hotplug, and Xen sizes
+its page tables for the qube at the start.
+
 ## When the tor qube goes away
 
 The call ends, qtb-socks in the session starts its relay again (after 0.2 s,
@@ -191,7 +210,8 @@ seconds, the proxy ends.
 
 ## Limits per session
 
-`memory.max` 1500 MiB, no swap, `memory.oom.group` (the session ends as a
+`memory.max` 1500 MiB, `memory.high` 700 MiB until the session is in use and
+the qube has the memory (see below), no swap, `memory.oom.group` (the session ends as a
 whole), `pids.max` 4096, `cpu.weight` 100. A refill starts at the moment a browser is given out and must
 not slow that browser down, so its weight is 10, until somebody waits for it or
 a third of the start timeout has passed.

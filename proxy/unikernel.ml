@@ -458,7 +458,7 @@ let browse t qrexec ~layout =
               Lwt.pick [ serve_bridge t picture reader; (Lwt_condition.wait t.silent >>= fun () -> Lwt.fail Closed) ])
             (function
               | Closed -> Lwt.return (if t.size <> None then Over else Failed "the browser did not start")
-              | Busy -> Lwt.return (Failed "all browsers are in use")
+              | Busy -> Lwt.return (Failed "all browsers are in use, or memory is short")
               | e -> Lwt.reraise e))
 
 let rec browse_until t qrexec ~layout stop =
