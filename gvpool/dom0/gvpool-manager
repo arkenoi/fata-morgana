@@ -272,7 +272,7 @@ class Guards:
         lines = [line.partition(" ") for line in self.app.qubesd_call("dom0", "admin.vm.List").decode().splitlines()]
         running = {name: rest.split() for name, _, rest in lines if "state=Running" in rest.split()}
         for name, _, rest in lines:
-            if "class=AppVM" not in rest.split():
+            if not {"class=AppVM", "class=StandaloneVM"} & set(rest.split()):
                 continue
             try:
                 self.app.qubesd_call(name, "admin.vm.feature.Get", GUARDS_FEATURE)
