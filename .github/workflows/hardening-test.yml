@@ -8,7 +8,8 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 0f2d096da8af0fff59e08c7d4799769e87ad34bd
+  GVPOOL: 40d50fc46a4a43067c924c6b23717bbc3848b8b6 # the tests
+  BUILT: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # the bundles
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -18,13 +19,13 @@ jobs:
     steps:
       - id: have
         uses: actions/cache/restore@v4
-        with: { path: ~/out/gvp, key: 'gvp-${{ env.GVPOOL }}', lookup-only: true }
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.BUILT }}', lookup-only: true }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with: { path: fata-morgana }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
-        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+        with: { repository: arkenoi/gvpool, ref: '${{ env.BUILT }}', path: gvpool }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
@@ -55,7 +56,7 @@ jobs:
         with: { name: bundles, path: ~/out/gvp/dist, retention-days: 1, compression-level: 0 }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
-        with: { path: ~/out/gvp, key: 'gvp-${{ env.GVPOOL }}' }
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.BUILT }}' }
   test:
     needs: gvpool
     runs-on: ubuntu-24.04
@@ -74,7 +75,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: ~/out/tor, key: 'audit-tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
-        with: { path: ~/out/gvp, key: 'gvp-${{ env.GVPOOL }}', fail-on-cache-miss: true }
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.BUILT }}', fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
         with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
