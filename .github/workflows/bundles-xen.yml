@@ -8,8 +8,11 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 0b663ce2baee6a2b24e7d73b61b584374099110e
-  TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
+  GVPOOL: 09a7eda1e8ad148afa807f2ff087512d29ce12f0
+  # the bundles to test, as bundles.yml printed them
+  BACKEND_SHA: 63c3a132c2cfe93db93b04b617cb7dd7c75c9fbd55891c7472c2e82286b7ef21
+  DOM0_SHA: 18d74015f08bcb1bd2d3b4ed1e3c2f9fc751576f77eb08bbbaf1365a96a2c735
+  TOR: 4e003591db418190c9b8d86feadbae3999d46436
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
   QUBES_REFS: >-
@@ -30,7 +33,7 @@ jobs:
         with: { path: fata-morgana }
       - id: have
         uses: actions/cache@v4
-        with: { path: ~/out/kernel, key: backend-kernel-1 }
+        with: { path: ~/out/kernel, key: backend-kernel-2 }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
@@ -40,8 +43,8 @@ jobs:
           export QTB_BUILD=$HOME/kb HARNESS=$HOME/kh KTREE=$HOME/kt JOBS=$(nproc)
           mkdir -p $QTB_BUILD/dl ~/out/kernel; cp ~/out/qtb/linux-*.tar.xz $QTB_BUILD/dl/
           cd fata-morgana/qtb/test/xen-harness
-          printf 'CONFIG_%s=y\n' MEMCG CGROUP_PIDS CGROUP_SCHED FAIR_GROUP_SCHED CFS_BANDWIDTH >> harness.config
-          ./build-kernel.sh
+          printf 'CONFIG_%s=y\n' MEMCG CGROUP_PIDS CGROUP_SCHED FAIR_GROUP_SCHED CFS_BANDWIDTH SPARSEMEM_VMEMMAP MEMORY_HOTPLUG XEN_BALLOON_MEMORY_HOTPLUG >> harness.config
+          ./build-kernel.sh; grep -x "CONFIG_XEN_BALLOON_MEMORY_HOTPLUG=y" $KTREE/.config
           cp $KTREE/vmlinux $KTREE/.config ~/out/kernel/; ls -l ~/out/kernel
   test:
     needs: kernel
@@ -50,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern, xen-browser]
+        what: [xen-pattern, xen-browser, xen-tor]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
@@ -65,7 +68,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
-        with: { path: ~/out/kernel, key: backend-kernel-1, fail-on-cache-miss: true }
+        with: { path: ~/out/kernel, key: backend-kernel-2, fail-on-cache-miss: true }
       - name: Prepare
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
@@ -76,7 +79,6 @@ jobs:
           rustup target add x86_64-unknown-linux-musl
           # newer sources than the cached tools would be built again
           find fata-morgana -exec touch -h -d 2020-01-01 {} +
-          cat ~/out/gvp/dist/SHA256SUMS
           cat >> $GITHUB_ENV <<V
           QTB=$PWD/fata-morgana/qtb
           QTB_BUILD=$HOME/out/bench/qtb
@@ -85,16 +87,29 @@ jobs:
           BACKEND_KERNEL=$HOME/out/kernel/vmlinux
           QEMU_BIN=$HOME/out/bench/harness/qemu/bin/qemu-system-x86_64
           QTB_IMAGE=$HOME/out/qtb/qtb-root.img
-          TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          TOR_KERNEL=$HOME/bundle/gvpool-dom0/vm-kernels/gvp-tor/vmlinuz
+          PROXY_KERNEL=$HOME/bundle/gvpool-dom0/vm-kernels/gvp-proxy/vmlinuz
+          GVPOOLD=$HOME/bundle/gvpool-backend/lib/gvpoold
+          RUNSC_DIR=$HOME/bundle/gvpool-backend/lib
           TOR_MUXD=$HOME/out/tor/muxd.exe
-          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SHOTS,PYTHONPATH
+          KEEP=PROXY_KERNEL,GVPOOLD,RUNSC_DIR,QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SHOTS,PYTHONPATH
           SHOTS=$HOME/shots
           V
           mkdir -p ~/shots
+      # What is tested is what is installed: every program and kernel below comes
+      # out of the packed bundles.
+      - name: Unpack the bundles
+        run: |
+          mkdir -p ~/bundle; cd $GVP_BUILD/dist
+          printf '%s  %s\n' $BACKEND_SHA gvpool-backend.tar.gz $DOM0_SHA gvpool-dom0.tar.gz | sha256sum -c -
+          for f in backend dom0; do sudo tar -C ~/bundle -xzf gvpool-$f.tar.gz; done
+          cd ~/bundle/gvpool-dom0; sha256sum -c SHA256SUMS
+          cmp vm-kernels/gvp-tor/vmlinuz ~/out/tor/qubes-tor.xen
+          find vm-kernels -type f
+          rm -f $GVP_BUILD/gvp-proxy.xen
       - name: Bench images
         if: matrix.what != 'xen-tor'
         run: |
-          mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
           sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
       - name: Test
         if: success() || failure()
