@@ -29,7 +29,9 @@ jobs:
           set -euo pipefail
           m=moz-src/browser/components/onionservices/OnionAliasStore.sys.mjs
           want=$(sed -n 's/^MODULE_SHA256 = "\([0-9a-f]*\)"$/\1/p' qtb/guest/rootfs/tools/onion_aliases.py)
-          f=$(ls ~/gre/$m ~/app/$m 2>/dev/null | head -n 1)
+          f=
+          for d in ~/gre ~/app; do [ ! -e "$d/$m" ] || f=$d/$m; done
+          [ -n "$f" ] || { find ~/gre ~/app -name 'OnionAlias*'; exit 1; }
           echo "$want  $f" | sha256sum -c
           cat -n "$f"
       - name: Who uses it
