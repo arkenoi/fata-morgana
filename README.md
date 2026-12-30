@@ -262,7 +262,11 @@ dom0. Both parts have to be of the same release. A
 new browser may need a system call that the old one did not: before building,
 run `test/syscalls.sh everyday`, which names those that are missing from
 `backend/daemon/src/syscalls.txt`. The backend's kernel comes from dom0;
-gVisor's version is pinned in `build.sh`. The proxy's libraries are pinned
+gVisor's version is pinned in `build.sh`, twice: the release, and the Go
+module of about the same day, of which `build.sh` makes gVisor's two large
+programs with `backend/gvisor/*.patch` (`GVISOR=release` takes the release's
+own ones). The patch leaves fewer system calls of the qube's kernel to gVisor.
+With a newer module, also run `test/local.sh attack`. The proxy's libraries are pinned
 there too; for newer ones, put new commits into `OPAM_REPO` and `OVERLAYS` and
 run `./build.sh lock`.
 

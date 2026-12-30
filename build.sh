@@ -14,8 +14,10 @@
 # then takes the old one out of use after three days. RELEASE_KEY=FILE signs it
 # (openssl genpkey -algorithm ed25519); see dom0/gvpool-update.
 #
+# GVISOR=release takes gVisor's own programs as they are, without the patch.
+#
 # It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs-utils,
-# zstd (for gVisor's archive), clang, lld, llvm, flex, bison, bc, lz4, libelf-dev (kernel), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
+# zstd (for gVisor's archive), clang, lld, llvm, flex, bison, bc, lz4, libelf-dev (kernel), go >= 1.21 (gVisor), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=${GVP_BUILD:-$HOME/.cache/gvpool-build}
@@ -24,6 +26,12 @@ mkdir -p "$B"
 
 GVISOR_URL=https://storage.googleapis.com/gvisor/releases/release/20261226.0/x86_64/gvisor.tar.zstd
 GVISOR_SHA512=e6dac9fa577727c787cdbc8bfa720e186acd1e2a3f5c7772bacff555d5b92c1ebda102de45f68f252341e80b04f6086ae5a8ec2a8d5da84763628f833738850c
+
+# The same gVisor, some days newer, from its Go module, for the two programs
+# that gvpool builds itself with backend/gvisor/*.patch. Go checks its libraries.
+GVISOR_GO=v0.0.0-20261230075105-b7ef2534a0ae
+GVISOR_GO_SUM=h1:pbLan5+uNkJHhQzLWM8v84uG2ciE4DOvZE6Hur2NcLA=
+GO_VERSION=go1.27.5
 
 OPAM_REPO=git+https://github.com/ocaml/opam-repository.git#f948af8079f381218a75ceaafcf9dc62dbd87889
 OVERLAYS=https://github.com/dune-universe/opam-overlays.git#393c219a4234da1b575581baf8bfa7b87869086a
@@ -125,6 +133,21 @@ step_gvisor() {
     rm -rf "$B/gvisor"
     mkdir "$B/gvisor"
     tar --zstd -C "$B/gvisor" -xf "$B/gvisor.tar.zstd"
+    # for checkpoints, networks and statistics, which gvpool has not
+    rm "$B"/gvisor/gvisor-bin/{checkpointgofer,runsc-netgofer,runsc-metric-server}
+    [ "${GVISOR:-own}" = own ] || return 0
+    local m src=$B/gvisor-src v=gvisor.dev/gvisor/runsc/version.version p
+    export GOTOOLCHAIN=$GO_VERSION GOFLAGS=-trimpath CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+    m=$(cd / && go mod download -json "gvisor.dev/gvisor@$GVISOR_GO")
+    grep -qF "\"Sum\": \"$GVISOR_GO_SUM\"" <<< "$m" || { echo "gVisor's module is not the one that is meant" >&2; return 1; }
+    [ ! -e "$src" ] || rm -rf "$src"
+    cp -r --no-preserve=mode "$(sed -n 's/.*"Dir": "\(.*\)".*/\1/p' <<< "$m")" "$src"
+    for p in "$HERE"/backend/gvisor/*.patch; do patch -s -p1 -d "$src" < "$p"; done
+    (
+        cd "$src"
+        go build -ldflags "-s -w -X $v=$GVISOR_GO-gvpool" -o "$B/gvisor/runsc" ./runsc
+        go build -ldflags "-s -w -X $v=$GVISOR_GO-gvpool" -o "$B/gvisor/gvisor-bin/gvisor_sentry" ./runsc/cmd/sentry
+    )
 }
 
 # What a session has besides the browser: an X server with its libraries, in
