@@ -14,6 +14,10 @@ TimeoutStartSec=15
 # one cgroup per session, made by gvpoold
 Delegate=yes
 OOMScoreAdjust=-900
+# A waiting session is frozen and never gets a SIGTERM that runsc handles, so
+# each stop would last until its timeout. Nothing here needs one: gvpoold does
+# not handle it, and clears away what is left when it starts.
+KillSignal=SIGKILL
 Restart=on-failure
 RestartSec=2
 
