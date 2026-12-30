@@ -104,9 +104,9 @@ fetch() {
     key || { why="the Tor Project's key could not be fetched"; return 1; }
     if [ ! -e "$f" ] || ! signed "$f"; then
         say "fetching Tor Browser $1"
-        rm -f "$STATE"/dl/tor-browser-*
-        get "$DIST/$1/$name.asc" "$f.asc" 20000 120 && get "$DIST/$1/$name" "$f" 1000000000 7200 || { rm -f "$f"; why="Tor Browser $1 could not be fetched"; return 1; }
-        signed "$f" || { rm -f "$f"; why="THE SIGNATURE OF TOR BROWSER $1 IS NOT GOOD"; return 1; }
+        rm -f "$f" "$f.asc"
+        get "$DIST/$1/$name.asc" "$f.asc" 20000 120 && get "$DIST/$1/$name" "$f" 1000000000 7200 || { rm -f "$f" "$f.asc"; why="Tor Browser $1 could not be fetched"; return 1; }
+        signed "$f" || { rm -f "$f" "$f.asc"; why="THE SIGNATURE OF TOR BROWSER $1 IS NOT GOOD"; return 1; }
     fi
 }
 
@@ -246,13 +246,15 @@ print(v if re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}", v) else "")' "$WORK/cu
     free=$(df -m --output=avail "$STATE" | tail -n 1)
     if [ "$free" -lt $ROOM_MIB ]; then why="there are only $free MiB free here, and it needs $ROOM_MIB"
     elif fetch "$target" && build "$target"; then
+        # the one before was needed until now: a new kit is built with it, too
+        find "$STATE/dl" -maxdepth 1 -name 'tor-browser-*' ! -name "*-$target.tar.xz*" -delete
         rm -f "$STATE/failed" "$STATE/log"
         say "Tor Browser $target is ready to be installed"
         return 0
     fi
-    [ ! -e "$WORK/log" ] || cp "$WORK/log" "$STATE/log"
+    if [ -e "$WORK/log" ]; then cp "$WORK/log" "$STATE/log"; else rm -f "$STATE/log"; fi
     state failed "$target+$KIT $(date +%s) $why"
-    say "$why. ${have_browser:+Tor Browser $have_browser stays. }More is in $STATE/log"
+    say "$why.${have_browser:+ Tor Browser $have_browser stays.}$([ ! -e "$STATE/log" ] || echo " More is in $STATE/log")"
 }
 
 AGAIN=0
