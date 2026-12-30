@@ -379,6 +379,9 @@ impl Shared {
                 Ok(st) if st.success() => std::process::exit(0),
                 r => eprintln!("gvpoold: {:?}: {r:?}", self.o.recycle),
             }
+            // The qube stays after all. systemd starts a new gvpoold in it,
+            // which takes proxies again and has its own last session.
+            std::process::exit(1);
         }
         self.changed.notify_all();
     }
