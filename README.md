@@ -70,18 +70,20 @@ the computer's memory. When a window is opened, Qubes' memory manager takes what
 is missing from other qubes, and the window does not wait for it. When one is
 closed, its memory goes back after some seconds.
 
-* A session gets at most 1200 MiB; one that needs more is ended, no other.
+* A session gets at most 1200 MiB. Once the backend has that memory for it, one
+  that needs more is ended, and no other.
   `install.sh --session-mib` sets another limit.
 * A browser that waits has 700 MiB, and so has one that was just opened, until
   the rest has come. If there is none, dom0 says so. The browser goes on, but
-  gets slow when it needs more, until something else is closed.
+  gets slow when it needs more, until something else is closed. Slow is no
+  limit: if it goes on taking memory until the backend has no more, the largest
+  browser is ended, and that can be another one.
 * If there is not even memory to keep the next browser waiting, a further click
   gives a small window that says so.
 * `gvpool-manager` needs `sudo` in dom0 without a password, as Qubes has it. Where
   there is none, `install.sh` gives the backend the whole 4.4 GiB, all the time.
-  Where only the manager does not run, a browser gets slow above 700 MiB. If it
-  takes more all the same and the backend has no more, the largest browser is
-  ended.
+  Where only the manager does not run, no browser is given more than its
+  700 MiB, and the same holds for all of them.
 
 ## Files
 
