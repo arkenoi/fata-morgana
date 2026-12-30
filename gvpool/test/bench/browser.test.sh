@@ -53,12 +53,15 @@ memory_now page
 
 # A link for another qube, which is dom0 here. The menu, the add-on's program
 # and the proxy's limit of 5 s after a key are slow and short in this machine.
+# The click is made as a hand makes it. One that came together with the pointer
+# opened no menu: the pictures of that run show the link's address at the foot
+# of the window, as under a pointer, and no menu 15 s and 2 minutes later.
 printf '#!/bin/sh\nread -r url\necho "$url" >> /run/bench/link.txt\n' > /etc/qubes-rpc/qubes.OpenURL
 chmod 0755 /etc/qubes-rpc/qubes.OpenURL
 # shellcheck disable=SC2046
 set -- $(e2e_browser_windows | grep "^$w1 ")
 xdotool windowactivate --sync "$w1"; sleep 1
-e2e_click $(($2 + 100)) $(($3 + 463)) 3
+e2e_point_click $(($2 + 100)) $(($3 + 463)) 3
 sleep 15; e2e_shot link-menu
 e2e_key a
 opened() { e2e_key Shift_L; [ -s /run/bench/link.txt ]; }
