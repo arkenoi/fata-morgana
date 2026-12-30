@@ -214,8 +214,12 @@ step_root() {
     # gvp-inner sets, at the beginning of this file, when a browser asks for a
     # newer list of the short onion names: names_due in backend/inner/src/main.rs
     f=$l/gvp/private/data/Browser/profile.default/onion-aliases.json
-    [ "$(head -c 15 "$f" 2> /dev/null)" = '{"lastCheck":0,' ] ||
-        { echo "$QTB_IMAGE: its list of short onion names is missing or begins in another way than qtb's build writes it" >&2; return 1; }
+    if [ ! -e "$f" ]; then
+        echo "$QTB_IMAGE has no list of short onion names (QTB_ONION_ALIASES=0): NAME.securedrop.tor.onion will not work" >&2
+    elif ! head -c 40 "$f" | grep -Eq '^\{"lastCheck":[0-9]+[,}]'; then
+        echo "$QTB_IMAGE: its list of short onion names does not begin with the time of the last look, as gvp-inner needs it" >&2
+        return 1
+    fi
     redirector "$l"
     chown -R 0:0 "$l/gvp/private"
     chmod -R u=rwX,go=rX "$l/gvp/private"

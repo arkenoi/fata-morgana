@@ -87,8 +87,13 @@ if [ "$MODE" = control ] || [ "$MODE" = restart ]; then
     tor="$(realpath "${TOR_MUXD:?}") 127.0.0.1:$port"
     export MUXD_VERBOSE=1
 fi
-# the browser as with the tor unikernel, which has a control port; socks.py answers there as well
-if [ "$MODE" = names ] && [ "${1-}" = control ]; then control=(--tor-control); fi
+limit=()
+if [ "$MODE" = names ]; then
+    # A session has half the usual time to get ready, so its browser asks for the names earlier and the test is shorter.
+    limit=(--start-timeout 30)
+    # the browser as with the tor unikernel, which has a control port; socks.py answers there as well
+    if [ "${1-}" = control ]; then control=(--tor-control); fi
+fi
 if [ "$MODE" = restart ]; then
     if [ "${1-}" = plain ]; then control=(); fi
     # a call to a qube that may be off, as qrexec-client-vm and dom0 treat it
@@ -100,7 +105,7 @@ fi
 python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
 pids+=($!)
 gvpoold=("$GVPOOLD" --screen 1920x1080 --root "$W/root.erofs" --run "$W/run" --runsc "$runsc" --listen "$W/run/display.sock"
-    --no-memory-limit --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} --recycle "${control[@]}" --tor-command "$tor")
+    --no-memory-limit --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} --recycle "${control[@]}" "${limit[@]}" --tor-command "$tor")
 [ -z "${SESSION_LOG-}" ] || chmod 1777 "$SESSION_LOG"
 chmod 1777 "$W/shots"
 until [ -S "$W/tor.sock" ]; do sleep 0.1; done
@@ -156,7 +161,8 @@ case $MODE in
         touch "$W/socks.log"
         timeout 200 python3 "$HERE/../everyday.py" "$W/run/display.sock" "$W/grants" "$W/socks.log" "$W/shots" || rc=$? ;;
     names)
-        timeout 900 python3 "$HERE/../names.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/socks.log" "$W/shots" "$W/key.pem" || rc=$? ;;
+        # 35: the 30 above and the 5 that gvp-inner adds
+        timeout 600 python3 "$HERE/../names.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/socks.log" "$W/shots" "$W/key.pem" 35 || rc=$? ;;
     control) timeout 200 python3 "$HERE/../control.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" || rc=$? ;;
     restart)
         timeout 200 python3 "$HERE/../restart.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" "$W/tor-off" ${#control[@]} || rc=$? ;;

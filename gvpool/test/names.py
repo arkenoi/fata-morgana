@@ -6,13 +6,16 @@ and takes it only with a good signature.
 The image of this test has a list of its own in place of SecureDrop's, with one
 name and a key that the test has (seed below, local.sh). socks.py serves what
 the browser asks for there.
-usage: names.py SOCKET GRANTS-DIR DAEMON-LOG SOCKS-LOG OUT-DIR KEY
+usage: names.py SOCKET GRANTS-DIR DAEMON-LOG SOCKS-LOG OUT-DIR KEY DUE
        names.py seed KEY       makes the key and prints the file for the profile
+DUE: the seconds after its start at which a browser asks, which are gvpoold's
+--start-timeout and the 5 that gvp-inner adds.
 """
 import base64
 import gzip
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -21,8 +24,6 @@ import time
 NAME = "test.securedrop.tor.onion"
 OLD, LIST = "old" + "a" * 53 + ".onion", "lst" + "c" * 53 + ".onion"
 SCOPE = r"^https?:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.securedrop\.tor\.onion\/"
-# gvpoold's --start-timeout and what gvp-inner adds: so long after its start a browser asks
-DUE = 65
 
 
 def seed(key):
@@ -41,7 +42,8 @@ if sys.argv[1] == "seed":
 
 from browsing import Browser, check, finish
 
-sock, grants, log, socks_log, out, key = sys.argv[1:]
+sock, grants, log, socks_log, out, key, DUE = sys.argv[1:]
+DUE = int(DUE)
 served = os.path.join(socks_log + ".d", LIST)
 os.makedirs(served)
 open(socks_log, "a").close()
@@ -78,15 +80,18 @@ def asked():
     return [l[0] if l[0] == "OFF" else l[1].rsplit("/", 1)[-1] for l in lines]
 
 
-ready_at = []
+# when each session was seen to be ready, and when it was started by that; the
+# first one may have been ready before anybody looked
+ready_at, started_at = [], []
 
 
 def watch():
     while True:
         with open(log, errors="replace") as f:
-            n = f.read().count("ready after")
-        while len(ready_at) < n:
+            took = re.findall(r"session \d+ ready after ([0-9.]+) s", f.read())
+        for t in took[len(ready_at):]:
             ready_at.append(time.monotonic())
+            started_at.append(ready_at[-1] - float(t))
         time.sleep(0.2)
 
 
@@ -105,19 +110,28 @@ def window(n, safer=False, late=False):
         time.sleep(0.1)
     before = asked()
     p = Browser(sock, grants, log, os.getpid() + n)
-    t = time.monotonic()
+    p.n, p.shown = n, time.monotonic()
     p.show(safer)
     for w in windows:
         w.close()
     windows[:] = [p]
-    return p, before, t
+    return p, before
 
 
 def answers(p, before, want, timeout=DUE + 40):
-    """What this browser asks the list's site for, once it is `want` or more."""
-    p.until(lambda: len(asked()) >= len(before) + len(want), timeout)
+    """What this browser asks the list's site for, once it is `want` or more,
+    and how long after the start of the n-th session the first of it came."""
+    p.until(lambda: len(asked()) > len(before), timeout)
+    first = time.monotonic() - started_at[p.n - 1]
+    p.until(lambda: len(asked()) >= len(before) + len(want), 20)
     p.settle(2, 4)
-    return asked()[len(before):]
+    return asked()[len(before):], first
+
+
+def in_time(p, first):
+    """Not before its time, which could be before the session waits frozen;
+    and soon after that, or after the window was asked for if that was later."""
+    return DUE - 1 <= first <= max(DUE, p.shown - started_at[p.n - 1]) + 15
 
 
 def leads(p, name):
@@ -134,45 +148,49 @@ def stamps(n):
 
 # a window right away: the question comes when its time is over
 offer(2000, "new" + "b" * 53 + ".onion")
-p, before, t = window(1)
-got = answers(p, before, stamps(2000))
-check("a browser asks for a newer list by itself, after its window is given out", got[:1] == stamps(2000)[:1], f"{got} after {time.monotonic() - t:.0f} s")
+p, before = window(1)
+got, first = answers(p, before, stamps(2000))
+check("a browser asks for a newer list by itself, after its window is given out", got[:1] == stamps(2000)[:1], f"{got}, {first:.1f} s after its start")
 check("it fetches the newer list and its signature", got == stamps(2000), got)
 check("and the name leads where the newer list says", leads(p, "newer") == "new", p.title)
 
 # one that has waited for longer: nothing while it waits, the question as soon as it is woken
 offer(3000, "nw2" + "b" * 53 + ".onion")
-p, before, t = window(2, late=True)
+p, before = window(2, late=True)
 check("a browser that waits asks for nothing", before == got, before)
-got2 = answers(p, before, stamps(3000), 30)
-check("one that was woken after its time asks at once", got2 == stamps(3000), f"{got2} after {time.monotonic() - t:.0f} s")
+got2, first = answers(p, before, stamps(3000), 30)
+check("one that was woken after its time asks at once", got2 == stamps(3000), f"{got2}, {time.monotonic() - p.shown:.0f} s after the window was asked for")
 check("and has the newer list", leads(p, "late") == "nw2", p.title)
 
+# the third session was started under this test's eyes: when its browser asks
 offer(4000, "bad" + "b" * 53 + ".onion", signed=False)
-p, before, t = window(3)
-got = answers(p, before, stamps(4000))
+p, before = window(3)
+got, first = answers(p, before, stamps(4000))
+check(f"a browser asks {DUE} s after its start, when it waits frozen or is in use, and not before", in_time(p, first), f"{first:.1f} s")
 check("a list with a wrong signature is fetched", got == stamps(4000), got)
 check("and not taken: the name leads where the image's list says", leads(p, "unsigned") == "old", p.title)
 
 offer(900, "bad" + "b" * 53 + ".onion")
-p, before, t = window(4)
-got = answers(p, before, stamps(900)[:1])
-check("an older list is not even fetched", got == stamps(900)[:1], got)
+p, before = window(4)
+got, first = answers(p, before, stamps(900)[:1])
+check("an older list is not even fetched", got == stamps(900)[:1] and in_time(p, first), f"{got} after {first:.1f} s")
 check("and the name leads where the image's list says", leads(p, "older") == "old", p.title)
 
 offer(0, off=True)
-p, before, t = window(5)
-got = answers(p, before, ["OFF"])
-check("the list's site cannot be reached: the browser has tried", got and set(got) == {"OFF"}, got)
+p, before = window(5)
+got, first = answers(p, before, ["OFF"])
+check("the list's site cannot be reached: the browser has tried", got and set(got) == {"OFF"} and in_time(p, first), f"{got} after {first:.1f} s")
 check("and the name leads where the image's list says", leads(p, "unreachable") == "old", p.title)
 
-# Tor Browser (Safer): its browser is started when the window is given out, and asks at once
+# Tor Browser (Safer): the browser that has waited is ended when the window is
+# given out, and the one started in its place asks at once
 offer(5000, "saf" + "b" * 53 + ".onion")
-p, before, t = window(6, safer=True)
-got = answers(p, before, stamps(5000), 60)
-check("a browser at the level Safer asks when it starts", got == stamps(5000), f"{got} after {time.monotonic() - t:.0f} s")
+p, before = window(6, safer=True, late=True)
+got, first = answers(p, before, stamps(5000), 60)
+check("a browser at the level Safer asks when it starts, and the one before it has asked for nothing", got == stamps(5000),
+      f"{got}, {time.monotonic() - p.shown:.0f} s after the window was asked for")
 check("and has the newer list", leads(p, "safer") == "saf", p.title)
 p.close()
 with open(socks_log) as f:
-    print("".join(l for l in f if LIST in l or "securedrop" in l or any(h in l for h in ("old", "new", "nw2", "bad", "saf"))), end="")
+    print("".join(l for l in f if LIST in l), end="")
 finish()
