@@ -118,7 +118,11 @@ backend does. One that was taken over could report use after all, and get up to
 gvpoold is told nothing. It reads `MemTotal`, which follows the balloon, and
 starts a waiting session, or lifts a used one's `memory.high`, when there is
 room for it beside what all the others may use. Between the handout and that,
-a session that wants more is slowed down by the kernel and not killed.
+a session that wants more is slowed down by the kernel and not killed. That is
+no limit: one that insists gets up to its `memory.max`. If the qube has not got
+that, its kernel ends the largest process and with it the whole session. The
+sessions have the normal OOM score for this; only gvpoold and its helpers have
+the service's -900.
 
 ## When the tor qube goes away
 

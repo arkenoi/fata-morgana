@@ -85,6 +85,16 @@ fn oci_config(o: &Opts, dir: &std::path::Path, first_id: u32) -> String {
     )
 }
 
+/// gvpool.service keeps gvpoold and its helpers from the qube's OOM killer. A
+/// session must not inherit that, or everything else in the qube goes first.
+/// For between fork and exec: system calls only.
+fn normal_oom_score() -> bool {
+    unsafe {
+        let f = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+        f >= 0 && libc::write(f, c"0".as_ptr().cast(), 1) == 1 && libc::close(f) == 0
+    }
+}
+
 impl Session {
     /// `urgent` tells whether somebody waits for a session.
     pub fn start(o: &Opts, id: u64, urgent: &dyn Fn() -> bool) -> Result<Session> {
@@ -118,7 +128,7 @@ impl Session {
                 // Into the cgroup first, so that nothing of the session is
                 // ever outside. Then 3 and 4, by way of numbers that cannot
                 // be in the way.
-                let ok = libc::write(fds[2], c"0".as_ptr().cast(), 1) == 1;
+                let ok = libc::write(fds[2], c"0".as_ptr().cast(), 1) == 1 && normal_oom_score();
                 let (a, b) = (libc::fcntl(fds[0], libc::F_DUPFD_CLOEXEC, 10), libc::fcntl(fds[1], libc::F_DUPFD_CLOEXEC, 10));
                 if ok && a >= 0 && b >= 0 && libc::dup2(a, 3) == 3 && libc::dup2(b, 4) == 4 {
                     Ok(())
@@ -258,4 +268,24 @@ pub fn flush(s: &mut UnixStream, out: &mut Vec<u8>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_does_not_inherit_the_oom_score() {
+        let score = |normal: bool| {
+            let mut cmd = Command::new("cat");
+            cmd.arg("/proc/self/oom_score_adj");
+            // 500 stands for the service's -900, which only root may set
+            unsafe { cmd.pre_exec(move || {
+                fs::write("/proc/self/oom_score_adj", "500")?;
+                if !normal || normal_oom_score() { Ok(()) } else { Err(Error::last_os_error()) }
+            }) };
+            String::from_utf8(cmd.output().unwrap().stdout).unwrap()
+        };
+        assert_eq!((score(false).trim(), score(true).trim()), ("500", "0"));
+    }
 }

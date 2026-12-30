@@ -22,6 +22,7 @@ mkdir /sys/fs/cgroup/gvpool
     # what systemd does for a unit with Delegate=yes
     echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
     echo 0 > /sys/fs/cgroup/gvpool/cgroup.procs
+    echo -900 > /proc/self/oom_score_adj    # OOMScoreAdjust
     exec /usr/lib/gvpool/gvpool-start --recycle '/usr/bin/poweroff -f' --start-timeout 900
 ) 2>&1 | while IFS= read -r line; do
     # whole lines: qrexec-agent writes to the same console, the tests read it
