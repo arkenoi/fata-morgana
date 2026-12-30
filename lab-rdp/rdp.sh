@@ -32,7 +32,7 @@ kill $SHADOW ; SHADOW= ; sleep 1
 remote $C ; want "server away: a message, no question" sh -c 'grep -q RDP_server_away /tmp/messages && ! test -s /tmp/zenity' ; want "and no client" noclient
 echo "=== xrdp, with TLS and without"
 rm $KNOWN ; xrdp --nodaemon >/tmp/xrdp.log 2>&1 & sleep 2
-remote rdp remote@127.0.0.1 ; want "xrdp connects after a yes" connected ; tail -5 /tmp/client.log
+remote rdp remote@127.0.0.1 ; want "xrdp connects after a yes" connected ; echo "=== xrdp with an empty password" ; sed -i "s/LAB_PASSWORD:-p4ss/LAB_PASSWORD-p4ss/" /usr/bin/qrexec-client-vm ; LAB_PASSWORD= remote rdp remote@127.0.0.1 ; grep "client:" /tmp/messages ; tail -5 /tmp/client.log
 pkill -x xrdp ; sleep 1 ; sed -i 's/^security_layer=.*/security_layer=rdp/' /etc/xrdp/xrdp.ini ; rm -f /run/xrdp/xrdp.pid /var/run/xrdp.pid ; xrdp --nodaemon >/tmp/xrdp.log 2>&1 & sleep 2
 remote rdp remote@127.0.0.1 ; want "without TLS: a message, no client" sh -c 'grep -q without_certificate /tmp/messages && ! grep -q client: /tmp/messages'
 echo "=== through SSH"
@@ -42,8 +42,8 @@ usermod -p "*" remote
 printf 'Port 2222\nUsePAM no\nStrictModes no\nHostKey /srv/ssh/key\n' >/srv/sshd_config ; /usr/sbin/sshd -f /srv/sshd_config -E /tmp/sshd.log
 # another address than the tunnel's own end
 HOME=/srv/good DISPLAY=:8 freerdp-shadow-cli3 /bind-address:127.0.0.2 /port:3390 /sam-file:/tmp/sam /sec:nla >/tmp/shadow.log 2>&1 & sleep 4
-rm -f $KNOWN ; remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390
-want "asks about both and connects" connected ; cat $KNOWN ; want "two questions" test "$(grep -c 'for the first time' /tmp/zenity)" = 2
+LAB_THINK=35 ; export LAB_THINK ; rm -f $KNOWN ; remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390
+want "asks about both and connects, after 35 seconds of thinking" connected ; cat $KNOWN ; want "two questions" test "$(grep -c 'for the first time' /tmp/zenity)" = 2
 sleep 1 ; ps -u user -o pid,stat,args | tee -a /tmp/out ; want "no tunnel is left" sh -c '! ps -u user -o stat=,comm= | grep -v ^Z | grep -q "ssh$"'  # Z: ended, but this container has no init that collects them
 remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390 ; want "the second time without a question" sh -c 'grep -q "client: 124" /tmp/messages && ! test -s /tmp/zenity'
 echo "failures: $FAILS" ; [ $FAILS = 0 ]

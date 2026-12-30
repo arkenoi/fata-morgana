@@ -18,7 +18,7 @@ stub() { printf '#!/bin/bash\n%s\n' "$2" >"/usr/bin/$1" ; chmod 755 "/usr/bin/$1
 stub qvm-run 'A="${*: -1}" ; echo "$A" >>/tmp/calls ; exec runuser -u user -- env HOME=/home/user PATH=/usr/bin:/bin DISPLAY="${DISPLAY:-}" /bin/sh /etc/liteqube.RDP "${A#*+}"'
 stub qrexec-client-vm 'case "$2" in *SplitPassword*) echo -n "${LAB_PASSWORD:-p4ss}" ;; *ServerKey*) QREXEC_REMOTE_DOMAIN=core-rdp exec /etc/liteqube.ServerKey "${2#*+}" ;; *) echo "dom0: $2" >>/tmp/messages ;; esac'
 stub xset 'exit "$(cat /tmp/noscreen 2>/dev/null || echo 0)"'
-stub zenity 'printf "%s\n" "$@" >>/tmp/zenity ; exit "$(cat /tmp/answer)"'
+stub zenity 'printf "%s\n" "$@" >>/tmp/zenity ; case "$*" in *through*) sleep "${LAB_THINK:-0}" ;; esac ; exit "$(cat /tmp/answer)"'
 stub sudo ':'
 touch /tmp/calls /tmp/messages /tmp/zenity ; chmod 666 /tmp/calls /tmp/messages /tmp/zenity
 yes_() { echo 0 >/tmp/answer ; } ; no_() { echo 1 >/tmp/answer ; }
