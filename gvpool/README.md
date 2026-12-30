@@ -111,12 +111,24 @@ closed, its memory goes back after some seconds.
 **Into an open browser:** `qvm-copy` (or "Copy to other qube" in the file
 manager) in any qube, and choose the window's `disp1234` as the target. The
 files are then in `/home/user/QubesIncoming/<qube>`, where the browser's upload
-dialog finds them. dom0 asks as for any other qube.
+dialog finds them; the strip at the lower edge of the window names that folder.
+dom0 asks as for any other qube.
 
 **Out of it:** when a download is complete, a strip at the lower edge of the
 window names it. "Send to qube..." there makes dom0 ask for the target, and
 the file lands in that qube's `QubesIncoming` as after `qvm-copy`. "Close" removes
 the line, not the file.
+
+**When a copy breaks off:**
+
+* Out of a browser: if you say no in dom0, or the other qube stops half way,
+  the line in the strip says that the file was not sent and why, and "Send to
+  qube..." is there again. The file is still in the browser, and the window
+  goes on as before.
+* Into a browser: when the sending qube stops half way, the file that has not
+  arrived whole is removed, and those that came before it stay. A file whose
+  name is there already is not replaced, and what goes over the 256 MiB below
+  is not taken; `qvm-copy` says so in the sending qube.
 
 The question for the clipboard and for files comes from `31-gvpool.policy`,
 which dom0 reads after your own `30-user.policy`: what you deny there for all
@@ -407,7 +419,7 @@ that is there. The header of
 | manager in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |
 | policy | `test/install.py PolicyTest` (1) | R4.3's policy parser |
-| everything together: proxies, two sessions, handout, input, resizing, page loads, a third one that is refused, one without a backend, memory that nobody cleared, a file copied in, a program that takes all memory it can get, a user of its own for every sandbox, dom0's daemon restarted, the end | `test/bench/run.sh` (2) | Xen in QEMU with R4.3's qubes-guid, qrexec and qubesdb |
+| everything together: proxies, two sessions, handout, input, resizing, page loads, a third one that is refused, one without a backend, memory that nobody cleared, a file copied in and sent out again after the other side broke off once, a program that takes all memory it can get, a user of its own for every sandbox, dom0's daemon restarted, the end | `test/bench/run.sh` (2) | Xen in QEMU with R4.3's qubes-guid, qrexec and qubesdb |
 | the tor unikernel's service through qrexec, before it has a tor network | `TOR_KERNEL=... test/bench/tor.sh` (2) | the same Xen, without a network |
 
 (1) with `PYTHONPATH` leading to R4.3's `qubes-core-admin-client` and
@@ -427,11 +439,12 @@ backend, opening the browser from the menu, ordinary sites and onion sites over
 the live Tor network, the latter with one shared `core-tor-u`.
 
 Not tested on a real system yet: the installer making `core-tor-u`,
-preloading, files to and from another qube (R4.3's
-`qfile-agent` and the code of `qfile-unpacker` have copied to and from a session
-in both directions, without qrexec between them), the clipboard (tested up to
-the bridge, not through dom0), several monitors, suspend and resume, and all
-timings on real Xen.
+preloading, files to and from another qube (on the emulated Xen both
+directions go through R4.3's qrexec, with small programs in place of `qvm-copy`
+and of the other qube; R4.3's `qfile-agent` and the code of `qfile-unpacker`
+have copied to and from a session without qrexec between them), the clipboard
+(tested up to the bridge, not through dom0), several monitors, suspend and
+resume, and all timings on real Xen.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a
 stand-in for tor on the same machine:
