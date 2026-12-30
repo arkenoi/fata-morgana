@@ -4,9 +4,15 @@ Disposable Tor Browsers for Qubes OS R4.3 that are already waiting when you
 click. The browser and tor are in different qubes, as with Whonix, but this is
 built to be fast and convenient, and **it protects you less than Whonix does**.
 
-**The browser side has never run on a real Qubes system.** It was built and
-tested in a container and on an emulated Xen; each part's README says what
-was tested and what was not.
+**This is an experiment.** Since 2026-12-30 gvpool and the tor unikernel have
+run on one real Qubes system, with ordinary sites over the live Tor network;
+`qtb/` has run only in a container and on an emulated Xen. Each part's README
+says what was tested and what was not. Nobody outside of the project has
+reviewed the tor client.
+
+**To try it**, take gvpool: its README has the
+[installation](https://github.com/arkenoi/gvpool#installing). What it needs is a
+Qubes R4.3 machine with about 6 GB of memory to spare.
 
 ## The parts
 
@@ -14,7 +20,7 @@ was tested and what was not.
 |---|---|
 | [`qtb/`](qtb/README.md) | One small qube per browser: a launcher OS of its own with nothing in it but Xorg, the Qubes agents and Tor Browser, kept ready by R4.3's preloaded disposables. |
 | [gvpool](https://github.com/arkenoi/gvpool) | Many browsers in one backend qube, each in a gVisor sandbox and with a window qube of its own, a Mirage unikernel with 64 MiB. |
-| [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor) | The tor qube as a Mirage unikernel. `sys-whonix` can be used instead; the service for it is in [`qtb/torvm`](qtb/torvm/README.md). |
+| [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor) | The tor qube as a Mirage unikernel, `core-tor-u`: one for all browsers, which keeps their circuits apart. gvpool's installer sets it up. `sys-whonix` can be used instead; the service for it is in [`qtb/torvm`](qtb/torvm/README.md). |
 
 `qtb/` and gvpool are two ways to do the same thing; you need one of them, and
 a tor qube:

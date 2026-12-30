@@ -1,0 +1,151 @@
+# Tests what bundles.yml has built last: gvpool's local tests, its installers,
+# and both unikernels on emulated Xen.
+name: bundles-test
+on:
+  push:
+    branches: [claude/project-thread-4fa2tb]
+    paths: [.github/workflows/bundles-test.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: 0b663ce2baee6a2b24e7d73b61b584374099110e
+  TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
+  DEBIAN_FRONTEND: noninteractive
+  # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
+  QUBES_REFS: >-
+    qubes-core-vchan-xen:v4.2.8 qubes-core-qubesdb:v4.3.4 qubes-core-qrexec:v4.3.15
+    qubes-core-agent-linux:v4.3.48 qubes-gui-daemon:v4.3.21 qubes-gui-common:v4.3.1 qubes-linux-utils:v4.3.20
+  BENCH_REFS: qubes-core-vchan-xen:v4.2.8 qubes-core-qubesdb:v4.3.4 qubes-core-qrexec:v4.4.2
+concurrency:
+  group: bundles-test
+  cancel-in-progress: true
+jobs:
+  bench-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - id: have
+        uses: actions/cache@v4
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      # what a failed run had already built
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/bench, key: bench-part-none, restore-keys: bench-part- }
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends flex bison bc libelf-dev xen-utils-4.17 xen-hypervisor-4.17-amd64 libxen-dev \
+            busybox-static musl-tools xutils-dev libtool libxcursor-dev libunistring-dev libdbus-1-dev libconfig-dev libnotify-dev \
+            libxcb-util-dev libx11-xcb-dev libxcb-shm0-dev libxtst-dev libgbm-dev libpam0g-dev libpulse-dev libxcomposite-dev libxdamage-dev \
+            xvfb xdotool x11-utils x11-xserver-utils x11-apps xserver-xorg-core xserver-xorg-dev x11-xkb-utils openbox fontconfig \
+            fonts-dejavu-core python3 erofs-utils ninja-build libglib2.0-dev python3-venv gpg gpgv
+          sudo chmod a+r /boot/xen-4.17*
+          export QTB_BUILD=$HOME/out/bench/qtb HARNESS=$HOME/out/bench/harness JOBS=$(nproc)
+          mkdir -p $QTB_BUILD/dl $QTB_BUILD/refs/guest-r43
+          cp ~/out/qtb/linux-*.tar.xz $QTB_BUILD/dl/
+          # refs/guest-r43 has R4.3's sources, refs what the bench itself runs
+          get() { rm -rf "$2"; git -c advice.detachedHead=false clone -q --depth 1 -b ${1#*:} https://github.com/QubesOS/${1%:*} "$2"; }
+          for r in $QUBES_REFS; do get $r $QTB_BUILD/refs/guest-r43/${r%:*}; done
+          for r in $BENCH_REFS; do get $r $QTB_BUILD/refs/${r%:*}; done
+          # the images hold files of other owners, so this takes root
+          sudo git config --system --add safe.directory '*'
+          cd fata-morgana/qtb; rc=0
+          sudo --preserve-env=QTB_BUILD,HARNESS,JOBS,HOME,PATH env PATH="$PATH" bash -e <<'V' || rc=$?
+          test/xen-harness/run.sh build
+          test/xen-harness/build-qemu.sh
+          test/e2e/mk-dom0-layers.sh
+          test/e2e/build-tools.sh
+          V
+          sudo chown -R "$USER" ~/out
+          [ $rc = 0 ] || { tail -n 40 $HARNESS/logs/*.log $QTB_BUILD/benchgui/logs/*.log 2> /dev/null | tail -150; exit $rc; }
+          rm -rf $QTB_BUILD/dl $HARNESS/qemu-src $HARNESS/qemu-build $HARNESS/qemu-dl
+          cp $HARNESS/linux/vmlinux $HARNESS/vmlinux
+          find $HARNESS/linux -name '*.o' -delete
+          du -sh ~/out/bench
+      - if: failure()
+        uses: actions/cache/save@v4
+        with: { path: ~/out/bench, key: 'bench-part-${{ github.run_id }}' }
+  test:
+    needs: bench-tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [local, xen-pattern, xen-browser, xen-tor]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/tor, key: 'tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: gvp-none, restore-keys: gvp-, fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
+      - name: Prepare
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xen-utils-4.17 xen-hypervisor-4.17-amd64 \
+            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }; sudo chmod a+r /boot/xen-4.17*
+          rustup target add x86_64-unknown-linux-musl
+          # newer sources than the cached tools would be built again
+          find fata-morgana -exec touch -h -d 2020-01-01 {} +
+          cat ~/out/gvp/dist/SHA256SUMS
+          cat >> $GITHUB_ENV <<V
+          QTB=$PWD/fata-morgana/qtb
+          QTB_BUILD=$HOME/out/bench/qtb
+          HARNESS=$HOME/out/bench/harness
+          GVP_BUILD=$HOME/out/gvp
+          BACKEND_KERNEL=$HOME/out/bench/harness/vmlinux
+          QEMU_BIN=$HOME/out/bench/harness/qemu/bin/qemu-system-x86_64
+          QTB_IMAGE=$HOME/out/qtb/qtb-root.img
+          TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          TOR_MUXD=$HOME/out/tor/muxd.exe
+          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SHOTS,PYTHONPATH
+          SHOTS=$HOME/shots
+          V
+          mkdir -p ~/shots
+      - name: Bench images
+        if: matrix.what != 'xen-tor'
+        run: |
+          mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
+          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+      - name: Installers and manager
+        if: matrix.what == 'local'
+        run: |
+          pip install -q --break-system-packages --target ~/py xcffib python-xlib pyyaml lxml
+          git clone -q --depth 1 -b v4.3.36 https://github.com/QubesOS/qubes-core-admin-client ~/admin-client
+          git clone -q --depth 1 -b v4.3.15 https://github.com/QubesOS/qubes-core-qrexec ~/qrexec
+          # its tools ask for the package's version
+          pip install -q --break-system-packages --target ~/py setuptools
+          (cd ~/admin-client && PYTHONPATH=$HOME/py python3 setup.py -q egg_info)
+          export PYTHONPATH=$HOME/py:$HOME/admin-client:$HOME/qrexec
+          cd gvpool; rc=0
+          sudo --preserve-env=$KEEP python3 test/install.py || rc=1
+          python3 test/manager.py || rc=1
+          exit $rc
+      - name: Test
+        if: success() || failure()
+        working-directory: gvpool
+        run: |
+          s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
+          rc=0
+          case ${{ matrix.what }} in
+          local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; s test/local.sh $t || { echo "FAILED: $t"; rc=1; }; done ;;
+          xen-pattern) s test/bench/run.sh || rc=1 ;;
+          xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
+          xen-tor) s test/bench/tor.sh || rc=1 ;;
+          esac
+          [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo tail -60 "$f"; }; done
+          exit $rc

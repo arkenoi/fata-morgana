@@ -1,0 +1,91 @@
+# Tests what bundles.yml has built last: gvpool's local tests, its installers,
+# and both unikernels on emulated Xen.
+name: bundles-local
+on:
+  push:
+    branches: [claude/project-thread-4fa2tb]
+    paths: [.github/workflows/bundles-local.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: 0b663ce2baee6a2b24e7d73b61b584374099110e
+  TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
+  DEBIAN_FRONTEND: noninteractive
+  # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
+  QUBES_REFS: >-
+    qubes-core-vchan-xen:v4.2.8 qubes-core-qubesdb:v4.3.4 qubes-core-qrexec:v4.3.15
+    qubes-core-agent-linux:v4.3.48 qubes-gui-daemon:v4.3.21 qubes-gui-common:v4.3.1 qubes-linux-utils:v4.3.20
+  BENCH_REFS: qubes-core-vchan-xen:v4.2.8 qubes-core-qubesdb:v4.3.4 qubes-core-qrexec:v4.4.2
+concurrency:
+  group: bundles-local
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [local]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/tor, key: 'tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: gvp-none, restore-keys: gvp-, fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
+      - name: Prepare
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xen-utils-4.17 xen-hypervisor-4.17-amd64 \
+            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }; sudo chmod a+r /boot/xen-4.17*
+          rustup target add x86_64-unknown-linux-musl
+          # newer sources than the cached tools would be built again
+          find fata-morgana -exec touch -h -d 2020-01-01 {} +
+          cat ~/out/gvp/dist/SHA256SUMS
+          cat >> $GITHUB_ENV <<V
+          QTB=$PWD/fata-morgana/qtb
+          QTB_BUILD=$HOME/out/bench/qtb
+          HARNESS=$HOME/out/bench/harness
+          GVP_BUILD=$HOME/out/gvp
+          BACKEND_KERNEL=$HOME/out/bench/harness/vmlinux
+          QEMU_BIN=$HOME/out/bench/harness/qemu/bin/qemu-system-x86_64
+          QTB_IMAGE=$HOME/out/qtb/qtb-root.img
+          TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          TOR_MUXD=$HOME/out/tor/muxd.exe
+          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SESSION_LOG,SHOTS,PYTHONPATH
+          SHOTS=$HOME/shots
+          V
+          mkdir -p ~/shots
+      - name: Bench images
+        if: matrix.what != 'xen-tor'
+        run: |
+          mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
+          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+      - name: What Ubuntu's runners forbid
+        run: |
+          # sessions run as a user of their own, which has to get to the programs
+          ls -ld ~ ~/out ~/out/gvp ~/out/gvp/gvisor; ls -lR ~/out/gvp/gvisor | head -20
+          chmod o+x ~ ~/out ~/out/gvp ~/out/tor ~/out/qtb
+      - name: Test
+        if: success() || failure()
+        working-directory: gvpool
+        run: |
+          s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
+          rc=0
+          case ${{ matrix.what }} in
+          local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; export SESSION_LOG=/tmp/slog; sudo rm -rf /tmp/slog; mkdir /tmp/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /tmp/slog/* | head -200"; }; done ;;
+          xen-pattern) s test/bench/run.sh || rc=1 ;;
+          xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
+          xen-tor) s test/bench/tor.sh || rc=1 ;;
+          esac
+          [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo tail -60 "$f"; }; done
+          exit $rc
