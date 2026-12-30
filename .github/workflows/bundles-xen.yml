@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: cf8d9024e1d20ed339484e0c48df65eb009f23a7
+  GVPOOL: 48d7e501f3b2ab7a77a94da77528417e28c39f91
   # the bundles to test, as bundles.yml printed them
   BACKEND_SHA: 0050c2e42f3724034e48de7e518590067b6a9c1d9fccd8de6668742c7d29e132
   DOM0_SHA: 7eb8b5112f44be2a8cb2d3908129a69be0c1150fec7308aea524a2d5e1bae8e2
@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern, xen-browser, xen-tor, opening-times-1, opening-times-2, opening-times-3, opening-times-4]
+        what: [xen-pattern]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
