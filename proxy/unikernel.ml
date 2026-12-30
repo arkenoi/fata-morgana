@@ -80,6 +80,9 @@ type going = {
 type t = {
   mutable picture : picture option;
   mutable link : (string -> unit Lwt.t) option;  (** the bridge, once it has the picture's pages *)
+  unsent : string Queue.t;  (** from dom0, for the bridge *)
+  mutable unsent_bytes : int;
+  more_unsent : unit Lwt_condition.t;
   mutable gui : gui option;  (** dom0's GUI daemon, once it is there *)
   mutable shown : bool;  (** it knows the window *)
   mutable x : int;
@@ -95,7 +98,7 @@ type t = {
   gui_came : unit Lwt_condition.t;
   notice_closed : unit Lwt_condition.t;
   mutable heard : int;  (** messages from the bridge so far *)
-  silent : unit Lwt_condition.t;  (** it did not react to the user's closing *)
+  silent : unit Lwt_condition.t;  (** it did not react to the user's closing, or reads nothing *)
 }
 
 let to_bridge t s =
@@ -103,6 +106,29 @@ let to_bridge t s =
   | None -> Lwt.return_unit
   (* that it is gone is noticed where its messages are read *)
   | Some write -> Lwt.catch (fun () -> write s) (function Closed -> Lwt.return_unit | e -> Lwt.reraise e)
+
+(* What dom0 says waits here for the bridge, and nobody waits for that: a
+   backend that is gone or does not read must not keep the user's closing
+   from being seen. When much is waiting, pointer motion is left out (a click
+   names its position again) and nothing else. With so much unread that the
+   browser cannot be just slow, the window ends. *)
+let motion_limit = 4096
+let unsent_limit = 1_048_576
+
+let queue_for_bridge t ty body =
+  if ty <> motion || t.unsent_bytes < motion_limit then (
+    let s = message ty body in
+    Queue.push s t.unsent;
+    t.unsent_bytes <- t.unsent_bytes + String.length s;
+    Lwt_condition.signal t.more_unsent ();
+    if t.unsent_bytes > unsent_limit then Lwt_condition.broadcast t.silent ())
+
+let rec send_unsent t =
+  match Queue.take_opt t.unsent with
+  | None -> Lwt_condition.wait t.more_unsent >>= fun () -> send_unsent t
+  | Some s ->
+      t.unsent_bytes <- t.unsent_bytes - String.length s;
+      to_bridge t s >>= fun () -> send_unsent t
 
 let to_gui t ty body =
   match t.gui with
@@ -259,15 +285,15 @@ let gui_message t (ty, body) =
         t.x <- i32 body 0;
         t.y <- i32 body 1;
         let w = min (u32 body 2) picture.width and h = min (u32 body 3) picture.height in
-        to_bridge t (message configure (words [ t.x; t.y; max 1 w; max 1 h; 0 ])))
+        Lwt.return (queue_for_bridge t configure (words [ t.x; t.y; max 1 w; max 1 h; 0 ])))
       else if ty = clipboard_req then (
         t.paste_asked <- true;
-        to_bridge t (message ty ""))
+        Lwt.return (queue_for_bridge t ty ""))
       else if ty = clipboard_data && String.length body > max_clipboard then Lwt.return_unit
       else if List.mem ty forwarded then (
         if ty = close then expect_reaction t;
         if ty = button then t.last_click <- seconds ();
-        to_bridge t (message ty body))
+        Lwt.return (queue_for_bridge t ty body))
       else Lwt.return_unit
   | None, Some { width; height; _ } when t.shown ->
       (* a notice: it can be moved and closed *)
@@ -288,7 +314,7 @@ let vchan_write flow s = Vchan_xen.write flow (Cstruct.of_string s) >>= function
    Said again when dom0's daemon comes back or the layout changes. *)
 let activate_browser t ~layout =
   match (t.link, t.gui) with
-  | Some _, Some _ -> to_bridge t (message activate (layout ()))
+  | Some _, Some _ -> Lwt.return (queue_for_bridge t activate (layout ()))
   | _ -> Lwt.return_unit
 
 (* Serves dom0's GUI daemon, one connection after the other: when it is
@@ -458,7 +484,8 @@ let browse t qrexec ~layout =
           Lwt.catch
             (fun () ->
               activate_browser t ~layout >>= fun () ->
-              Lwt.pick [ serve_bridge t picture reader; (Lwt_condition.wait t.silent >>= fun () -> Lwt.fail Closed) ])
+              Lwt.pick
+                [ serve_bridge t picture reader; send_unsent t; (Lwt_condition.wait t.silent >>= fun () -> Lwt.fail Closed) ])
             (function
               | Closed -> Lwt.return (if t.size <> None then Over else Failed "the browser did not start")
               | Busy -> Lwt.return (Failed "all browsers are in use, or memory is short")
@@ -541,7 +568,8 @@ let run () =
   Qubes.DB.connect ~domid:0 () >>= fun db ->
   let layout () = Option.value ~default:"" (Qubes.DB.read db "/keyboard-layout") in
   let t =
-    { picture = None; link = None; gui = None; shown = false; x = 0; y = 0; size = None; title = "Tor Browser"; cursor = 0;
+    { picture = None; link = None; unsent = Queue.create (); unsent_bytes = 0; more_unsent = Lwt_condition.create ();
+      gui = None; shown = false; x = 0; y = 0; size = None; title = "Tor Browser"; cursor = 0;
       paste_asked = false; coming = None; going = None; last_click = neg_infinity; send = ignore; gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
       heard = 0; silent = Lwt_condition.create () }
   in
