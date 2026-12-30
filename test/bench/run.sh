@@ -15,7 +15,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 : "${GVP_SCREEN:=1920x1080}" "${GVP_MEM:=4000}" "${GVP_PROXY_MEM:=64}" "${GVP_READY:=1500}"
-IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-700} SESSIONS=0
+IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-700} SESSIONS=${GVP_GROWN:+3}
 if [ "$SCENARIO" = pattern ]; then
     IMAGE=pattern.erofs TEST=pattern.test.sh SESSION_MIB=500 WAITING_MIB=300 SESSIONS=2 GVP_MEM=1800 START_MEM=1100
     : "${GVP_WAIT:=600}"
@@ -41,7 +41,7 @@ rc=0
     --file "$HERE/copy-in.py:/bench/copy-in.py" --file "$PROXY_KERNEL:/bench/gvp-proxy.xen" \
     --file "$QTB/torvm/qtb-muxd:/usr/lib/qtb/qtb-muxd" --file "$QTB/torvm/qubes-rpc/qtb.SocksMux:/etc/qubes-rpc/qtb.SocksMux" \
     --qdb "/vm-config/gvp-screen $GVP_SCREEN" --qdb "/vm-config/gvp-pool 1" --qdb "/vm-config/gvp-session-mib $SESSION_MIB" \
-    --qdb "/vm-config/gvp-waiting-mib $WAITING_MIB" --qdb "/vm-config/gvp-sessions $SESSIONS" \
+    --qdb "/vm-config/gvp-waiting-mib $WAITING_MIB" --qdb "/vm-config/gvp-sessions ${SESSIONS:-0}" \
     --out "$OUT" --timeout $(( GVP_READY * 2 + GVP_WAIT * 6 )) --quiet > "$OUT/host.log" 2>&1 || rc=$?
 for f in "$OUT"/results/bench/shots/*.ppm.gz; do
     [ -e "$f" ] && python3 -I "$QTB/test/e2e/tools/shot-check.py" png "$f" "$OUT/$(basename "$f" .ppm.gz).png"
