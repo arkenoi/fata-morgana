@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: c7ae0f01649981d58abb139f23ce3e5edf1e004c
+  GVPOOL: 6765f9e76804fa0b499ee6b0b5d4316bc1e725f3
   # the bundles to test, as bundles.yml printed them
   BACKEND_SHA: 0050c2e42f3724034e48de7e518590067b6a9c1d9fccd8de6668742c7d29e132
   DOM0_SHA: 7eb8b5112f44be2a8cb2d3908129a69be0c1150fec7308aea524a2d5e1bae8e2
@@ -135,8 +135,7 @@ jobs:
           esac
           [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo grep -vE '^\(XEN\)|find all mappings' "$f" | grep -aE 'gvpoold|copy-out|qrexec-client|\[gvp\]|\[qubes|guest:|@@E2E|rror|ERR' | cut -c1-240 | awk '!seen[substr($0,60)]++' | tail -80; }; done
           exit $rc
-      - run: sudo sh -c 'mkdir -p /tmp/pics; cp /home/runner/out/gvp/runs/*/*file*.png /tmp/pics/; chmod -R a+rX /tmp/pics'
-        if: failure()
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with: { name: "pictures-${{ matrix.what }}", path: /tmp/pics, retention-days: 1 }
+      - if: failure()
+        run: |
+          cd ~/out/gvp/runs/*/; sudo grep -a 'FILEOUT\|WARN\|qubes.Filecopy' serial.log | grep -av proxy-4 | cut -c1-240 | tail -60
+          for f in results/bench/shots/*file*.ppm.gz; do sudo python3 -I $GITHUB_WORKSPACE/fata-morgana/.github/strip.py $f; done
