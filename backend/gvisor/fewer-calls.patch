@@ -28,7 +28,7 @@ the Sentry's filter; one that is made after all fails with ENOSYS.
  	if opt.NVProxy {
 --- a/runsc/boot/filter/config/unused.go
 +++ b/runsc/boot/filter/config/unused.go
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,48 @@
 +package config
 +
 +import (
@@ -48,11 +48,8 @@ the Sentry's filter; one that is made after all fails with ENOSYS.
 +	unix.SYS_FSYNC,
 +	unix.SYS_GETCPU,
 +	unix.SYS_MEMFD_CREATE,
-+	unix.SYS_MINCORE,
 +	unix.SYS_MLOCK,
 +	unix.SYS_MUNLOCK,
-+	unix.SYS_PREADV2,
-+	unix.SYS_PWRITEV2,
 +	unix.SYS_READV,
 +	unix.SYS_UTIMENSAT,
 +}
