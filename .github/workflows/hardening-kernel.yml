@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 6581bb7df6b3eab9ef6643c9ad5c577157828c01
+  GVPOOL: 192b55a8698aa3e904ce90b5a617634159186b6d
   BUILT: 4479c2bd862533b63889fba25164dfaa61d543d2
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -39,3 +39,56 @@ jobs:
           mkdir -p ~/out/own; cp ~/gvp-build/vmlinuz ~/gvp-build/kernel/.config ~/out/own/
       - uses: actions/cache/save@v4
         with: { path: ~/out/own, key: 'own-kernel-${{ env.GVPOOL }}' }
+  start:
+    needs: kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [system, pattern]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/own, key: 'own-kernel-${{ env.GVPOOL }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.BUILT }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
+      - name: Prepare
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xen-utils-4.17 xen-hypervisor-4.17-amd64 debootstrap debian-archive-keyring \
+            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }; sudo chmod a+r /boot/xen-4.17*
+          rustup target add x86_64-unknown-linux-musl
+          find fata-morgana -exec touch -h -d 2020-01-01 {} +
+          sudo cp ~/out/own/vmlinuz ~/out/gvp/vmlinuz
+          cat >> $GITHUB_ENV <<V
+          QTB=$PWD/fata-morgana/qtb
+          QTB_BUILD=$HOME/out/bench/qtb
+          HARNESS=$HOME/out/bench/harness
+          GVP_BUILD=$HOME/out/gvp
+          QEMU_BIN=$HOME/out/bench/harness/qemu/bin/qemu-system-x86_64
+          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,QEMU_BIN,HOME,PATH,RUSTUP_HOME,CARGO_HOME,OWN_KERNEL
+          V
+      - name: Test
+        working-directory: gvpool
+        run: |
+          s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
+          rc=0
+          case ${{ matrix.what }} in
+          system) s test/bench/system.sh || rc=1 ;;
+          pattern)
+            mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
+            s test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root.erofs
+            s test/bench/mk-disk.sh $GVP_BUILD/pattern.erofs $GVP_BUILD/pattern.disk
+            export OWN_KERNEL=1
+            s test/bench/run.sh || rc=1 ;;
+          esac
+          [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo grep -v '^(XEN)' "$f" | cut -c1-240 | tail -120; }; done
+          exit $rc
