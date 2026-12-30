@@ -102,13 +102,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [tabs, windows, files, limit]
-        set: [old, told, zswap]
         include:
-          # what the backend with one window tells the browser that waits
-          - { set: old, options: --told-mib 2420 }
-          - { set: told, options: --told-mib 1200 }
-          - { set: zswap, options: --told-mib 1200 --compress }
+          - { what: tabs, set: z1200, options: --told-mib 2200 --compress }
+          - { what: tabs, set: z900, options: --session-mib 900 --told-mib 1500 --compress }
+          - { what: tabs, set: z700, options: --session-mib 700 --told-mib 1200 --compress }
+          - { what: tabs, set: old2000, options: --session-mib 2600 --told-mib 2600 }
+          - { what: limit, set: z1200, options: --told-mib 2200 --compress }
+          - { what: limit, set: z900, options: --session-mib 900 --told-mib 1500 --compress }
+          - { what: limit, set: told1000, options: --told-mib 1000 }
+          - { what: start, set: old, options: --told-mib 2420 }
+          - { what: start, set: z1200, options: --told-mib 2200 --compress }
+          - { what: files, set: old, options: --told-mib 2420 }
+          - { what: files, set: z1200, options: --told-mib 2200 --compress }
+    name: measure (${{ matrix.what }}, ${{ matrix.set }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -123,8 +129,10 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           chmod o+x ~ ~/out ~/out/gvp ~/out/qtb
           sudo swapoff -a
-          if [ ${{ matrix.set }} = zswap ]; then
-            sudo fallocate -l 4G /swp; sudo chmod 600 /swp; sudo mkswap -q /swp; sudo swapon /swp
+          if [[ '${{ matrix.options }}' == *--compress* ]]; then
+            # a swap device that nothing is ever written to: 4 GiB, all of it a hole
+            sudo mkdir /swp; sudo mount -t tmpfs -o size=100% none /swp; sudo truncate -s 4G /swp/a; sudo chmod 600 /swp/a
+            l=$(sudo losetup -f --show /swp/a); sudo mkswap -q $l; sudo swapon $l
             echo lz4 | sudo tee /sys/module/zswap/parameters/compressor || true
             echo 60 | sudo tee /sys/module/zswap/parameters/max_pool_percent
             echo Y | sudo tee /sys/module/zswap/parameters/enabled
@@ -141,4 +149,19 @@ jobs:
         run: |
           cd ~/shots; sudo chown -R "$USER" .; ls -l
           montage *.png -resize 460x -tile 4x -geometry +3+3 -quality 45 all.jpg && { echo BEGIN-J; base64 -w 200 all.jpg; echo END-J; }
+          [ ! -e /swp/a ] || { grep . /proc/swaps; sudo du -k /swp/a; }
           echo BEGIN-S; xz -9c samples.jsonl | base64 -w 200; echo END-S
+  look:
+    needs: qtb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('qtb/**') }}", fail-on-cache-miss: true }
+      - run: |
+          sudo modprobe erofs || { sudo apt-get update -q; sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
+          mkdir ~/i; sudo mount -o loop,ro ~/out/qtb/qtb-root.img ~/i; cd ~/i/opt/tor-browser/Browser
+          mkdir ~/o ~/b; (cd ~/o; unzip -qq ~/i/opt/tor-browser/Browser/omni.ja || true); (cd ~/b; unzip -qq ~/i/opt/tor-browser/Browser/browser/omni.ja || true)
+          f=$(find ~/o ~/b -name 'TabUnloader*'); echo "$f"; cat $f
+          grep -rnE 'lowmem|low_commit|unloadOnLow|min_inactive|processPrelaunch|keepProcessesAlive|max_total_viewers|memory.capacity|processCount|surfacecache.max' ~/o/greprefs.js ~/o/defaults ~/b/defaults || true
+          strings -n 6 libxul.so | grep -E '^/proc/|low_commit|processPrelaunch|MemAvail|unload.*[Mm]emory|memory-pressure|low-memory' | sort -u

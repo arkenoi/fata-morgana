@@ -7,6 +7,7 @@ WHAT  tabs      one window: 1 to 10 tabs of SITES, scrolled; left alone; closed 
       windows   three windows with three tabs each, then closed
       files     downloads and files copied in
       limit     tabs until the browser is ended or 30 are open
+      start     how long a waiting browser takes to show itself and a page
 
 GROUP is gvpoold's cgroup. All figures are MiB. "need" is what cannot be taken
 back without swap: anonymous and shared memory and the kernel's own; "file" is
@@ -23,7 +24,7 @@ import threading
 import time
 
 from browsing import Browser
-from fakeproxy import CLOSE, IN_ACK, IN_BEGIN, IN_DATA, IN_REPLY, Closed
+from fakeproxy import SHMIMAGE, CLOSE, IN_ACK, IN_BEGIN, IN_DATA, IN_REPLY, Closed
 from keys import CTRL, KEYS, type_text
 
 sock, grants, log, group, out, what = sys.argv[1:7]
@@ -65,7 +66,15 @@ def sample(g):
     return dict(t=round(time.monotonic() - begin, 1), current=int(open(g + "/memory.current").read()) / 1048576, peak=int(open(g + "/memory.peak").read()) / 1048576,
                 need=need, anon=m("anon"), shmem=m("shmem"), kernel=m("kernel"), tables=m("pagetables"), file=m("file") - m("shmem"),
                 swap=int(open(g + "/memory.swap.current").read()) / 1048576 if os.path.exists(g + "/memory.swap.current") else 0,
-                procs=len(open(g + "/cgroup.procs").read().split()), refault=s.get("workingset_refault_file", 0))
+                procs=len(open(g + "/cgroup.procs").read().split()), stall=stalled(g), refault=s.get("workingset_refault_file", 0))
+
+
+def stalled(g):
+    """seconds in which nothing went on because memory had to be found"""
+    try:
+        return int(re.search(r"full .*total=(\d+)", open(g + "/memory.pressure").read())[1]) / 1e6
+    except OSError:         # a kernel without PSI
+        return 0
 
 
 def sessions():
@@ -79,7 +88,7 @@ def show(name, g=None):
         except OSError:
             continue
         print(f"M {name:34} {os.path.basename(g):10} need {s['need']:6.0f} = anon {s['anon']:5.0f} + shmem {s['shmem']:5.0f} + kernel {s['kernel']:4.0f}"
-              f" (tables {s['tables']:3.0f}); file {s['file']:4.0f}, swap {s['swap']:4.0f}, all {s['current']:5.0f}, peak {s['peak']:5.0f}, procs {s['procs']:3}", flush=True)
+              f" (tables {s['tables']:3.0f}); file {s['file']:4.0f}, swap {s['swap']:4.0f}, all {s['current']:5.0f}, peak {s['peak']:5.0f}, procs {s['procs']:3}, stalled {s['stall']:.1f} s", flush=True)
 
 
 def parts(name, g):
@@ -118,7 +127,9 @@ class Window(Browser):
     def __init__(self, domid):
         before = set(self.given())
         super().__init__(sock, grants, log, domid)
+        t = time.monotonic()
         self.show()
+        self.first = time.monotonic() - t
         self.settle(1.5)
         self.group = next(g for g in sessions() if g not in before and open(g + "/cgroup.freeze").read().strip() == "0")
         used.append(self.group)
@@ -142,13 +153,42 @@ class Window(Browser):
             self.chord(CTRL, KEYS["l"])
         old = self.title
         type_text(self, url + "\n")
+        t = time.monotonic()
         self.until(lambda: self.title not in (old, "Tor Browser"), 30)
+        t = time.monotonic() - t
         self.settle(2, 15)
         for _ in range(scroll):
             self.key(PAGE_DOWN)
             self.settle(0.5, 1.2)
         self.settle(1, 4)
-        print(f"  {url} -> {self.title!r}", flush=True)
+        print(f"  {url} -> {self.title!r} after {t:.1f} s", flush=True)
+
+    def next_tab(self):
+        """ms until the title is that of the next tab, and the picture has followed"""
+        old = self.title
+        t = time.monotonic()
+        self.chord(CTRL, PAGE_DOWN)
+        self.until(lambda: self.title != old, 20)
+        a = time.monotonic() - t
+        try:
+            self.wait(SHMIMAGE, 5)
+        except TimeoutError:
+            pass
+        b = time.monotonic() - t
+        self.settle(1, 4)
+        return a * 1000, b * 1000
+
+    def download(self, mib):
+        self.chord(CTRL, KEYS["t"])
+        self.settle(0.5, 5)
+        self.tabs += 1
+        type_text(self, f"{FILES}/file/{mib}\n")
+        self.rest(5)                # "Save File" can be pressed after a second
+        self.shot(f"ask{mib}")
+        self.key(36)
+        self.rest(3)
+        self.shot(f"where{mib}")
+        self.key(36)
 
     def close_tab(self):
         self.chord(CTRL, KEYS["w"])
@@ -208,11 +248,15 @@ def tabs():
         if n in (1, 3, 6, 10):
             parts(f"{n} tabs", w.group)
         if n in (3, 6):
-            w.rest(90)
-            show(f"{n} tabs, after 90 s", w.group)
-    w.rest(240)
-    show("10 tabs, after 4 min", w.group)
-    parts("10 tabs, after 4 min", w.group)
+            w.rest(40)
+            show(f"{n} tabs, after 40 s", w.group)
+    w.rest(100)
+    show("10 tabs, after 100 s", w.group)
+    parts("10 tabs, after 100 s", w.group)
+    ms = [w.next_tab() for _ in range(w.tabs)]
+    print("  back to each tab, ms to the title / the picture:", " ".join(f"{a:.0f}/{b:.0f}" for a, b in ms), flush=True)
+    w.shot("back")
+    show("10 tabs, all looked at again", w.group)
     while w.tabs > 1:
         w.close_tab()
     w.rest(5)
@@ -258,13 +302,10 @@ def files():
         w.open(url)
     show("3 tabs", w.group)
     for mib in (10, 100):
-        t = time.monotonic()
-        w.open(f"{FILES}/file/{mib}", scroll=0)
+        w.download(mib)
+        w.rest(3 + mib / 30)
         w.shot(f"download{mib}")
-        w.rest(10 + mib / 10)
-        w.shot(f"download{mib}-later")
         show(f"after a download of {mib} MiB", w.group)
-        print(f"  {time.monotonic() - t:.0f} s")
     t = time.monotonic()
     print("  copied in, error", copy_in(w, b"in.bin", 200), f"{time.monotonic() - t:.1f} s")
     w.rest(3)
@@ -273,9 +314,9 @@ def files():
     print("  copied in, error", copy_in(w, b"in2.bin", 100))
     show("after 100 MiB more", w.group)
     try:
-        w.open(f"{FILES}/file/1500", scroll=0)
-        for i in range(12):
-            w.rest(5)
+        w.download(1500)
+        for i in range(8):
+            w.rest(4)
             w.shot(f"huge{i}")
             show("a download of 1500 MiB", w.group)
     except (Closed, OSError) as e:
@@ -294,14 +335,34 @@ def limit():
         w.rest(20)
         parts("at the end", w.group)
         for _ in range(8):          # back to the older ones
-            w.chord(CTRL, 117)
-            w.settle(1, 6)
+            print("  an older tab, ms: %.0f/%.0f" % w.next_tab())
             show("an older tab", w.group)
         w.shot("older")
     except (Closed, OSError) as e:
         print(f"  THE BROWSER WAS ENDED at tab {n}: {type(e).__name__}")
 
 
+def start():
+    for i in range(8):
+        w = Window(1001 + i)
+        w.chord(CTRL, KEYS["l"])
+        type_text(w, FILES + "/\n")
+        t = time.monotonic()
+        w.until(lambda: "Files" in w.title, 30)
+        page = time.monotonic() - t
+        w.shot("page")
+        print(f"T first picture {w.first * 1000:.0f} ms, page {page * 1000:.0f} ms", flush=True)
+        show("a page", w.group)
+        w.rest(12)
+        show("waiting", sessions()[-1])
+        if i < 7:
+            w.close()               # another one is there, so gvpoold goes on
+            w.group = None
+
+
 used = []
 threading.Thread(target=watch, args=(f"{out}/samples.jsonl",), daemon=True).start()
-{"tabs": tabs, "windows": windows, "files": files, "limit": limit}[what]()
+try:
+    {"tabs": tabs, "windows": windows, "files": files, "limit": limit, "start": start}[what]()
+except (Closed, OSError) as e:
+    print(f"THE BROWSER WAS ENDED: {type(e).__name__}")
