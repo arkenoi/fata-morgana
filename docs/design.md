@@ -217,7 +217,7 @@ seconds, the proxy ends.
 
 `memory.max` 1200 MiB, `memory.high` 600 MiB until the session is in use and
 the qube has the memory (see "The size of the backend"), no swap, `memory.oom.group` (the session ends as a
-whole), `pids.max` 4096, `cpu.weight` 100. A refill starts at the moment a browser is given out and must
+whole), `pids.max` 4096, `cpu.weight` 100. A refill starts 3 seconds after a browser was given out, or at once when somebody waits, and must
 not slow that browser down, so its weight is 10, until somebody waits for it or
 a third of the start timeout has passed.
 

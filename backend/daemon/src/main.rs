@@ -166,6 +166,10 @@ fn sessions(total: u64, reserve: u64, each: u64) -> std::result::Result<usize, S
 /// How often to look whether dom0 has given the qube more memory.
 const MEMORY_INTERVAL: Duration = Duration::from_millis(100);
 
+/// The next session is not started before the one that was given out has had
+/// this long to show its window, unless somebody waits for it.
+const REFILL_DELAY: Duration = Duration::from_secs(3);
+
 /// How long a proxy waits for the end of another's session when all are in
 /// use: closing one window and opening the next must work.
 const BUSY_AFTER: Duration = Duration::from_secs(5);
@@ -179,6 +183,8 @@ struct Pool {
     ready: VecDeque<Session>,
     /// ids of the sessions in `Count::lifted`
     lifted: Vec<u64>,
+    /// when a session was given out last
+    given_out: Option<Instant>,
     count: Count,
 }
 
@@ -247,6 +253,11 @@ impl Shared {
             let p = self.lock();
             let short = |p: &mut Pool| p.count.wants_more(p.ready.len(), &self.o);
             let mut p = self.changed.wait_while(p, |p| !short(p)).unwrap();
+            let rest = p.given_out.and_then(|t| REFILL_DELAY.checked_sub(t.elapsed()));
+            if let Some(rest) = rest.filter(|_| p.count.waiting == 0) {
+                drop(self.changed.wait_timeout(p, rest));
+                continue;
+            }
             let need = p.count.with_one_more(p.ready.len(), &self.o);
             let was = p.count.short;
             p.count.short = !self.o.fits(need);
@@ -314,6 +325,7 @@ impl Shared {
                     p.count.active += 1;
                     p.count.visitors -= 1;
                     p.count.used = true;
+                    p.given_out = Some(Instant::now());
                     break Ok(s);
                 }
                 eprintln!("gvpoold: session {} died while waiting", s.id);
