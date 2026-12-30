@@ -76,7 +76,7 @@ jobs:
           mv backend/gvisor/fewer-calls.patch /tmp/; : > backend/gvisor/none.patch
           for g in unpatched release; do mkdir ~/g-$g; done
           GVP_BUILD=$HOME/g-unpatched ./build.sh gvisor & GVP_BUILD=$HOME/g-release GVISOR=release ./build.sh gvisor; wait
-          ln -s ~/out/gvp ~/g-own; chmod -R o+rX ~/g-*
+          mkdir ~/g-own; cp -r ~/out/gvp/gvisor ~/g-own/; chmod -R o+rX ~/g-*
       - name: Test
         working-directory: gvpool
         run: |
