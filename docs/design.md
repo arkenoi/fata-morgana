@@ -104,23 +104,21 @@ proxy accepts it again and sends ACTIVATE again, and the session goes on.
 
 ## The size of the backend
 
-Its property `maxmem` is 0, so Qubes' balancing leaves it alone: that would hand
-all spare memory to it, as to any qube, and count on taking it back in time.
-gvpool-manager sets the size instead. To shrink, it asks qmemman over its socket
-in dom0. That cannot make a qube larger, so to grow it asks qmemman only to free
-the difference, and lets `sudo xl mem-set` do the rest, with the connection
-open: until it is closed, qmemman gives nothing to others. qubesd starts qubes
-the same way. Where dom0's user has no `sudo` without a password, the backend
-keeps its full size. Xen enforces the size, whatever the backend does.
+Like other qubes it starts with `memory` and can grow to `maxmem`. But Qubes'
+balancing leaves it alone, because it does not report its use (a drop-in for
+`qubes-meminfo-writer.service`): otherwise it would be handed all spare memory,
+as any qube is, and look full. gvpool-manager sets the size instead. To shrink,
+it asks qmemman over its socket in dom0. That cannot make a qube larger, so to
+grow it asks qmemman only to free the difference, and lets `sudo xl mem-set` do
+the rest, with the connection open: until it is closed, qmemman gives nothing to
+others. qubesd starts qubes the same way. Xen enforces the size, whatever the
+backend does. One that was taken over could report use after all, and get up to
+`maxmem`, as any qube can.
 
 gvpoold is told nothing. It reads `MemTotal`, which follows the balloon, and
 starts a waiting session, or lifts a used one's `memory.high`, when there is
 room for it. Between the handout and that, a session that wants more is slowed
 down by the kernel and not killed.
-
-The backend starts at full size and shrinks, and not the other way round,
-because growing beyond the size at start needs memory hotplug, and Xen sizes
-its page tables for the qube at the start.
 
 ## When the tor qube goes away
 

@@ -61,13 +61,14 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         qubesadmin.config.QUBESD_RECONNECT_DELAY = 0.2
         self.qubesd = Qubesd(f"{d}/qubesd.sock", self.calls)
         self.qubesd.add("gvp-backend", klass="DispVM", gui="")
-        self.qubesd.vms["gvp-backend"]["props"]["memory"] = "5456"
+        self.qubesd.vms["gvp-backend"]["props"].update(memory="1672", maxmem="5456")
         self.qubesd.vms["gvp-backend"]["features"].update(
             {"vm-config.gvp-sessions": "3", "vm-config.gvp-session-mib": "1500", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-pool": "1"})
         self.qmemman = Qmemman(f"{d}/qmemman.sock")
         gm.QMEMMAN, gm.SHRINK_DELAY, gm.MEMORY_RETRY = f"{d}/qmemman.sock", 0.1, 0.3
         # "xl mem-set XID SIZEm" while qmemman is held, and "xl list XID"
-        self.real_xl, gm.xl = gm.xl, self.xl
+        self.real_root, gm.root = gm.root, self.root
+        self.static_max = 1672
         self.told = []
         self.qubesd.add("work", klass="AppVM")
         self.qubesd.serve()
@@ -78,7 +79,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.stop_manager()
         self.qubesd.stop_serving()
-        gm.xl = self.real_xl
+        gm.root = self.real_root
         self.qmemman.shutdown()
         self.qmemman.server_close()
         gm.SHORT_LIFE = self.short_life
@@ -156,15 +157,23 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.qubesd.serve()
         await self.runs(2)
 
-    def xl(self, command, xid, size=None):
+    def root(self, program, *args):
+        if program == "xenstore-write":
+            self.static_max = int(args[1]) >> 10
+            return ""
+        command, xid, *size = args
         if command == "mem-set":
+            mib = int(size[0].rstrip("m"))
             self.assertTrue(self.qmemman.busy)
-            self.qmemman.set[int(xid)] = int(size.rstrip("m"))
-        return f"Name ID Mem VCPUs\ngvp-backend {xid} {self.qmemman.set.get(int(xid), 5456)} 4\n"
+            self.assertLessEqual(mib, self.static_max)
+            self.qmemman.set[int(xid)] = mib
+        return f"Name ID Mem VCPUs\ngvp-backend {xid} {self.now()} 4\n"
+
+    def now(self):
+        return self.qmemman.set.get(self.qubesd.vms["gvp-backend"]["xid"], 1672)
 
     async def size(self, mib):
-        xid = self.qubesd.vms["gvp-backend"]["xid"]
-        await self.until(lambda: self.qmemman.set.get(xid) == mib)
+        await self.until(lambda: self.now() == mib)
 
     def window(self, name, preload=False):
         self.qubesd.add(name, klass="DispVM")
@@ -219,11 +228,12 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
     async def test_without_sudo(self):
         def refused(*_args):
             raise gm.subprocess.CalledProcessError(1, "sudo")
-        gm.xl = refused
+        gm.root = refused
         self.start_manager()
         await self.runs(1)
+        self.window("disp1")
         await asyncio.sleep(0.3)
-        self.assertEqual(self.qmemman.requests, [])     # not smaller for ever
+        self.assertEqual(self.qmemman.requests, [])
 
     async def test_without_qmemman(self):
         gm.QMEMMAN += ".gone"

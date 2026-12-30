@@ -7,13 +7,15 @@
 pattern() { wait_until 60 qtb-xprobe pattern -w "$1" "$2" > "$BLOG/pattern-last.txt" 2>&1; }
 
 get_ready
-# What gvpool-manager has qmemman do. 1800 MiB are enough for both sessions in
-# use, 1100 for one that waits.
+# What gvpool-manager does. It starts with 1100 MiB, enough for one session
+# that waits; 1800 are enough for both in use.
+set_mib() {
+    xenstore-write "/local/domain/$(xl domid "$BACKEND")/memory/static-max" $(($1 << 10)) && xl mem-set "$BACKEND" "$1m"
+}
 mib() { xl list "$BACKEND" | awk 'END { print $3 }'; }
 size_is() { [ "$(mib)" -le $(($1 + 5)) ] && [ "$(mib)" -ge $(($1 - 25)) ]; }
 high() { qrun root "cat /sys/fs/cgroup/gvpool/session-$1/memory.high" < /dev/null 2> /dev/null; }
-xl mem-set "$BACKEND" 1100
-wait_until 300 size_is 1100; check memory-goes-back $? "$(mib) MiB"
+size_is 1100; check starts-small $? "$(mib) MiB"
 hand_out gvp-proxy-1; check window-1 $?
 w1=$window
 [ -n "$w1" ] || return 1
@@ -23,10 +25,13 @@ e2e_shot first
 sleep 3
 [ "$(high 1)" = $((300 << 20)) ]; check less-memory-until-there-is-more $? "$(high 1)"
 says "$BACKEND" 'waiting for memory for session 2'; check session-2-waits-for-memory $?
-xl mem-set "$BACKEND" 1800
+set_mib 1800
 wait_until 300 size_is 1800; check memory-comes $? "$(mib) MiB"
 lifted() { [ "$(high 1)" = max ]; }
 wait_until 60 lifted; check whole-limit-now $? "$(high 1)"
+wait_until "$GVP_WAIT" says "$BACKEND" 'session 2 ready'; check session-2-after-all $?
+set_mib 1600; wait_until 300 size_is 1600; check memory-goes-back $? "$(mib) MiB"
+set_mib 1800; wait_until 300 size_is 1800; check memory-comes-again $? "$(mib) MiB"
 [ "$(calls qtb.SocksMux)" = 1 ]; check tor-after-handout $? "$(calls qtb.SocksMux) calls"
 
 fetched() { grep -q "GET /ok-\|GET /failed-" "$BLOG/socks.log"; }

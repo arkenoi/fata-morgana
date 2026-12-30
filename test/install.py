@@ -47,7 +47,7 @@ class InstallTest(unittest.TestCase):
                          f"import qubesadmin.app, qubesadmin.config\nqubesadmin.config.QUBESD_SOCKET = {str(t / 'qubesd.sock')!r}\n"
                          f"qubesadmin.Qubes = qubesadmin.app.QubesLocal\n"
                          f"import sys\nfrom qubesadmin.tools import {tool.replace('-', '_')} as tool\nsys.exit(tool.main())\n")
-        self.program("sudo", '#!/bin/sh\nexec "$@"\n')
+        self.program("sudo", '#!/bin/sh\n[ "$1" != -kn ] || shift\nexec "$@"\n')
         self.program("pkill", f'#!/bin/sh\necho "$*" >> {t}/pkill\n')
         self.program("xrandr", "#!/bin/sh\necho 'Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384'\n")
         # what they do is up to Qubes; here only that they are called
@@ -104,8 +104,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.q.vms["gvp-dvm"]["features"]["internal"], "1")
         backend = self.q.vms["gvp-backend"]
         self.assertEqual((backend["class"], backend["props"]["template"]), ("DispVM", "gvp-dvm"))
-        self.assertEqual(self.value("gvp-backend", "maxmem"), "0")
-        self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 3 * 1500) * 103 // 100 + 100))
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1672", "5456"])
         self.assertEqual(backend["features"], {
             "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
             "vm-config.gvp-session-mib": "1500", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-tor-control": "0"})
@@ -154,7 +153,10 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("disp1", self.q.vms)
         self.assertEqual(self.q.vms.pop("disp2")["state"], "Running")   # somebody else's
         self.assertEqual(self.q.vms["gvp-backend"]["state"], "Halted")
-        self.assertEqual(self.value("gvp-backend", "memory"), str((700 + 2 * 1500) * 103 // 100 + 100))
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1627", "3911"])
+        self.program("sudo", '#!/bin/sh\n[ "$1" != -kn ] && exec "$@"\n')     # wants a password
+        self.script("install.sh", *ARGS, "--sessions", "2", "--yes")
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["3911", "0"])
 
         self.script("uninstall.sh")
         self.assertEqual({n: v["class"] for n, v in self.q.vms.items()}, {n: v["class"] for n, v in before.items()})

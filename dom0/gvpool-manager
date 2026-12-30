@@ -8,15 +8,15 @@ itself off after the last browser has been closed, so that nothing of it is
 left; it is started again here, and told how large the screen is. Then the
 next browser is ready before somebody wants it.
 
-The backend starts with the memory for all browsers that may exist (its
-property `memory`). Then this makes it as small as the open and the waiting
-ones allow, and larger when dom0 starts another window. The size follows only
-from what dom0 knows; the backend has no say in it. Qubes' memory manager,
-qmemman, takes what is missing from other qubes and gives them what is free.
+The backend starts with the memory for the browsers that wait (its property
+`memory`). This makes it larger, up to `maxmem`, when dom0 starts a window, and
+smaller when one is gone. The size follows only from what dom0 knows; the
+backend has no say in it. Qubes' memory manager, qmemman, takes what is missing
+from other qubes and gives them what is free.
 
 Nothing depends on this program: without it the first browser that is wanted
 starts the backend (by dom0's qrexec policy) and takes longer to come, and the
-backend keeps all its memory.
+backend stays as small as it was started.
 """
 import argparse
 import asyncio
@@ -41,7 +41,7 @@ SCREEN_FEATURE = "vm-config.gvp-screen"
 SHORT_LIFE = 10
 MAX_DELAY = 60
 QMEMMAN = "/var/run/qubes/qmemman.sock"
-XL = ["sudo", "-n", "xl"]
+ROOT = ["sudo", "-n"]
 GROW_TIME = 10
 # Memory is given back this long after a window has gone, when the backend has
 # cleaned up, and asked for again after so long if there was none.
@@ -63,8 +63,8 @@ def screen_size(monitors):
     return tuple(size) if all(size) else None
 
 
-def xl(*args):
-    return subprocess.run([*XL, *args], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=30, text=True).stdout
+def root(*args):
+    return subprocess.run([*ROOT, *args], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=30, text=True).stdout
 
 
 def set_size(xid, size, now):
@@ -84,9 +84,11 @@ def set_size(xid, size, now):
             return True
         if not done:
             return False
-        xl("mem-set", xid, f"{size}m")
+        # what xl allows; qmemman lowers it when it makes a qube smaller
+        root("xenstore-write", f"/local/domain/{xid}/memory/static-max", str(size << 10))
+        root("xl", "mem-set", xid, f"{size}m")
         end = time.monotonic() + GROW_TIME
-        while int(xl("list", xid).splitlines()[-1].split()[2]) < size - 2 * QMEMMAN_OFFSET:
+        while int(root("xl", "list", xid).splitlines()[-1].split()[2]) < size - 2 * QMEMMAN_OFFSET:
             if time.monotonic() > end:
                 log.warning("the backend grows slowly")
                 break
@@ -115,7 +117,7 @@ class Memory:
     def __init__(self, app, vm, tell=notify):
         self.app, self.vm, self.tell = app, vm, tell
         self.look = asyncio.Event()
-        self.size = None        # MiB, as set last; None: as it was started
+        self.size = None        # MiB, as set last; None: it has just started
         self.told = False
 
     def get(self, vm, name):
@@ -138,12 +140,14 @@ class Memory:
 
     def wanted(self, windows, waiting=True):
         number = lambda name: int(self.vm.features["vm-config.gvp-" + name])
-        return backend_mib(int(self.get(BACKEND, "memory")), number("sessions"), number("session-mib"), number("waiting-mib"),
+        return backend_mib(int(self.get(BACKEND, "maxmem")), number("sessions"), number("session-mib"), number("waiting-mib"),
                            number("pool") if waiting else 0, windows)
 
     async def follow(self):
         """After the backend has started, until it is stopped (cancelled)."""
         self.size = None
+        if self.get(BACKEND, "maxmem") == "0":
+            return              # installed with a fixed size
         loop = asyncio.get_running_loop()
         while True:
             self.look.clear()
@@ -151,7 +155,7 @@ class Memory:
             try:
                 xid = self.get(BACKEND, "xid")
                 if not self.size:
-                    xl("list", xid)     # or it could not be made larger again
+                    root("xl", "list", xid)     # is it possible at all?
                 now = self.size or int(self.get(BACKEND, "memory"))
                 size = self.wanted(self.windows())
                 if size < now and self.size:

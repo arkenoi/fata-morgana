@@ -76,11 +76,9 @@ closed, its memory goes back after some seconds.
   gets slow when it needs more, until something else is closed.
 * If there is not even memory to keep the next browser waiting, a further click
   gives a small window that says so.
-* For its start the backend needs the whole 5.3 GiB for a few seconds, at login and
-  each time after the last window was closed. Where that is not free, it does
-  not start; install with `--sessions 2` or 1 then.
-* Without `gvpool-manager`, or where `sudo` in dom0 asks for a password, it keeps
-  all of it, all the time.
+* `gvpool-manager` needs `sudo` in dom0 without a password, as Qubes has it. Where
+  there is none, `install.sh` gives the backend the whole 5.3 GiB, all the time.
+  Where only the manager does not run, a browser stays at 700 MiB.
 
 ## Files
 
