@@ -159,6 +159,8 @@ mod tests {
         b.timeout(std::time::Duration::from_millis(10)).unwrap();
         assert!(b.recv(8).is_err());
         drop(a);
+        // without a limit: a process that another test is starting has a copy of `a` until its exec
+        b.timeout(std::time::Duration::ZERO).unwrap();
         assert!(b.recv(8).unwrap().is_none());
     }
 }

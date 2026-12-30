@@ -244,6 +244,11 @@ class InstallTest(unittest.TestCase):
         self.script("install.sh", "--template", "gvp-template")     # and no netvm is needed
         self.assertEqual(self.policy().count("allow target=core-tor-u"), 2)
         self.assertEqual(self.q.vms["gvp-backend"]["features"]["vm-config.gvp-tor-control"], "1")
+        self.assertEqual(self.q.vms["core-tor-u"], was)
+        self.script("install.sh", *ARGS, "--keep-guards", fails=True)
+        # only when it is asked for
+        self.script("install.sh", "--template", "gvp-template", "--shared-tor", "sys-whonix", "--keep-guards")
+        self.assertEqual(self.q.vms["core-tor-u"]["features"].get("gvpool-guards"), "")
         self.script("install.sh", *ARGS)
         self.script("uninstall.sh")
         self.assertEqual(self.q.vms["core-tor-u"], was)
@@ -262,8 +267,17 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.q.vms["gvp-backend"]["features"]["vm-config.gvp-tor-control"], "1")
         self.assertEqual(self.policy().count("allow target=@dispvm:gvp-tor\n"), 2)     # none with autostart=no
         self.assertNotIn("@TORVM@", self.policy())
+        # what gvpool-manager has written down stays
+        self.assertEqual(self.q.vms["gvp-tor"]["features"]["gvpool-guards"], "")
+        self.q.vms["gvp-tor"]["props"]["kernelopts"] = "--guards=" + guard
+        self.q.vms["gvp-tor"]["features"]["gvpool-guards"] = guard + ":740000:740000"
+        self.script("install.sh", *own)
+        self.assertEqual(self.value("gvp-tor", "kernelopts"), "--guards=" + guard)
+        self.assertEqual(self.q.vms["gvp-tor"]["features"]["gvpool-guards"], guard + ":740000:740000")
         self.script("install.sh", *own, "--tor-guard", guard)
         self.assertEqual(self.value("gvp-tor", "kernelopts"), "--guard=" + guard)
+        self.assertNotIn("gvpool-guards", self.q.vms["gvp-tor"]["features"])
+        self.assertIn("--keep-guards is for", self.script("install.sh", *own, "--keep-guards", fails=True))
         # from one to the other
         self.script("install.sh", *ARGS)
         self.assertNotIn("gvp-tor", self.q.vms)

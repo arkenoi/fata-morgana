@@ -15,8 +15,11 @@
 #   --tor NAME         a tor qube that is there already, with the service
 #                      qtb.SocksMux: qtb's torvm part, or that unikernel
 # options
-#   --tor-guard ID     with --shared-tor and --own-tor: the entry guard (40 hex
-#                      digits); otherwise every start of tor picks one at random
+#   --tor-guard ID     with --shared-tor and --own-tor: the only entry guard (40
+#                      hex digits); otherwise tor picks one at random, and
+#                      gvpool-manager keeps it for the next starts, 3 to 4 months
+#   --keep-guards      with a core-tor-u that was there before: the same for that
+#                      one, in its kernelopts. Its image must know --guards
 #   --tor-control      with --tor: it answers control connections too (the
 #                      unikernel does, qtb's part does not), so the browser
 #                      shows its circuits. The other two imply it.
@@ -34,10 +37,11 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0 KEEP_GUARDS=0
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
+        --keep-guards) KEEP_GUARDS=1; shift; continue ;;
         --tor-control) TOR_CONTROL=1; shift; continue ;;
         --template) TEMPLATE=${2-} ;;
         --tor) TORVM=${2-}; TOR_MODES=$((TOR_MODES + 1)) ;;
@@ -87,6 +91,7 @@ if [ -n "$MAKE_TOR" ]; then
     TOR_CONTROL=1
     [ -e "$HERE/vm-kernels/gvp-tor/vmlinuz" ] || die "this bundle was built without TOR_KERNEL and has no tor unikernel"
 fi
+if [ "$KEEP_GUARDS" = 1 ] && [ "$TORVM" != "$SHARED" ]; then die "--keep-guards is for a $SHARED that this script has not made"; fi
 if [ -n "$GUARD" ]; then
     [ -n "$MAKE_TOR" ] || die "--tor-guard goes with --shared-tor and --own-tor"
     [[ $GUARD =~ ^[0-9A-F]{40}$ ]] || die "not the fingerprint of a guard: $GUARD"
@@ -144,6 +149,13 @@ set_feature() {
     if ! have=$(qvm-features "$1" "$2" 2> /dev/null) || [ "$have" != "$3" ]; then
         run qvm-features "$1" "$2" "$3"
     fi
+}
+unset_feature() {
+    if qvm-features "$1" "$2" > /dev/null 2>&1; then run qvm-features --unset "$1" "$2"; fi
+}
+# gvpool-manager writes down the guards of qubes that have this
+keep_guards() {
+    qvm-features "$1" "$GUARDS" > /dev/null 2>&1 || run qvm-features "$1" "$GUARDS" ''
 }
 # make CLASS NAME [option...]
 make() {
@@ -226,7 +238,14 @@ if [ -n "$MAKE_TOR" ]; then
     make AppVM "$MAKE_TOR" --template "$TEMPLATE"
     set_pref "$MAKE_TOR" template "$TEMPLATE"
     unikernel "$MAKE_TOR" gvp-tor 96
-    set_pref "$MAKE_TOR" kernelopts "${GUARD:+--guard=$GUARD}"
+    if [ -n "$GUARD" ]; then
+        set_pref "$MAKE_TOR" kernelopts "--guard=$GUARD"
+        unset_feature "$MAKE_TOR" "$GUARDS"
+    else
+        # those that were kept stay
+        set_pref "$MAKE_TOR" kernelopts "$(qvm-prefs "$MAKE_TOR" kernelopts | grep -oE -- '^--guards=[0-9A-F,]+$' || true)"
+        keep_guards "$MAKE_TOR"
+    fi
     set_pref "$MAKE_TOR" netvm "$TOR_NET"
     set_feature "$MAKE_TOR" gui ''
     set_feature "$MAKE_TOR" internal 1
@@ -239,6 +258,7 @@ if [ -n "$MAKE_TOR" ]; then
     if running "$MAKE_TOR"; then echo "$MAKE_TOR is in use: restart it yourself, for changes to take effect"; fi
 else
     echo "Tor: $TORVM, which stays as it is"
+    if [ "$KEEP_GUARDS" = 1 ]; then keep_guards "$TORVM"; fi
     if [ "$TORVM" = "$SHARED" ]; then echo "  its image needs the service qtb.SocksMux, which release v0.2.0 of qubes-mirage-tor lacks"; fi
 fi
 for q in "$TOR" "$SHARED"; do

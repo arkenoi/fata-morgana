@@ -7,6 +7,7 @@ TAG=gvp-proxy                       # its disposables have it from there
 TOR=gvp-tor                         # disposable template of --own-tor
 SHARED=core-tor-u                   # the one tor qube for all, made only if there is none
 MARK=gvpool-managed                 # feature of the qubes made here
+GUARDS=gvpool-guards                # feature of a tor qube whose guards gvpool-manager keeps
 FILE_MARK=gvpool-managed-file       # in every file written here
 DESTDIR=${GVP_DESTDIR:-}            # for tests
 KERNELS=$DESTDIR/var/lib/qubes/vm-kernels

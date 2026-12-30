@@ -146,7 +146,7 @@ Tor can also run elsewhere:
 | tor | the client of qubes-mirage-tor in OCaml that nobody has reviewed; an observer can tell it from the usual one | the same | C tor, as in Tor Browser itself |
 | for each browser | a client of its own in the one qube: own circuits, the same guard | a tor qube of its own, 96 MiB | own circuits, because the SOCKS names differ |
 | if the tor qube is taken over | all browsers' traffic is seen | that of one browser | all browsers' |
-| entry guard | stays until the qube is restarted, or is named with `--tor-guard` | **a new one each time**, unless `--tor-guard` names one | kept for months |
+| entry guard | kept for 3 to 4 months | the same, for all of them together | kept for months |
 | first page | at once | after a start of tor | at once |
 | onion sites | yes, v3 | yes, v3 | yes |
 | circuit display, `NEWNYM` | yes | yes | no; New Identity still works, by new SOCKS names |
@@ -160,14 +160,22 @@ onion sites. If it has another name, use `--tor NAME --tor-control`.
 **About the guard.** The guard sees your address. Who runs a few of the
 relays that can be one gets to see many of your sessions sooner if each picks
 at random. C tor keeps one for months for that reason. The unikernel has
-nothing to keep it in, so it picks one at every start; name one, with
-`--tor-guard` and its fingerprint (40 hex digits), to stay with it. Which one is
-in use, and whether tor is ready, says
+nothing to keep it in, so `gvpool-manager` does: it asks the tor qube which
+guards it uses, writes up to three into its `kernelopts` (`--guards=...`), and
+the next start takes the first of them that is still a guard. After 3 to 4
+months another takes its place. The tor qube can only name guards; it cannot
+have one that is in use replaced. To begin anew:
+
+    qvm-prefs core-tor-u kernelopts ''
+    qvm-features core-tor-u gvpool-guards ''
+
+This is done for a tor qube that the installer has made, and with
+`--keep-guards` for a `core-tor-u` that was there before. With `--tor-guard` and
+its fingerprint (40 hex digits) you name the only one yourself. Such a guard is
+never replaced: when it goes away, no page loads until you name another. Which
+one is in use, and whether tor is ready, says
 
     qvm-run --pass-io --no-gui --service core-tor-u liteqube.TorStatus
-
-A guard that is named is never replaced: when it goes away, no page loads
-until you name another.
 
 For anonymity that matters take `sys-whonix`. It lets a qube have two
 browsers; for more, write the number into the file `sessions` beside
