@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 0a6a725925b100052909cdfbf8da6ccf5cb8be65
+  GVPOOL: cf8d9024e1d20ed339484e0c48df65eb009f23a7
   TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
   DEBIAN_FRONTEND: noninteractive
 concurrency:

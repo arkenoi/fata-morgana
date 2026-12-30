@@ -1,0 +1,13 @@
+name: show-qrexec
+on:
+  push:
+    branches: [claude/project-thread-4fa2tb]
+    paths: [.github/workflows/show-qrexec.yml]
+jobs:
+  show:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          git clone -q --depth 1 -b release4.3 https://github.com/QubesOS/qubes-core-qrexec q || git clone -q --depth 1 https://github.com/QubesOS/qubes-core-qrexec q
+          git clone -q --depth 1 -b release4.3 https://github.com/QubesOS/qubes-core-vchan-xen v || git clone -q --depth 1 https://github.com/QubesOS/qubes-core-vchan-xen v
+          for f in q/libqrexec/process_io.c q/libqrexec/remote.c q/libqrexec/write-stdin.c q/libqrexec/txrx-vchan.c v/vchan/io.c; do echo "=== $f"; cat "$f"; done
