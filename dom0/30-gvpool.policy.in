@@ -12,6 +12,10 @@ gvp.Display           *  @tag:gvp-proxy  @default   allow target=gvp-backend
 qtb.SocksMux     +again  gvp-backend     @default   allow target=@TORVM@@AGAIN@
 qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@
 
+# The backend sets its clock by dom0's, as every qube does; the browsers have
+# no other.
+qubes.GetDate         *  gvp-backend     @default   allow target=dom0
+
 # Pasting out of a browser asks, as with any other qube.
 qubes.ClipboardPaste  *  @tag:gvp-proxy  @anyvm     ask
 

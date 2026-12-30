@@ -49,11 +49,13 @@ let grant ~domid ~writable pages =
   List.iter2 (fun r p -> Export.grant_access ~domid ~writable r p) refs pages;
   List.map (fun r -> Int32.to_int (Gntref.to_int32 r)) refs
 
+exception No_memory
+
 let picture ~backend width height =
   let n = ((width * height * 4) + 4095) / 4096 in
   if Export.num_free_grants () < 2 * n then
     violation "%dx%d needs %d grants, there are %d" width height (2 * n) (Export.num_free_grants ());
-  let pages = Io_page.to_pages (Io_page.get n) in
+  let pages = try Io_page.to_pages (Io_page.get n) with Out_of_memory -> raise No_memory in
   List.iter (fun p -> Cstruct.memset (Io_page.to_cstruct p) 0) pages;
   grant ~domid:0 ~writable:false pages >>= fun for_dom0 ->
   grant ~domid:backend ~writable:true pages >|= fun for_backend -> { width; height; for_dom0; for_backend }
@@ -80,11 +82,15 @@ type going = {
 type t = {
   mutable picture : picture option;
   mutable link : (string -> unit Lwt.t) option;  (** the bridge, once it has the picture's pages *)
+  unsent : string Queue.t;  (** from dom0, for the bridge *)
+  mutable unsent_bytes : int;
+  more_unsent : unit Lwt_condition.t;
   mutable gui : gui option;  (** dom0's GUI daemon, once it is there *)
   mutable shown : bool;  (** it knows the window *)
   mutable x : int;
   mutable y : int;
-  mutable size : (int * int) option;
+  mutable size : (int * int) option;  (** what of the picture the window shows *)
+  mutable asked : int * int;  (** the window's size in dom0; it can be larger than the picture *)
   mutable title : string;
   mutable cursor : int;
   mutable paste_asked : bool;
@@ -95,7 +101,7 @@ type t = {
   gui_came : unit Lwt_condition.t;
   notice_closed : unit Lwt_condition.t;
   mutable heard : int;  (** messages from the bridge so far *)
-  silent : unit Lwt_condition.t;  (** it did not react to the user's closing *)
+  silent : unit Lwt_condition.t;  (** it did not react to the user's closing, or reads nothing *)
 }
 
 let to_bridge t s =
@@ -103,6 +109,29 @@ let to_bridge t s =
   | None -> Lwt.return_unit
   (* that it is gone is noticed where its messages are read *)
   | Some write -> Lwt.catch (fun () -> write s) (function Closed -> Lwt.return_unit | e -> Lwt.reraise e)
+
+(* What dom0 says waits here for the bridge, and nobody waits for that: a
+   backend that is gone or does not read must not keep the user's closing
+   from being seen. When much is waiting, pointer motion is left out (a click
+   names its position again) and nothing else. With so much unread that the
+   browser cannot be just slow, the window ends. *)
+let motion_limit = 4096
+let unsent_limit = 1_048_576
+
+let queue_for_bridge t ty body =
+  if ty <> motion || t.unsent_bytes < motion_limit then (
+    let s = message ty body in
+    Queue.push s t.unsent;
+    t.unsent_bytes <- t.unsent_bytes + String.length s;
+    Lwt_condition.signal t.more_unsent ();
+    if t.unsent_bytes > unsent_limit then Lwt_condition.broadcast t.silent ())
+
+let rec send_unsent t =
+  match Queue.take_opt t.unsent with
+  | None -> Lwt_condition.wait t.more_unsent >>= fun () -> send_unsent t
+  | Some s ->
+      t.unsent_bytes <- t.unsent_bytes - String.length s;
+      to_bridge t s >>= fun () -> send_unsent t
 
 let to_gui t ty body =
   match t.gui with
@@ -115,14 +144,15 @@ let show t (w, h) =
   | Some { screen = sw, sh; _ }, Some p ->
       t.x <- max 0 ((sw - w) / 2);
       t.y <- max 0 ((sh - h) / 2);
+      t.asked <- (w, h);
       t.shown <- true;
       let all =
         [
           (create, words [ t.x; t.y; w; h; 0; 0 ]);
           (wmclass, field 64 "tor-browser" ^ field 64 "Navigator");
           (wmname, field 128 t.title);
-          (* PMinSize *)
-          (window_hints, words [ 16; min_width; min_height; 0; 0; 0; 0; 0; 0 ]);
+          (* PMinSize, PMaxSize *)
+          (window_hints, words [ 16 lor 32; min_width; min_height; p.width; p.height; 0; 0; 0; 0 ]);
           (* The whole picture whatever the window's size: dom0 shows its
              upper left part, and resizing needs no new grants. *)
           (window_dump, words (0 :: p.width :: p.height :: 24 :: p.for_dom0));
@@ -188,6 +218,8 @@ let file_message t (ty, body) =
     t.send ();
     Lwt.return_unit)
 
+let within picture (w, h) = (max 1 (min w picture.width), max 1 (min h picture.height))
+
 let bridge_message t picture (ty, body) =
   let exact = exact ty body in
   if ty = busy then Lwt.fail Busy
@@ -205,10 +237,13 @@ let bridge_message t picture (ty, body) =
     if w < 1 || h < 1 || w > picture.width || h > picture.height then violation "window size %dx%d" w h;
     t.size <- Some (w, h);
     if not t.shown then show t (w, h)
-    else
+    else (
       (* The position is always the last one of dom0's daemon: it waits for
-         that as an answer, and the browser has no say in it. *)
-      to_gui t configure (words [ t.x; t.y; w; h; 0 ]))
+         that as an answer, and the browser has no say in it. It waits for
+         its size as well, and would ask again and again if it got the
+         smaller one of the picture. *)
+      if within picture t.asked <> (w, h) then t.asked <- (w, h);
+      to_gui t configure (words [ t.x; t.y; fst t.asked; snd t.asked; 0 ])))
   else if ty = wmname then (
     exact 128;
     let s = match String.index_opt body '\000' with Some i -> String.sub body 0 i | None -> String.sub body 0 127 in
@@ -258,21 +293,22 @@ let gui_message t (ty, body) =
       if ty = configure then (
         t.x <- i32 body 0;
         t.y <- i32 body 1;
-        let w = min (u32 body 2) picture.width and h = min (u32 body 3) picture.height in
-        to_bridge t (message configure (words [ t.x; t.y; max 1 w; max 1 h; 0 ])))
+        t.asked <- (max 1 (u32 body 2), max 1 (u32 body 3));
+        let w, h = within picture t.asked in
+        Lwt.return (queue_for_bridge t configure (words [ t.x; t.y; w; h; 0 ])))
       else if ty = clipboard_req then (
         t.paste_asked <- true;
-        to_bridge t (message ty ""))
+        Lwt.return (queue_for_bridge t ty ""))
       else if ty = clipboard_data && String.length body > max_clipboard then Lwt.return_unit
       else if List.mem ty forwarded then (
         if ty = close then expect_reaction t;
         if ty = button then t.last_click <- seconds ();
-        to_bridge t (message ty body))
+        Lwt.return (queue_for_bridge t ty body))
       else Lwt.return_unit
-  | None, Some { width; height; _ } when t.shown ->
+  | None, Some _ when t.shown ->
       (* a notice: it can be moved and closed *)
       if ty = close then Lwt.return (Lwt_condition.broadcast t.notice_closed ())
-      else if ty = configure then to_gui t configure (words [ i32 body 0; i32 body 1; width; height; 0 ])
+      else if ty = configure then to_gui t configure (words [ i32 body 0; i32 body 1; u32 body 2; u32 body 3; 0 ])
       else Lwt.return_unit
   | _ -> Lwt.return_unit
 
@@ -288,7 +324,7 @@ let vchan_write flow s = Vchan_xen.write flow (Cstruct.of_string s) >>= function
    Said again when dom0's daemon comes back or the layout changes. *)
 let activate_browser t ~layout =
   match (t.link, t.gui) with
-  | Some _, Some _ -> to_bridge t (message activate (layout ()))
+  | Some _, Some _ -> Lwt.return (queue_for_bridge t activate (layout ()))
   | _ -> Lwt.return_unit
 
 (* Serves dom0's GUI daemon, one connection after the other: when it is
@@ -297,7 +333,7 @@ let rec serve_gui t ~layout =
   Vchan_xen.server ~domid:0 ~port:gui_port ~read_size:4096 ~write_size:4096 () >>= fun flow ->
   Log.info (fun f -> f "GUI daemon is here");
   let lock = Lwt_mutex.create () in
-  let write s = Lwt_mutex.with_lock lock (fun () -> vchan_write flow s) in
+  let write s = Lwt.protected (Lwt_mutex.with_lock lock (fun () -> vchan_write flow s)) in
   let session () =
     write (words [ gui_protocol ]) >>= fun () ->
     let reader = vchan_reader flow in
@@ -426,9 +462,13 @@ let browse t qrexec ~layout =
   | Ok flow ->
       let reader = bridge_reader flow in
       let lock = Lwt_mutex.create () in
+      (* A long message goes out in pieces. An [Lwt.pick] may give up waiting
+         for it, but it is written to its end all the same: otherwise the
+         backend would take the next one for the rest of it. *)
       let write s =
-        Lwt_mutex.with_lock lock (fun () ->
-            Qubes.RExec.Client_flow.write flow s >>= function `Ok () -> Lwt.return_unit | `Eof -> Lwt.fail Closed)
+        Lwt.protected
+          (Lwt_mutex.with_lock lock (fun () ->
+               Qubes.RExec.Client_flow.write flow s >>= function `Ok () -> Lwt.return_unit | `Eof -> Lwt.fail Closed))
       in
       let hello () =
         Reader.message reader ~allowed:(fun ty -> if ty = hello then Some 12 else None) >|= fun (ty, body) ->
@@ -454,7 +494,8 @@ let browse t qrexec ~layout =
           Lwt.catch
             (fun () ->
               activate_browser t ~layout >>= fun () ->
-              Lwt.pick [ serve_bridge t picture reader; (Lwt_condition.wait t.silent >>= fun () -> Lwt.fail Closed) ])
+              Lwt.pick
+                [ serve_bridge t picture reader; send_unsent t; (Lwt_condition.wait t.silent >>= fun () -> Lwt.fail Closed) ])
             (function
               | Closed -> Lwt.return (if t.size <> None then Over else Failed "the browser did not start")
               | Busy -> Lwt.return (Failed "all browsers are in use, or memory is short")
@@ -468,6 +509,7 @@ let rec browse_until t qrexec ~layout stop =
       | Violation s ->
           Log.err (fun f -> f "backend broke the protocol: %s" s);
           Lwt.return (Failed "the browser had to be stopped")
+      | No_memory -> Lwt.return (Failed "the screens need more memory than this proxy has; run install.sh again with --proxy-mib")
       | e -> Lwt.reraise e)
   >>= function
   | Not_there e when seconds () < stop ->
@@ -537,7 +579,8 @@ let run () =
   Qubes.DB.connect ~domid:0 () >>= fun db ->
   let layout () = Option.value ~default:"" (Qubes.DB.read db "/keyboard-layout") in
   let t =
-    { picture = None; link = None; gui = None; shown = false; x = 0; y = 0; size = None; title = "Tor Browser"; cursor = 0;
+    { picture = None; link = None; unsent = Queue.create (); unsent_bytes = 0; more_unsent = Lwt_condition.create ();
+      gui = None; shown = false; x = 0; y = 0; size = None; asked = (0, 0); title = "Tor Browser"; cursor = 0;
       paste_asked = false; coming = None; going = None; last_click = neg_infinity; send = ignore; gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
       heard = 0; silent = Lwt_condition.create () }
   in

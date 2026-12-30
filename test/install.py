@@ -286,6 +286,7 @@ class BackendTest(unittest.TestCase):
             (bundle / "lib/root/gvp").mkdir(parents=True)
             shutil.copy(backend / "install.sh", bundle)
             shutil.copy(backend / "qubes/gvpool.service", bundle)
+            shutil.copy(backend / "qubes/gvpool-clock.timer", bundle)
             shutil.copy(backend / "qubes/tor-browser.desktop", bundle)
             shutil.copy(backend / "qubes/fata-morgana.svg", bundle)
             shutil.copytree(backend / "qubes/rpc-config", bundle / "rpc-config")
@@ -306,6 +307,8 @@ class BackendTest(unittest.TestCase):
             self.assertEqual(os.readlink(dest / "etc/qubes-rpc/gvp.Display"), "/run/gvpool/display.sock")
             self.assertEqual((dest / "etc/systemd/system/multi-user.target.wants/gvpool.service").read_text(),
                              (backend / "qubes/gvpool.service").read_text())
+            self.assertIn("gvpool-clock.timer", (dest / "etc/systemd/system/gvpool.service").read_text())
+            self.assertTrue((dest / "etc/systemd/system/gvpool-clock.timer").exists())
             run("--remove")
             self.assertEqual([p.name for p in dest.rglob("*") if not p.is_dir()], ["qrexec-client-vm"])
 
@@ -342,6 +345,10 @@ class PolicyTest(unittest.TestCase):
             policy.evaluate(Request("qtb.SocksMux", "+again", "gvp-backend", "@default", system_info=info))
         self.assertFalse(denied.exception.notify)       # no pop-up every few seconds
         info["domains"]["sys-whonix"]["power_state"] = "Running"
+        # the agent's qubes-sync-time.service; a proxy has no clock to set
+        self.assertEqual(ask("gvp-backend", "qubes.GetDate", "@default", "+nanoseconds"), "dom0")
+        self.assertEqual(ask("gvp-backend", "qubes.GetDate", "work", "+nanoseconds"), "deny")
+        self.assertEqual(ask("gvp-proxy-1", "qubes.GetDate", "@default", "+nanoseconds"), "deny")
         self.assertEqual(ask("gvp-proxy-1", "qubes.ClipboardPaste", "work"), "AskResolution")
         for source in ("gvp-proxy-1", "gvp-backend"):
             for target in ("@default", "work", "dom0", "@adminvm", "sys-whonix", "gvp-proxy-2", "gvp-backend"):
