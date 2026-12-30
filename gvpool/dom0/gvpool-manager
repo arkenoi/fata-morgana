@@ -370,17 +370,6 @@ class Age:
         text = self.vm.features.get(name) or ""
         return datetime.date.fromisoformat(text).toordinal() if text else None
 
-    @staticmethod
-    def rules():
-        found = []
-        for name in POLICY:
-            try:
-                with open(name, encoding="utf-8") as f:
-                    found += [" ".join(line.split()) for line in f if line.strip() and not line.startswith("#")]
-            except OSError:
-                pass
-        return found
-
     def update(self):
         """May the backend run?"""
         release = (self.vm.features.get("gvpool-release") or "").split()
@@ -520,6 +509,17 @@ class Updates:
             if self.vm.features.get(name) != value:
                 self.vm.features[name] = value
         log.info("Tor Browser %s, newest %s: %s", browser, newest, now)
+
+    @staticmethod
+    def rules():
+        found = []
+        for name in POLICY:
+            try:
+                with open(name, encoding="utf-8") as f:
+                    found += [" ".join(line.split()) for line in f if line.strip() and not line.startswith("#")]
+            except OSError:
+                pass
+        return found
 
     def update(self):
         """May the backend be stopped for something new?"""
