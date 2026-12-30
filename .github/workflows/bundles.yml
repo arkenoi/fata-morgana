@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 0b663ce2baee6a2b24e7d73b61b584374099110e
-  TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
+  GVPOOL: 2b39e18185ecadd146e9e4e43af164c3eb3cefc1
+  TOR: 4e003591db418190c9b8d86feadbae3999d46436
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: bundles
