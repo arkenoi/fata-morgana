@@ -236,26 +236,26 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
     async def test_qmemman_leaves_out_a_small_step(self):
         """The backend stays as large as it was, and that is seen."""
         backend = self.qubesd.vms["gvp-backend"]
-        backend["props"].update(memory="1108", maxmem="6692")
-        backend["features"]["vm-config.gvp-sessions"] = "5"
+        backend["props"].update(memory="1180", maxmem="9164")
+        backend["features"]["vm-config.gvp-sessions"] = "7"
         self.start_manager()
         await self.runs(1)
-        for n in range(1, 6):
+        for n in range(1, 8):
             self.window(f"disp{n}")
-        await self.size(6692)
-        four = self.manager.memory.wanted(4)
-        self.qubesd.stop("disp5")
-        await self.until(lambda: self.qmemman.requests[-1] == f"{backend['xid']}:{four << 20}")
+        await self.size(9164)
+        six = self.manager.memory.wanted(6)
+        self.qubesd.stop("disp7")
+        await self.until(lambda: self.qmemman.requests[-1] == f"{backend['xid']}:{six << 20}")
         await asyncio.sleep(0.3)
-        self.assertEqual(self.now(), 6692)
+        self.assertEqual(self.now(), 9164)
         self.qmemman.free = 0
         asked = len(self.qmemman.requests)
-        self.window("disp6")                        # there is room for it already
+        self.window("disp8")                        # there is room for it already
         await asyncio.sleep(0.5)
         self.assertEqual(self.qmemman.requests[asked:], [])
         self.assertEqual(self.told, [])
-        self.qubesd.stop("disp6", "disp4")          # two fewer are a larger step
-        await self.size(self.manager.memory.wanted(3))
+        self.qubesd.stop("disp8", "disp6")          # two fewer are a larger step
+        await self.size(self.manager.memory.wanted(5))
 
     async def test_too_little_memory(self):
         self.start_manager()
