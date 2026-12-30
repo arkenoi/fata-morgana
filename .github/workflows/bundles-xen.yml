@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 9452d9ed618fb9cf7e7736078b08387821492eab
+  GVPOOL: 5665984c24bd8df0181dc85be9db2fc7525f0ef5
   # the bundles to test, as bundles.yml printed them
-  BACKEND_SHA: 986bf6460edd9fe0201ccc2c07eaaf21b5160ef1cfd27366701c9e27463d09f3
-  DOM0_SHA: 3376f8e033fd6bce9b41d531a7263428169c332fab30058e732354368d520b84
+  BACKEND_SHA: 04523cdd0a6b01bbd429a8a5c0c6d24b4a0d6025dd851efbf8e738b01d313853
+  DOM0_SHA: 472dd1a9a1027577f1f575b1a81709c9ded2cedda14ae041090575864eeb4b35
   TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern]
+        what: [xen-pattern, xen-browser, xen-tor]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
