@@ -425,9 +425,12 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         def ship(number, protocol, code=0):
             (package / "RELEASE").write_text(f"fata-morgana 1\nnumber {number}\nbrowser 16.0.4\nbuilt {day}\nurgent 0\n")
             (package / "PROTOCOL").write_text(f"{protocol}\n")
-            (package / "install.sh").write_text(f"#!/bin/sh\necho \"$@\" >> {d}/installed\nexit {code}\n")
+            (package / "install.sh").write_text(f"#!/bin/sh\necho \"$@\" >> {d}/installed\necho 'x * b c deny' > {d}/policy\nexit {code}\n")
             (package / "install.sh").chmod(0o755)
 
+        self.addCleanup(setattr, gm, "POLICY", gm.POLICY)
+        gm.POLICY = (str(d / "policy"), str(d / "none"))
+        (d / "policy").write_text("# old\nx * b  c allow\n")
         ship("2026123021", 3)
         features.update({"gvpool-options": "--template gvp-template --keep-guards", "gvpool-packages": "2026123021", "gvpool-release": f"2026123021 16.0.4 {day}"})
         answer, asked, busy, told = [f"fata-morgana-browser 1 installed 16.0.4+2026123021 newest 16.0.4 checked {day} now current protocol 3\n"], [], [False], []
@@ -499,6 +502,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.manager_task = None
         self.assertEqual((d / "installed").read_text(), "--template gvp-template --keep-guards --yes --from-manager\n")
         self.assertEqual(self.starts().count("gvp-backend"), 2)         # not before the new one is there
+        self.assertTrue(told.pop().endswith("\nnew: x * b c deny\ngone: x * b c allow"))
         # one that cannot be installed is told of once, and the browser goes on
         ship("2027010113", 4, code=1)
         start()

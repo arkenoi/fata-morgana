@@ -88,6 +88,8 @@ CHECK_EVERY = 20 * 3600
 CHECK_AGAIN = 2 * 3600      # when it did not work
 CHECK_TIME = 3 * 3600       # over tor, a new browser can take long
 LOOK_EVERY = 300
+# A new package may change what qubes may ask of each other. Never silently.
+POLICY = "/etc/qubes/policy.d/30-gvpool.policy", "/etc/qubes/policy.d/31-gvpool.policy"
 # What the backend's kernel sees is this much less than what qmemman sets.
 QMEMMAN_OFFSET = 16
 
@@ -368,6 +370,17 @@ class Age:
         text = self.vm.features.get(name) or ""
         return datetime.date.fromisoformat(text).toordinal() if text else None
 
+    @staticmethod
+    def rules():
+        found = []
+        for name in POLICY:
+            try:
+                with open(name, encoding="utf-8") as f:
+                    found += [" ".join(line.split()) for line in f if line.strip() and not line.startswith("#")]
+            except OSError:
+                pass
+        return found
+
     def update(self):
         """May the backend run?"""
         release = (self.vm.features.get("gvpool-release") or "").split()
@@ -533,6 +546,7 @@ class Updates:
         if not number or self.windows():
             return
         log.info("taking release %s into use", number)
+        rules = self.rules()
         done = subprocess.run([os.path.join(self.package, "install.sh"), *self.options(), "--yes", "--from-manager"], stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
         for line in done.stdout.splitlines():
@@ -541,6 +555,11 @@ class Updates:
             self.failed = number
             self.tell(f"The new part of Fata Morgana for dom0 could not be installed. To see why: {self.package}/install.sh " + " ".join(self.options()))
             return
+        now = self.rules()
+        changed = ["new: " + r for r in now if r not in rules] + ["gone: " + r for r in rules if r not in now]
+        if changed:
+            log.warning("the update changed Qubes' policy: %s", "; ".join(changed))
+            self.tell("The update of Fata Morgana changed what its qubes may do (/etc/qubes/policy.d):\n" + "\n".join(changed))
         raise Restart
 
     async def follow(self):
