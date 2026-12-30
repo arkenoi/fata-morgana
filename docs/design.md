@@ -231,3 +231,5 @@ almost no CPU time for several intervals.
   when the qube that answers a call speaks another version of qrexec than 4. An
   agent from Qubes 4.2 speaks 3, which is the same on data connections, and a
   newer one would go on with 4. The patch also exposes the peer's domain id.
+  And what that qube does wrong (its first message, a message's length, a short
+  exit code) fails or ends the call and not the unikernel.
