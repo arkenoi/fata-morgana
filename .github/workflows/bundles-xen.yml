@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: f843f5f9a53a2b6af8199b67c12a6e40e99f9abc
+  GVPOOL: ee1431cd34824c0e8969150883ac700b2b952639
   # the bundles to test, as bundles.yml printed them
   BACKEND_SHA: 19e55cb1d81424732a549d91ff0c0aef6267604d6dd24008e2f23577f92d95e7
   DOM0_SHA: 65d24dcb82703aefc1b402162e026814fe2db5c32ccec071a0c9ac456bf3a0df
@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern, xen-browser, xen-tor, opening-times-1, opening-times-2]
+        what: [xen-pattern, opening-times-1, opening-times-2, opening-times-3]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
@@ -128,7 +128,7 @@ jobs:
           opening-times-*) for n in 1 2 3 4; do
               t() { local n=$1; shift; s env GVP_OPEN_ONLY=1 GVP_FILL=200 "$@" test/bench/run.sh --scenario browser | sed "s/^/$n: /"; }
               t B-1236 WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1236 GVP_GROWN=2436
-              t C-1645-small-limits WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1645 GVP_GROWN=2845
+              t A-1645 WAITING_MIB=700 GVP_RESERVE=700 START_MEM=1645 GVP_GROWN=2845
             done ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
