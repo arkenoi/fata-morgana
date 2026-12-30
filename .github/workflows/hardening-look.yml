@@ -11,19 +11,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        with: { path: fata-morgana }
-      - uses: actions/cache/restore@v4
-        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
       - run: |
-          mkdir ~/i ~/o; sudo mount -o loop,ro ~/out/qtb/qtb-root.img ~/i
-          B=~/i/opt/tor-browser/Browser; sudo ls -la $B/TorBrowser/Data/Browser $B/TorBrowser/Data/Browser/profile.default 2>&1 | head -60
-          true
-          cat ~/i/etc/qtb/browser.cmd ~/i/etc/qtb/browser.env
-          cd ~/o; for f in $B/omni.ja $B/browser/omni.ja; do sudo cp $f x.zip; sudo chmod 644 x.zip; d=$(basename $(dirname $f)); python3 -c "import zipfile,sys; zipfile.ZipFile('x.zip').extractall('$d')" || unzip -qo x.zip -d $d || true; done
-          echo "== onionize"; grep -rIl -i "onionize" . --include=*.js --include=*.mjs --include=*.jsm --include=*.html --include=*.xhtml | head -20
-          grep -rIh -i -n "onionize" . --include=*.js --include=*.mjs --include=*.html --include=*.xhtml | cut -c1-240 | head -60
-          echo "== en"; grep -rn -i "onion" --include=*.ftl . | grep -i "en-US" | cut -c1-260 | head -120
-          echo "== all"; grep -rIn "prioritizeonions\|onionLocation\b" . --include=*.js --include=*.mjs | cut -c1-240 | head -30
-          echo "== search"; grep -rIn -i "duckduckgogg42" . | cut -c1-300 | head
-          echo "== autoconfig"; grep -rIn "general.config" . --include=*.js | head; ls $B/defaults/pref $B/defaults 2>/dev/null
+          curl -fsSL -o opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux; chmod 755 opam; sudo mv opam /usr/local/bin/
+          sudo apt-get install -yq bubblewrap > /dev/null
+          opam init --disable-sandboxing --bare -n -y git+https://github.com/ocaml/opam-repository.git#f948af8079f381218a75ceaafcf9dc62dbd87889 > /dev/null
+          for p in arp ethernet tls tls-mirage x509 asn1-combinators mirage-crypto cstruct digestif eqaf tcpip solo5 ocaml-solo5 mirage ocaml-base-compiler dns kdf zarith lwt mirage-xen mirage-net-xen mirage-qubes vchan xenstore shared-memory-ring opam-monorepo; do echo "$p: $(opam show -f all-versions $p 2>&1 | tr '\n' ' ' | tr -s ' ')"; done
+          for p in arp.4.0.1 mirage-crypto.2.4.1 mirage-crypto-ec.2.4.1 mirage-crypto-rng.2.4.1 cstruct.6.3.0 tls.2.0.3 x509.1.0.6 tcpip.9.0.1 mirage.4.10.1; do echo "=== $p"; opam show $p -f depends:,url.src:,url.checksum: 2>&1; done
+          git clone -q --depth 1 https://github.com/ocaml/security-advisories adv
+          for f in adv/advisories/2026/*; do echo "=== $f"; grep -v "^$" $f | head -30 | cut -c1-300; done
