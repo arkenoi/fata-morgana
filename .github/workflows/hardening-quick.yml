@@ -1,4 +1,4 @@
-# The quick tests of gvpool's commit in GVPOOL: 4479c2bd862533b63889fba25164dfaa61d543d2, policy, manager,
+# The quick tests of gvpool's commit in GVPOOL, its installers, policy, manager,
 # the daemon's own.
 name: hardening-quick
 on:
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: f2c243923546589194019a3f735d328ff27ea6fc
+  GVPOOL: d4243402fea83c1205a5ccdb978bd92c05296cce
 jobs:
   test:
     runs-on: ubuntu-24.04
