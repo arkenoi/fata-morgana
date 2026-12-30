@@ -14,10 +14,30 @@ open_site() {
 get_ready
 memory_now waiting
 if [ -n "${GVP_GROWN:-}" ]; then { sleep "${GVP_GROW_AFTER:-0}"; set_mib "$GVP_GROWN"; } & fi
+# GVP_OPEN_ONLY: what dom0 sees until the window is there, five times a second
+trace() {
+    local now old="" n=0 log
+    while :; do
+        log=$(cat /var/log/qubes/guid.gvp-proxy-1.log "$BLOG/guid-stdio.log" 2> /dev/null)
+        now=$(qtb-xprobe list -m 1x1)
+        if [ "$now" != "$old" ] || [ "$(echo "$log" | wc -l)" != "$n" ]; then
+            echo "== $(e2e_now) windows: $now"
+            echo "$log" | tail -n "+$((n + 1))"
+            old=$now n=$(echo "$log" | wc -l)
+        fi
+        usleep 200000
+    done
+}
+if [ -n "${GVP_OPEN_ONLY:-}" ]; then
+    export E2E_GUID_DEBUG=1
+    trace > "$BLOG/trace.txt" 2>&1 & tracer=$!
+fi
 hand_out gvp-proxy-1; check window-1 $?
 memory_now opened
 if [ -n "${GVP_OPEN_ONLY:-}" ]; then
-    for q in "$BACKEND" gvp-proxy-1; do sed "s/^/log $q: /" "$(console "$q")" | tail -40; done > "$BLOG/open.txt"
+    kill "$tracer"
+    { sed 's/^/trace: /' "$BLOG/trace.txt" | head -150
+    for q in "$BACKEND" gvp-proxy-1; do sed "s/^/log $q: /" "$(console "$q")" | tail -40; done; } > "$BLOG/open.txt"
     summary; return
 fi
 w1=$window
