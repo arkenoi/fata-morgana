@@ -1,0 +1,42 @@
+# The quick tests of gvpool's commit in GVPOOL: installers, policy, manager,
+# the daemon's own.
+name: hardening-quick
+on:
+  push:
+    branches: [claude/project-thread-fa7pgb]
+    paths: [.github/workflows/hardening-quick.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: 99e96115e995c16757d23263635f158a4e48604d
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - run: |
+          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends shellcheck
+          pip install -q --break-system-packages --target ~/py xcffib python-xlib pyyaml lxml setuptools
+          git clone -q --depth 1 -b v4.3.36 https://github.com/QubesOS/qubes-core-admin-client ~/admin-client
+          git clone -q --depth 1 -b v4.3.15 https://github.com/QubesOS/qubes-core-qrexec ~/qrexec
+          (cd ~/admin-client && PYTHONPATH=$HOME/py python3 setup.py -q egg_info)
+      - name: Installers and manager
+        working-directory: gvpool
+        run: |
+          export PYTHONPATH=$HOME/py:$HOME/admin-client:$HOME/qrexec; rc=0
+          sudo --preserve-env=PYTHONPATH python3 test/install.py || rc=1
+          python3 test/manager.py || rc=1
+          exit $rc
+      - name: Unit file
+        if: success() || failure()
+        working-directory: gvpool
+        run: |
+          grep -H . /etc/os-release | head -2; systemctl --version | head -1
+          for u in gvpool gvpool-ready; do sudo cp backend/qubes/$u.service /etc/systemd/system/; systemd-analyze verify /etc/systemd/system/$u.service || true; done
+          shellcheck dom0/*.sh test/*.sh backend/*.sh build.sh || true
+      - name: The daemon
+        if: success() || failure()
+        working-directory: gvpool/backend
+        run: cargo test --locked && cargo clippy --locked
