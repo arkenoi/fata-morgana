@@ -1,16 +1,25 @@
 #!/bin/bash
-# The dom0 service with the real zenity of Qubes 4.3's dom0 (Fedora 41)
-dnf install -yq zenity xorg-x11-server-Xvfb xset xwininfo xprop xfwm4 ImageMagick tesseract tesseract-langpack-eng python3 libXtst gawk procps-ng dbus-daemon >/tmp/dnf.log 2>&1 || tail -5 /tmp/dnf.log
-rpm -q zenity xfwm4 libXtst
+# The dom0 service with the real zenity of Qubes 4.3's dom0 (Fedora 41), and the laptop script with stand-ins for Qubes
+dnf install -yq zenity xorg-x11-server-Xvfb xset xfwm4 ImageMagick tesseract tesseract-langpack-eng python3 libXtst gawk procps-ng dbus-x11 libglvnd-gles mesa-dri-drivers sudo openssl >/tmp/dnf.log 2>&1 || tail -5 /tmp/dnf.log
 . lab-rdp/ref
 git clone -q https://github.com/arkenoi/liteqube /lq && git -C /lq checkout -q "$LITEQUBE"
-export DISPLAY=:0 LC_ALL=C.UTF-8
+export DISPLAY=:0 LC_ALL=C.UTF-8 HOME=/root
 Xvfb :0 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 1 ; eval "$(dbus-launch --sh-syntax)" ; xfwm4 >/dev/null 2>&1 & sleep 2
-zenity --help-question ; zenity --help-error | tail -12
-FP=SHA256:TuuGngky/o2cconuizQbe/1DeQc/PrdG5D8qMmAG5Zs
-ask() { printf '%s\n' "$1" "$2" | QREXEC_REMOTE_DOMAIN=core-rdp timeout 25 bash /lq/1.Base/default/dom0/etc/qubes-rpc/liteqube.ServerKey ssh ; echo "answer ended with $?" ; }
-sed 's|>/dev/null 2>&1 ; then|>/tmp/z.log 2>\&1 ; then|;s|KNOWN_SERVERS}" >/dev/null 2>&1|KNOWN_SERVERS}" >/tmp/z.log 2>\&1|' -i /lq/1.Base/default/dom0/etc/qubes-rpc/liteqube.ServerKey
-echo "=== question" ; ask example.org:22 "$FP" >/tmp/a & sleep 6
-xwininfo -root -tree | grep -i 'server key' ; import -window root /tmp/q.png ; tesseract /tmp/q.png - 2>/dev/null | grep . ; wait $! ; cat /tmp/a /tmp/z.log
-echo "=== changed" ; mkdir -p ~/.config/liteqube ; echo "ssh example.org:22 SHA256:old" >~/.config/liteqube/known-servers
-ask example.org:22 "$FP" >/tmp/a & sleep 6 ; xwininfo -root -tree | grep -i 'server key' ; import -window root /tmp/q.png ; tesseract /tmp/q.png - 2>/dev/null | grep . ; wait $! ; cat /tmp/a /tmp/z.log
+mkdir -p /etc/qubes-rpc /etc/qubes/policy.d /srv ; install -m 755 /lq/1.Base/default/dom0/etc/qubes-rpc/liteqube.ServerKey /etc/qubes-rpc/
+echo "liteqube.ServerKey	*	core-rdp	dom0	allow" >/etc/qubes/policy.d/40-config-liteqube.policy
+stub() { printf '#!/bin/bash\n%s\n' "$2" >"/usr/local/bin/$1" ; chmod 755 "/usr/local/bin/$1" ; }
+printf 'aa' >/srv/rdp ; echo 'SHA256:aa' >/srv/ssh
+stub qvm-check 'case "$*" in *lq-try-server*) test -e /srv/made ;; esac'
+stub qvm-prefs 'case "$*" in *"lq-try-server ip"*) echo 10.137.0.99 ;; "core-rdp netvm") cat /srv/netvm ;; "core-rdp netvm "*) echo "$3" >/srv/netvm ;; esac' ; echo fw-net >/srv/netvm
+stub qvm-ls 'printf "debian-13-xfce\nfedora-41\ndebian-12\n"' ; stub qvm-create 'echo "$*" ; touch /srv/made' ; stub qvm-start ':' ; stub qvm-remove 'echo "removed $*" ; rm /srv/made' ; stub qvm-shutdown ':'
+stub qvm-features '[ $# = 2 ] && echo 1 ; true'
+stub qvm-run 'C="${*: -1}" ; case "$C" in "pgrep -x xfreerdp3") test -e /srv/client ;; pkill*) rm -f /srv/client ;; *"openssl req"*) echo bb >/srv/rdp ; echo SHA256:bb >/srv/ssh ;; *"openssl x509"*) echo "sha256 Fingerprint=$(tr a-f A-F </srv/rdp)" ;; *ssh-keygen\ -lf*) echo "256 $(cat /srv/ssh) x" ;; "systemctl stop xrdp ssh") touch /srv/away ;; *useradd*) cat >/dev/null ;; esac'
+stub lq-remote '
+ask() { [ "$(printf "%s\n" "$2" "$3" | QREXEC_REMOTE_DOMAIN=core-rdp /etc/qubes-rpc/liteqube.ServerKey "$1")" = "$3" ] || exit 1 ; }
+[ -e /srv/away ] && exit 1
+if [ "$1" = rdp ] ; then ask rdp "${2#*@}:3389" "$(cat /srv/rdp)" ; else ask ssh "${2#*@}" "$(cat /srv/ssh)" ; ask rdp "$3,through:${2#*@}" "$(cat /srv/rdp)" ; fi
+touch /srv/client ; while [ -e /srv/client ] ; do sleep 1 ; done'
+time bash lab-rdp/lq-servers-try.sh try ; ls /tmp/lq-servers-try
+for P in rdp-no-1 ssh-yes-2 rdp-changed-1 ; do echo "=== picture $P" ; tesseract /tmp/lq-servers-try/$P.png - 2>/dev/null | grep . ; done
+cat /srv/netvm ; ls /etc/qubes/policy.d ~/.config/liteqube /srv
+grep -q 'RESULT: works' /tmp/lq-servers-try/log
