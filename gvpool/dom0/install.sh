@@ -141,10 +141,10 @@ fi
 # gvpoold keeps 400 MiB for the rest of the qube, and starts a session only
 # when it fits in what is left; the kernel takes its part before.
 MAXMEM=$(((400 + SESSIONS * SESSION_MIB) * 103 / 100 + 100))
-# It starts with what the waiting sessions need, each 600 MiB until it is used.
+# It starts with what the waiting sessions need, each 400 MiB until it is used.
 # gvpool-manager makes it larger (backend_mib there calculates the same), for
 # which it needs sudo.
-WAITING_MIB=$((SESSION_MIB < 600 ? SESSION_MIB : 600))
+WAITING_MIB=$((SESSION_MIB < 400 ? SESSION_MIB : 400))
 MEMORY=$((MAXMEM - SESSIONS * SESSION_MIB + WAITING * WAITING_MIB + 16))
 if [ "$MEMORY" -ge "$MAXMEM" ] || ! sudo -kn true 2> /dev/null; then MEMORY=$MAXMEM MAXMEM=0; fi
 

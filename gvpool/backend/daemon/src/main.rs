@@ -60,10 +60,10 @@ const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --pool N              sessions kept waiting (1)
   --session-mib N       memory limit of a session (1200)
   --reserve-mib N       memory of the qube that is not for sessions (400)
-  --waiting-mib N       memory for a session until it is in use (600)
+  --waiting-mib N       memory for a session until it is in use (400)
   --told-mib N          memory that a browser is told the computer has. When
                         little of it is left the browser gives up what it can
-                        do without, and unloads tabs (0: the qube's)
+                        do without (0: the qube's)
   --compress            what sessions have not used for long is compressed, in
                         memory: needs zswap and a swap device, to which
                         nothing is written
@@ -94,7 +94,7 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 600, reserve_mib: 400, told_mib: 0, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 400, reserve_mib: 400, told_mib: 0, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, tor_group: None, recycle: false,
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
@@ -651,7 +651,7 @@ mod tests {
     #[test]
     fn memory_follows_the_sessions() {
         let dir = std::env::temp_dir().join(format!("gvpoold-memory-{}", std::process::id())); // stands for a cgroup
-        let o = Opts::parse(["--screen", "800x600", "--no-memory-limit", "--cgroup", dir.to_str().unwrap()].map(String::from).into_iter());
+        let o = Opts::parse(["--screen", "800x600", "--no-memory-limit", "--waiting-mib", "600", "--cgroup", dir.to_str().unwrap()].map(String::from).into_iter());
         std::fs::remove_dir_all(&dir).unwrap();
         let o = o.unwrap();
         let mut c = Count::default();

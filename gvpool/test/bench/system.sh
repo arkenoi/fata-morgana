@@ -36,6 +36,7 @@ i=0; until journalctl -u gvpool.service -o cat | grep -qE "session 1 ready|does 
 check "gvpoold and a session run" sh -c 'systemctl is-active gvpool.service && journalctl -u gvpool.service -o cat | grep "session 1 ready"'
 check "the system is a snapshot over the read-only disk" grep -q '^/dev/mapper/dmroot / ext4 rw' /proc/mounts
 check "swap" grep -q xvdc1 /proc/swaps
+check "a waiting browser is compressed, in memory" sh -c '! journalctl -u gvpool.service -o cat | grep "memory is not compressed" && for i in $(seq 60); do [ "$(cat /sys/fs/cgroup/system.slice/gvpool.service/session-1/memory.zswap.current)" -lt 20000000 ] || break; sleep 1; done && cat /proc/swaps && [ "$(cat /sys/fs/cgroup/system.slice/gvpool.service/session-1/memory.zswap.current)" -ge 20000000 ] && [ "$(du -k /run/gvpool-swap | cut -f1)" -lt 100 ]'
 check "a file can be written" sh -c 'echo x > /usr/x && sync && grep x /usr/x'
 g=/sys/fs/cgroup/system.slice/gvpool.service/probe
 mkdir $g

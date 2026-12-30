@@ -103,10 +103,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # the same browser in the same place, told of different amounts of memory
-          - { what: six, set: a, options: '--told-mib 2600|--told-mib 1000|--told-mib 1400|--told-mib 1800' }
-          - { what: six, set: b, options: '--told-mib 1400|--told-mib 1800|--told-mib 2600|--told-mib 1000' }
-          - { what: six, set: c, options: '--told-mib 1000|--told-mib 2600|--told-mib 1800|--told-mib 1400' }
+          # as gvpool-start does it, for a limit of 1200
+          - { what: tabs, set: new, options: '--compress --told-mib 1000' }
+          - { what: limit, set: new, options: '--compress --told-mib 1000' }
+          - { what: windows, set: new, options: '--compress --told-mib 1000' }
+          - { what: files, set: new, options: '--compress --told-mib 1000' }
+          - { what: start, set: new, options: '--compress --told-mib 1000' }
+          # where the kernel cannot compress
+          - { what: files, set: plain, options: '--told-mib 1000' }
+          - { what: limit, set: plain, options: '--told-mib 1000' }
     name: measure (${{ matrix.what }}, ${{ matrix.set }})
     steps:
       - uses: actions/checkout@v4
@@ -123,12 +128,7 @@ jobs:
           chmod o+x ~ ~/out ~/out/gvp ~/out/qtb
           sudo swapoff -a
           if [[ '${{ matrix.options }}' == *--compress* ]]; then
-            # a swap device that nothing is ever written to: 4 GiB, all of it a hole
-            sudo mkdir /swp; sudo mount -t tmpfs -o size=100% none /swp; sudo truncate -s 4G /swp/a; sudo chmod 600 /swp/a
-            l=$(sudo losetup -f --show /swp/a); sudo mkswap -q $l; sudo swapon $l
-            echo lz4 | sudo tee /sys/module/zswap/parameters/compressor || true
-            echo 60 | sudo tee /sys/module/zswap/parameters/max_pool_percent
-            echo Y | sudo tee /sys/module/zswap/parameters/enabled
+            sudo gvpool/backend/qubes/gvpool-swap
             grep . /sys/module/zswap/parameters/*
           fi
           free -m; uname -r; grep . /sys/kernel/mm/transparent_hugepage/{enabled,shmem_enabled}
@@ -147,5 +147,5 @@ jobs:
         run: |
           cd ~/shots; sudo chown -R "$USER" .; ls -l
           montage *.png -resize 460x -tile 4x -geometry +3+3 -quality 45 all.jpg && { echo BEGIN-J; base64 -w 200 all.jpg; echo END-J; }
-          [ ! -e /swp/a ] || { grep . /proc/swaps; sudo du -k /swp/a; }
+          [ ! -e /run/gvpool-swap ] || { grep . /proc/swaps; sudo du -k /run/gvpool-swap; }
           echo BEGIN-S; xz -9c samples.jsonl | base64 -w 200; echo END-S

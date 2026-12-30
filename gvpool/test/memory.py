@@ -5,7 +5,7 @@ usage: memory.py SOCKET GRANTS-DIR DAEMON-LOG GROUP OUT-DIR WHAT
 
 WHAT  tabs      one window: 1 to 10 tabs of SITES, scrolled; left alone; closed one after the other
       windows   three windows with three tabs each, then closed
-      files     downloads and files copied in
+      files     downloads, files copied out and in, and one that is too large
       six       one window: 6 tabs, and what the processor has to do then
       limit     tabs until the browser is ended or 30 are open
       start     how long a waiting browser takes to show itself and a page
@@ -25,7 +25,7 @@ import threading
 import time
 
 from browsing import Browser
-from fakeproxy import SHMIMAGE, CLOSE, IN_ACK, IN_BEGIN, IN_DATA, IN_REPLY, Closed
+from fakeproxy import SHMIMAGE, CLOSE, IN_ACK, IN_BEGIN, IN_DATA, IN_REPLY, OUT_ACK, OUT_BEGIN, OUT_DATA, OUT_REPLY, Closed
 from keys import CTRL, KEYS, type_text
 
 sock, grants, log, group, out, what = sys.argv[1:7]
@@ -238,6 +238,20 @@ def copy_in(p, name, mib):
             return struct.unpack("<I", m[1][:4])[0]
 
 
+def copy_out(p):
+    """the only line of the panel: "Send to qube..." """
+    p.click(p.size[0] - 125, p.size[1] - 13)
+    p.wait(OUT_BEGIN, 5)
+    n, end = 0, b""
+    while end != bytes(32):
+        d = p.wait(OUT_DATA, 10)
+        n, end = n + len(d), (end + d)[-32:]
+        p.words(OUT_ACK, len(d))
+    p.send(OUT_REPLY, bytes(16))        # not the right checksum: the file stays in the panel
+    p.send(OUT_REPLY)
+    return n / 1048576
+
+
 def tabs():
     w = Window(1001)
     show("window open", w.group)
@@ -316,11 +330,15 @@ def files():
     for url in SITES[:3]:
         w.open(url)
     show("3 tabs", w.group)
-    for mib in (10, 100):
+    for mib in (100, 10):
         w.download(mib)
         w.rest(3 + mib / 30)
         w.shot(f"download{mib}")
         show(f"after a download of {mib} MiB", w.group)
+        if mib == 100:
+            t = time.monotonic()
+            print(f"  copied out: {copy_out(w):.0f} MiB in {time.monotonic() - t:.1f} s")
+            show("after it was copied out", w.group)
     t = time.monotonic()
     print("  copied in, error", copy_in(w, b"in.bin", 200), f"{time.monotonic() - t:.1f} s")
     w.rest(3)
@@ -334,6 +352,11 @@ def files():
             w.rest(4)
             w.shot(f"huge{i}")
             show("a download of 1500 MiB", w.group)
+            print(f"  title {w.title!r}", flush=True)
+        w.key(9)
+        w.open(SITES[3])
+        w.shot("after-huge")
+        show("a page after that", w.group)
     except (Closed, OSError) as e:
         print("  THE BROWSER WAS ENDED", type(e).__name__)
 
@@ -345,6 +368,7 @@ def limit():
         for n, url in enumerate(SITES + MORE, 1):
             w.open(url, scroll=4)
             show(f"{n} tabs", w.group)
+            print(f"  title {w.title!r}", flush=True)
             if n % 5 == 0:
                 w.shot(f"tab{n}")
         w.rest(20)
