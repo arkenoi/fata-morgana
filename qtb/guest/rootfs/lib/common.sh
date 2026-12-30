@@ -259,11 +259,13 @@ MEMORY_RUN=(--socks canned --page "$MEMORY_PAGE" --idle 12
 
 # tbrun LABEL OUTDIR [tbrun.py options]: one browser run with the harness.
 # The harness compiles the X watcher of docs/tb-probe on first use (gcc,
-# Xlib headers) and shows the browser on an Xvfb it starts.
+# Xlib headers; or takes it from $QTB_X_HELPERS) and shows the browser on an
+# Xvfb it starts.
 tbrun() {
     local label=$1 out=$2
     shift 2
-    need_tools python3 Xvfb gcc
+    need_tools python3 Xvfb
+    [ -n "${QTB_X_HELPERS:-}" ] || need_tools gcc
     python3 "$ROOTFS_SRC/tools/tbrun.py" --label "$label" --out "$out" "$@"
 }
 

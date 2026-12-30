@@ -8,6 +8,12 @@ if [ "${1-}" = --yes ]; then YES=1; shift; fi
 [ $# = 0 ] || die "usage: uninstall.sh [--yes]"
 command -v qvm-prefs > /dev/null || die "this is not dom0 of Qubes OS"
 stop_all
+read -r -a OPTIONS < <(qvm-features "$BACKEND" gvpool-options 2> /dev/null; echo) || true
+for ((i = 0; i + 1 < ${#OPTIONS[@]}; i++)); do
+    if [ "${OPTIONS[i]}" = --template ] && qvm-features "${OPTIONS[i + 1]}" vm-config.gvp-protocol > /dev/null 2>&1; then
+        run qvm-features --unset "${OPTIONS[i + 1]}" vm-config.gvp-protocol
+    fi
+done
 remove_old
 for q in "$GUI" "$BACKEND" "$DVM"; do
     if exists "$q" && managed "$q"; then run qvm-remove --force "$q"; fi

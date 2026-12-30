@@ -34,6 +34,10 @@
 #   --older            go back to a release older than the installed one
 #   --yes              close browsers that are open without asking
 #
+# From the package fata-morgana-dom0 this is the command fata-morgana-setup. It is
+# needed once, and again to change options; for new versions gvpool-manager
+# runs it, when no browser is open.
+#
 # Run as the normal user; sudo is used for files outside of the home
 # directory. It can be repeated: qubes are set to what is asked for, and
 # everything runs with it after the next start of the qubes. It never touches
@@ -41,11 +45,12 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0 KEEP_GUARDS=0 OLDER=0 SMALL=0 OPTIONS=()
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0 KEEP_GUARDS=0 OLDER=0 SMALL=0 PACKAGES=0 OPTIONS=()
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
         --older) OLDER=1; shift; continue ;;
+        --from-manager) FROM_MANAGER=1; shift; continue ;;    # which goes on after this
         --small-kernel) SMALL=1 OPTIONS+=("$1"); shift; continue ;;
         --keep-guards) KEEP_GUARDS=1 OPTIONS+=("$1"); shift; continue ;;
         --tor-control) TOR_CONTROL=1 OPTIONS+=("$1"); shift; continue ;;
@@ -125,7 +130,10 @@ done
 RELEASE=''
 if [ -e "$HERE/RELEASE" ]; then
     RELEASE=$(sed -n 's/^number //p; s/^browser //p; s/^built //p' "$HERE/RELEASE" | paste -sd ' ')
-    read -r HAVE _ < <(qvm-features "$BACKEND" gvpool-release 2> /dev/null; echo) || true
+    # Of packages, this one has only the part for dom0; what the template has, gvpool-manager finds out.
+    if [ -e "$HERE/PACKAGED" ]; then PACKAGES=1; fi
+    HAVE=$(qvm-features "$BACKEND" gvpool-packages 2> /dev/null) ||
+        read -r HAVE _ < <(qvm-features "$BACKEND" gvpool-release 2> /dev/null; echo) || true
     if [ "$OLDER" = 0 ] && [ "${RELEASE%% *}" -lt "${HAVE:-0}" ]; then
         die "a newer release is installed ($HAVE, this is ${RELEASE%% *}); with --older this one takes its place"
     fi
@@ -260,7 +268,18 @@ set_feature "$BACKEND" vm-config.gvp-waiting-mib "$WAITING_MIB"  # less than tha
 set_feature "$BACKEND" vm-config.gvp-tor-control "$TOR_CONTROL"
 # for gvpool-update, and for gvpool-manager, which looks at the age
 set_feature "$BACKEND" gvpool-options "${OPTIONS[*]}"
-if [ -n "$RELEASE" ]; then set_feature "$BACKEND" gvpool-release "$RELEASE"; else unset_feature "$BACKEND" gvpool-release; fi
+if [ "$PACKAGES" = 1 ]; then
+    set_feature "$BACKEND" gvpool-packages "${RELEASE%% *}"
+    # Until gvpool-manager has asked the template, the browser counts as being of today.
+    qvm-features "$BACKEND" gvpool-release > /dev/null 2>&1 || run qvm-features "$BACKEND" gvpool-release "${RELEASE% *} $(date +%F)"
+    set_feature "$TEMPLATE" vm-config.gvp-protocol "$(cat "$HERE/PROTOCOL")"
+else
+    if [ -n "$RELEASE" ]; then set_feature "$BACKEND" gvpool-release "$RELEASE"; else unset_feature "$BACKEND" gvpool-release; fi
+    unset_feature "$TEMPLATE" vm-config.gvp-protocol
+    for f in gvpool-packages gvpool-state gvpool-protocol gvpool-looked; do unset_feature "$BACKEND" "$f"; done
+fi
+# Qubes Update shall not restart it, and close browsers with it: gvpool-manager does, when none is open
+set_feature "$BACKEND" restart-after-update ''
 for f in gvpool-urgent gvpool-anyway prohibit-start; do unset_feature "$BACKEND" "$f"; done
 
 if [ -n "$MAKE_TOR" ]; then
@@ -280,6 +299,7 @@ if [ -n "$MAKE_TOR" ]; then
     set_pref "$MAKE_TOR" netvm "$TOR_NET"
     set_feature "$MAKE_TOR" gui ''
     set_feature "$MAKE_TOR" internal 1
+    set_feature "$MAKE_TOR" restart-after-update ''
     qvm-tags "$MAKE_TOR" list "$TOR" > /dev/null 2>&1 || run qvm-tags "$MAKE_TOR" add "$TOR"
     if [ "$OWN_TOR" = 1 ]; then set_pref "$MAKE_TOR" template_for_dispvms True
     else
@@ -324,11 +344,14 @@ if [ "$PRELOAD" -gt 0 ]; then set_feature "$GUI" preload-dispvm-max "$PRELOAD"; 
 
 put "$HERE/gvpool-manager.desktop" "$AUTOSTART" 0644
 echo "Done. In the menu there is now $GUI with two entries, Tor Browser and Tor Browser (Safer)."
-if [ -n "$RELEASE" ] && ! qvm-features "$BACKEND" gvpool-from > /dev/null 2>&1; then
+if [ "$PACKAGES" = 1 ]; then echo "New versions come with Qubes Update."
+elif [ -n "$RELEASE" ] && ! qvm-features "$BACKEND" gvpool-from > /dev/null 2>&1; then
     echo "For updates with one command, say where you build: gvpool-update --from QUBE DIR"
 fi
-echo "gvpool-manager starts with your next login; to start it now:"
-echo "  (systemd-cat -t gvpool-manager gvpool-manager &)"
+if [ -z "$FROM_MANAGER" ]; then
+    echo "gvpool-manager starts with your next login; to start it now:"
+    echo "  (systemd-cat -t gvpool-manager gvpool-manager &)"
+fi
 OLD=$(old_versions)
 if [ -n "$OLD" ]; then
     echo

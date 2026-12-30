@@ -89,7 +89,7 @@ class Qubesd:
         self.event(name, "property-reset:xid", name="xid")
         self.event(name, "domain-spawn")
         await asyncio.sleep(self.boot_time)
-        vm["state"] = "Running"
+        vm["state"], vm["outdated"] = "Running", False
         self.event(name, "domain-start", start_guid=True)
 
     async def _stop(self, names):
@@ -137,6 +137,13 @@ class Qubesd:
                 raise Fault("not running")
             await self._stop([dest])
             return ""
+        if method == "admin.vm.Shutdown":
+            await self._stop([dest])
+            return ""
+        if method == "admin.vm.volume.List":
+            return "root\nprivate\n"
+        if method == "admin.vm.volume.Info":
+            return f"pool=vm-pool\nvid=vm-{dest}-{arg}\nis_outdated={arg == 'root' and vm['state'] == 'Running' and bool(vm.get('outdated'))}\n"
         if method.startswith("admin.vm.Create."):
             made = dict(f.split("=", 1) for f in text.split())
             if made["name"] in self.vms:
