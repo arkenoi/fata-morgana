@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 4479c2bd862533b63889fba25164dfaa61d543d2
+  GVPOOL: 0f2d096da8af0fff59e08c7d4799769e87ad34bd
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -38,17 +38,18 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 \
-            zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools
+            zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools \
+            clang lld llvm flex bison bc lz4 libelf-dev libssl-dev
           sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
           sudo curl -fsSL -o /usr/local/bin/opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux
           sudo chmod 755 /usr/local/bin/opam
           (cd backend && cargo test --locked)
-          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
-          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,HOME env PATH="$PATH" ./build.sh
+          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen LINUX_TARBALL=$(ls ~/out/qtb/linux-*.tar.xz)
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,LINUX_TARBALL,HOME env PATH="$PATH" ./build.sh
           mkdir -p ~/out/gvp
-          sudo mv $GVP_BUILD/{cargo,gvisor,layer,root.erofs,gvp-proxy.xen,dist} ~/out/gvp/
+          sudo mv $GVP_BUILD/{cargo,gvisor,layer,root.erofs,gvp-proxy.xen,vmlinuz,dist} ~/out/gvp/
           sudo chown -R "$USER" ~/out
-          cat ~/out/gvp/dist/SHA256SUMS; ls -l ~/out/gvp/dist
+          cat ~/out/gvp/dist/{SHA256SUMS,release.txt}; ls -l ~/out/gvp/dist
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@v4
         with: { name: bundles, path: ~/out/gvp/dist, retention-days: 1, compression-level: 0 }
