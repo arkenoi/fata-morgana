@@ -232,4 +232,7 @@ almost no CPU time for several intervals.
   agent from Qubes 4.2 speaks 3, which is the same on data connections, and a
   newer one would go on with 4. The patch also exposes the peer's domain id.
   And what that qube does wrong (its first message, a message's length, a short
-  exit code) fails or ends the call and not the unikernel.
+  exit code) fails or ends the call and not the unikernel. The same holds for a
+  qube that calls here, which is one that copies a file in: an error at the
+  close of its call, which it can cause with what it writes into the call's
+  shared page, ends that call only.
