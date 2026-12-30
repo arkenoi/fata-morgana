@@ -18,9 +18,11 @@ jobs:
       - run: |
           mkdir ~/i ~/o; sudo mount -o loop,ro ~/out/qtb/qtb-root.img ~/i
           B=~/i/opt/tor-browser/Browser; sudo ls -la $B/TorBrowser/Data/Browser $B/TorBrowser/Data/Browser/profile.default 2>&1 | head -60
-          sudo find $B/TorBrowser/Data -name "*.js" -exec sh -c 'echo "=== $1"; cat "$1"' _ {} \; | cut -c1-200 | head -150
+          true
           cat ~/i/etc/qtb/browser.cmd ~/i/etc/qtb/browser.env
           cd ~/o; for f in $B/omni.ja $B/browser/omni.ja; do sudo cp $f x.zip; sudo chmod 644 x.zip; d=$(basename $(dirname $f)); python3 -c "import zipfile,sys; zipfile.ZipFile('x.zip').extractall('$d')" || unzip -qo x.zip -d $d || true; done
-          echo "== level"; f=$(find . -name "SecurityLevel.sys.mjs"); cat $f | head -420
-          echo "== onions"; grep -rn "prioritizeonions" . | cut -c1-240 | head
-          echo "== newnym"; grep -rln "newnym\|NEWNYM" . | head; f=$(find . -path "*newidentity*" -name "*.js*" | head -3); echo "$f"; cat $f | head -560
+          echo "== parent"; cat $(find . -name "OnionLocationParent.sys.mjs") | cut -c1-200
+          echo "== child"; cat $(find . -name "OnionLocationChild.sys.mjs") | cut -c1-200
+          echo "== prefs"; grep -rhn "onion" --include=firefox.js --include=*.js --include=*.inc . | grep "pref(" | cut -c1-200 | sort -u | head -60
+          echo "== settings"; grep -rn -i "onion" --include=*preferences* --include=privacy* --include=*connection* . | cut -c1-220 | head -80
+          echo "== strings"; grep -rn -i "onion" --include=*.ftl . | cut -c1-260 | head -150
