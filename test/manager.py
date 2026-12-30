@@ -6,6 +6,7 @@ PYTHONPATH must lead to qubesadmin (qubes-core-admin-client), xcffib, Xlib.
 """
 import asyncio
 import contextlib
+import datetime
 import importlib.machinery
 import importlib.util
 import os
@@ -350,6 +351,65 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         # nothing but the exact form is taken from the tor qube
         for text in ready(a).replace("guards=", "guards=--x,"), ready(a.lower()), "ready guards=" + a, "":
             self.assertIsNone(gm.Guards.ANSWER.match(text), text)
+
+    def test_age(self):
+        self.assertEqual(gm.verdict(1000, 1000), (True, None))
+        self.assertEqual(gm.verdict(1034, 1000), (True, None))
+        self.assertEqual(gm.verdict(1035, 1000), (True, 35))
+        self.assertEqual(gm.verdict(1070, 1000), (False, 0))
+        # an urgent one is waiting since day 1010
+        self.assertEqual(gm.verdict(1010, 1000, 1010), (True, 3))
+        self.assertEqual(gm.verdict(1013, 1000, 1010), (False, 0))
+        self.assertEqual(gm.verdict(1013, 1000, 1010, 1020), (True, 7))
+        self.assertEqual(gm.verdict(1100, 1000, None, 1100), (False, 0))
+
+    async def test_an_old_release_is_not_started(self):
+        features = self.qubesd.vms["gvp-backend"]["features"]
+        features["gvpool-release"] = "2026010112 16.0.4 2026-01-01"
+        today, newer = [datetime.date(2026, 1, 20).toordinal()], [""]
+        app = qubesadmin.app.QubesLocal()
+        said = []
+        windows = [1]
+        age = gm.Age(app.domains["gvp-backend"], lambda: windows[0], tell=said.append, newer=lambda: newer[0], today=lambda: today[0])
+        update = lambda: asyncio.get_running_loop().run_in_executor(None, age.update)
+        self.assertTrue(await update())
+        self.assertEqual(said, [])
+        newer[0] = "2026012012 16.0.5 0\n"
+        self.assertTrue(await update())
+        self.assertTrue(await update())
+        self.assertEqual(len(said), 1)                      # once a day
+        self.assertIn("16.0.5 is ready", said[0])
+        today[0], newer[0] = datetime.date(2026, 2, 10).toordinal(), ""
+        self.assertTrue(await update())
+        self.assertIn("40 days old", said[1])
+        self.assertNotIn("prohibit-start", features)
+        newer[0] = "2026021012 16.0.6 1\n"
+        self.assertTrue(await update())
+        self.assertEqual(features["gvpool-urgent"], "2026-02-10")
+        today[0] += 3
+        self.assertFalse(await update())
+        self.assertIn("too old", features["prohibit-start"])
+        self.assertIn("does not start any more", said[2])
+        # a browser that is open stays; the one that waits does not come back
+        self.start_manager()
+        self.manager.age.newer, self.manager.age.today, self.manager.age.tell = age.newer, age.today, said.append
+        await self.until(lambda: "admin.vm.List" in [m for m, *_ in self.calls])
+        await asyncio.sleep(0.5)
+        self.assertEqual((self.state(), self.starts()), ("Halted", []))
+        await self.stop_manager()
+        features["gvpool-anyway"] = "2026-02-20"
+        self.start_manager()
+        self.manager.age.newer, self.manager.age.today, self.manager.age.tell = age.newer, age.today, said.append
+        await self.runs(1)
+        self.assertNotIn("prohibit-start", features)
+        # it runs without a window when its time is over
+        await self.stop_manager()
+        today[0] += 30
+        self.start_manager()
+        self.manager.age.newer, self.manager.age.today, self.manager.age.tell = age.newer, age.today, said.append
+        await self.until(lambda: self.state() == "Halted")
+        await asyncio.sleep(0.5)
+        self.assertEqual(self.starts(), ["gvp-backend"])
 
     def test_screen_size(self):
         self.assertEqual(gm.screen_size(["1920 1080 0 0 1 1", "1080 1920 1920 0 1 1"]), (3000, 1920))

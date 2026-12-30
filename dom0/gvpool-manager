@@ -18,6 +18,9 @@ It also keeps the entry guards. A tor qube with the unikernel has nothing to
 write on, and would choose a new guard at each start. It names those it uses;
 they are written down here and given to it at its next start (class Guards).
 
+And it looks at the age of what is installed. A browser that is not updated is
+the easiest way in, so an old one is not started any more (class Age).
+
 Nothing depends on this program: without it the first browser that is wanted
 starts the backend (by dom0's qrexec policy) and takes longer to come, and the
 backend stays as small as it was started.
@@ -63,6 +66,14 @@ GUARD_DAYS = (90, 120)      # a guard is used for so long
 GUARD_UNUSED = 7            # after so many days without use another may replace it
 GUARDS_DELAY = 60           # a new tor knows its guards after this
 GUARDS_EVERY = 3600
+# A new Tor Browser comes about every four weeks. Days since the build of the
+# installed release: from the first on there is a message each day, from the
+# second on the backend is not started. An urgent release that waits in the
+# build qube leaves the old one so many days.
+AGE_WARN, AGE_STOP, AGE_URGENT = 35, 70, 3
+AGE_EVERY = 6 * 3600
+UPDATE = "/usr/local/bin/gvpool-update"
+PROHIBIT = "prohibit-start"     # a feature that Qubes itself obeys
 # What the backend's kernel sees is this much less than what qmemman sets.
 QMEMMAN_OFFSET = 16
 
@@ -313,6 +324,78 @@ class Guards:
                 log.warning("the guards could not be written down: %r", e)
 
 
+def verdict(today, built, urgent=None, anyway=None):
+    """Days as numbers. (may it be used, days that are left if it is old)"""
+    end = built + AGE_STOP
+    if urgent is not None:
+        end = min(end, urgent + AGE_URGENT)
+    warn = today >= built + AGE_WARN or urgent is not None
+    if anyway is not None:
+        end = max(end, anyway)
+    return today < end, max(0, end - today) if warn else None
+
+
+class Age:
+    """Says when the installed release is old, and in the end takes it out of
+    use. install.sh and `gvpool-update --anyway` bring it back."""
+
+    def __init__(self, vm, windows, tell=notify, newer=None, today=lambda: datetime.date.today().toordinal()):
+        self.vm, self.windows, self.tell, self.today = vm, windows, tell, today
+        self.newer = newer or self.ask
+        self.usable = asyncio.Event()
+        self.told = None
+
+    @staticmethod
+    def ask():
+        """"NUMBER BROWSER URGENT" of a newer release in the build qube, if that runs"""
+        return subprocess.run([UPDATE, "--check"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=False).stdout.decode("ascii", "replace")
+
+    def day(self, name):
+        text = self.vm.features.get(name) or ""
+        return datetime.date.fromisoformat(text).toordinal() if text else None
+
+    def update(self):
+        """May the backend run?"""
+        release = (self.vm.features.get("gvpool-release") or "").split()
+        if len(release) != 3:
+            return True             # a bundle without a date
+        today, browser = self.today(), release[1]
+        built = datetime.date.fromisoformat(release[2]).toordinal()
+        new = self.newer().split()
+        if len(new) == 3 and new[2] == "1" and not self.vm.features.get("gvpool-urgent"):
+            self.vm.features["gvpool-urgent"] = datetime.date.fromordinal(today).isoformat()
+        usable, left = verdict(today, built, self.day("gvpool-urgent"), self.day("gvpool-anyway"))
+        if not usable:
+            self.vm.features[PROHIBIT] = f"This Tor Browser ({browser}) is too old to be safe. In dom0: gvpool-update"
+        elif "Tor Browser" in (self.vm.features.get(PROHIBIT) or ""):
+            del self.vm.features[PROHIBIT]
+        if (left is not None or len(new) == 3) and self.told != today:
+            what = f"Tor Browser {new[1]} is ready. To install it, run in dom0: gvpool-update" if len(new) == 3 else "Build a new release, then run in dom0: gvpool-update"
+            if not usable:
+                what += f"\nTor Browser {browser} is too old and does not start any more. To use it all the same for a week: gvpool-update --anyway 7"
+            elif left is not None:
+                what += f"\nTor Browser {browser} is {today - built} days old here. It stops working in {left} days."
+            self.tell(what)
+            self.told = today
+        return usable
+
+    async def follow(self):
+        while True:
+            try:
+                usable = await asyncio.get_running_loop().run_in_executor(None, self.update)
+                if usable:
+                    self.usable.set()
+                else:
+                    self.usable.clear()
+                    # open browsers stay; one that only waits goes
+                    if self.vm.get_power_state() == "Running" and not self.windows():
+                        await asyncio.get_running_loop().run_in_executor(None, self.vm.kill)
+            except (qubesadmin.exc.QubesException, subprocess.SubprocessError, OSError, ValueError) as e:
+                log.warning("the age of the release is not known: %r", e)
+                self.usable.set()
+            await asyncio.sleep(AGE_EVERY)
+
+
 class Manager:
     """qubesadmin keeps the power state it learned from qubesd's events, so
     this waits for the same events: the state is right when a handler runs,
@@ -326,6 +409,7 @@ class Manager:
         self.memory = Memory(app, self.vm)
         self.guards = Guards(app, self.memory.get)
         self.guards.look.set()
+        self.age = Age(self.vm, self.memory.windows)
 
     def on_event(self, vm, _event, **_kwargs):
         """`vm`: None after a (re)connection to qubesd, when it may differ"""
@@ -347,6 +431,7 @@ class Manager:
     async def keep_running(self):
         delay = 0
         while True:
+            await self.age.usable.wait()
             begin = time.monotonic()
             try:
                 self.stopped.clear()
@@ -375,7 +460,7 @@ class Manager:
         for name in ("domain-spawn", "domain-start", "property-reset:is_preload", "domain-shutdown", "domain-delete", "connection-established"):
             events.add_handler(name, self.on_window)
         tasks = [asyncio.ensure_future(events.listen_for_events()), asyncio.ensure_future(self.keep_running()),
-                 asyncio.ensure_future(self.guards.follow())]
+                 asyncio.ensure_future(self.guards.follow()), asyncio.ensure_future(self.age.follow())]
         stop = asyncio.Event()
         for s in (signal.SIGINT, signal.SIGTERM):
             asyncio.get_running_loop().add_signal_handler(s, stop.set)

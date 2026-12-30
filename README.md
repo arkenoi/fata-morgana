@@ -233,8 +233,24 @@ GUI daemon, the backend's kernel. Update those first.
 dom0, `/var/log/xen/console/guest-disp1234.log` for a proxy or a tor qube, and
 in the backend `journalctl -u gvpool`.
 
-**Updates.** Tor Browser does not update itself here: build new bundles, run
-`install.sh` in the template and shut the template and the backend down. A
+**Updates.** Tor Browser does not update itself here. Build new bundles, then
+in dom0:
+
+    gvpool-update --from BUILD DIR    # once: DIR in the qube BUILD has the bundles
+    gvpool-update                     # installs both parts, with the options of the last time
+
+dom0 reads a list of fixed form from BUILD (`dist/release.txt`), takes only a
+release that is newer than the installed one, and passes the browser's archive
+on to the template without looking into it. `--key FILE` makes it ask for a
+signature as well (`RELEASE_KEY` in `build.sh`). `gvpool-manager` looks at the
+age, too: 35 days after the build it reminds you every day, and after 70 days
+the backend is not started any more, because an old browser is the easiest way
+in. A release built with `URGENT=1`, which waits in BUILD while that qube runs,
+leaves the old one three days. `gvpool-update --anyway 7` allows an old one for
+a week. Browsers that are open are never closed for this.
+
+By hand: run `install.sh` in the template, shut it down, and run the one for
+dom0. Both parts have to be of the same release. A
 new browser may need a system call that the old one did not: before building,
 run `test/syscalls.sh everyday`, which names those that are missing from
 `backend/daemon/src/syscalls.txt`. The backend's kernel comes from dom0;

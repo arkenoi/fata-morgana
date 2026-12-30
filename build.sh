@@ -10,6 +10,10 @@
 # With TOR_KERNEL=FILE, qubes-mirage-tor's qubes-tor.xen (it must have
 # qtb.SocksMux), the bundle for dom0 can bring a tor qube of its own.
 #
+# URGENT=1 marks a release that closes a hole which is in use already: dom0
+# then takes the old one out of use after three days. RELEASE_KEY=FILE signs it
+# (openssl genpkey -algorithm ed25519); see dom0/gvpool-update.
+#
 # It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs-utils,
 # zstd (for gVisor's archive), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
 set -euo pipefail
@@ -109,8 +113,10 @@ step_root() {
     trap 'umount "$B/image"' EXIT
     cp -a "$m/home/user" "$l/gvp/private/home"
     cp -a "$m/opt/tor-browser/Browser/TorBrowser/Data" "$l/gvp/private/data"
+    sed -n 's/^.*"version" *: *"\([0-9][0-9a-z.]*\)".*$/\1/p' "$m/opt/tor-browser/Browser/tbb_version.json" > "$B/browser-version"
     umount "$m"
     trap - EXIT
+    [ -s "$B/browser-version" ] || { echo "$QTB_IMAGE: the browser does not tell its version" >&2; return 1; }
     # The home page searches through the search engine's .onion site, which
     # its button Onionize changes; and no compiler for scripts in the process
     # that has the browser's own rights.
@@ -152,10 +158,18 @@ step_dist() {
         install -D -m 0644 "$TOR_KERNEL" "$w/dom0/vm-kernels/gvp-tor/vmlinuz"
     fi
     cp "$HERE"/dom0/* "$w/dom0/"
+    printf 'fata-morgana 1\nnumber %s\nbrowser %s\nbuilt %s\nurgent %s\n' "$(date -u +%Y%m%d%H)" "$(cat "$B/browser-version")" "$(date -u +%F)" "${URGENT:-0}" > "$w/dom0/RELEASE"
     # shellcheck disable=SC2094
     (cd "$w/dom0" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
     tar -C "$w" --owner=0 --group=0 --transform 's,^dom0,gvpool-dom0,' -czf "$d/gvpool-dom0.tar.gz" dom0
     (cd "$d" && sha256sum gvpool-*.tar.* | tee SHA256SUMS)
+    # what dom0's gvpool-update reads
+    {
+        cat "$w/dom0/RELEASE"
+        for n in dom0 backend; do echo "$n $(sha256sum < "$d/gvpool-$n.tar.gz" | cut -d' ' -f1) $(stat -c %s "$d/gvpool-$n.tar.gz")"; done
+    } > "$d/release.txt"
+    rm -f "$d/release.txt.sig"
+    [ -z "${RELEASE_KEY:-}" ] || openssl pkeyutl -sign -rawin -inkey "$RELEASE_KEY" -in "$d/release.txt" -out "$d/release.txt.sig"
 }
 
 ALL=(backend proxy gvisor root dist)

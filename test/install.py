@@ -6,6 +6,7 @@ PYTHONPATH must lead to qubesadmin (qubes-core-admin-client), xcffib, Xlib
 and qrexec (qubes-core-qrexec).
 """
 import copy
+import hashlib
 import os
 import pathlib
 import re
@@ -74,10 +75,11 @@ class InstallTest(unittest.TestCase):
         self.program("rpm", f"#!/bin/sh\ncase $* in *xen-hypervisor) [ -n '{xen}' ] && echo {xen} {installed} ;; *qubes-gui-daemon) echo {gui} ;; *) exit 1 ;; esac\n")
         self.q.defaults["kernel"] = ("str", kernel)
 
-    def script(self, name, *args, fails=False, answer=""):
+    def script(self, name, *args, fails=False, answer="", talks=False):
         r = subprocess.run([self.bundle / name, *args], env=self.env, input=answer, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode != 0, fails, r.stdout + r.stderr)
-        self.assertEqual(fails, bool(r.stderr), r.stderr)
+        if not talks:
+            self.assertEqual(fails, bool(r.stderr), r.stderr)
         return r.stdout + r.stderr
 
     def changes(self):
@@ -112,7 +114,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1236", "4220"])
         self.assertEqual(backend["features"], {
             "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
-            "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "600", "vm-config.gvp-tor-control": "0"})
+            "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "600", "vm-config.gvp-tor-control": "0",
+            "gvpool-options": " ".join(ARGS)})
 
         # the one qube that is in the menu
         self.assertEqual(self.settings("fata-morgana", "template", "template_for_dispvms", "kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus"),
@@ -126,7 +129,7 @@ class InstallTest(unittest.TestCase):
         menu = pathlib.Path(self.tmp.name, "menu")
         self.assertEqual(menu.read_text(), "sync gvp-template\n--update --force fata-morgana\n")
         files = self.files()
-        self.assertEqual(len(files), 5, files)
+        self.assertEqual(len(files), 6, files)
         self.assertIn("etc/qubes/policy.d/31-gvpool.policy", files)
         self.assertEqual(self.policy().count("allow target=sys-whonix"), 2)
         self.assertIn("allow target=sys-whonix autostart=no", self.policy())
@@ -285,6 +288,92 @@ class InstallTest(unittest.TestCase):
         self.script("uninstall.sh")
         self.assertEqual(set(self.q.vms), before | {"fw-net"})
         self.assertEqual(self.files(), [])
+
+    def release(self, number, browser="16.0.5", urgent=0, sign=None):
+        """puts a release into the directory `dist` of the build qube"""
+        t = pathlib.Path(self.tmp.name)
+        dist, new = t / "dist", t / "new"
+        shutil.rmtree(new, ignore_errors=True)
+        dist.mkdir(exist_ok=True)
+        text = f"fata-morgana 1\nnumber {number}\nbrowser {browser}\nbuilt 2026-12-30\nurgent {urgent}\n"
+        shutil.copytree(self.bundle, new / "gvpool-dom0")
+        (new / "gvpool-dom0/RELEASE").write_text(text)
+        subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=new / "gvpool-dom0", check=True)
+        (new / "gvpool-backend").mkdir()
+        (new / "gvpool-backend/install.sh").write_text(f"echo {number} >> {t}/template\n")
+        for part in "dom0", "backend":
+            f = dist / f"gvpool-{part}.tar.gz"
+            subprocess.run(["tar", "-C", new, "-czf", f, f"gvpool-{part}"], check=True)
+            text += f"{part} {hashlib.sha256(f.read_bytes()).hexdigest()} {f.stat().st_size}\n"
+        (dist / "release.txt").write_text(text)
+        if sign:
+            subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", sign, "-in", dist / "release.txt", "-out", dist / "release.txt.sig"], check=True)
+        return dist
+
+    def test_update(self):
+        t = pathlib.Path(self.tmp.name)
+        self.q.add("builder", klass="AppVM", state="Running")
+        self.program("qvm-run", f"#!/bin/sh\necho \"$*\" >> {t}/runs\nfor c; do :; done\nexec sh -c \"$c\"\n")
+        self.program("systemd-cat", f"#!/bin/sh\necho \"$*\" >> {t}/started\n")
+        self.script("install.sh", *ARGS, "--sessions", "2")
+        features = self.q.vms["gvp-backend"]["features"]
+        update = self.root / "usr/local/bin/gvpool-update"
+        self.assertIn("--from", self.script(update, fails=True))
+        self.assertEqual(self.script(update, "--check"), "")
+        dist = self.release("2026123012")
+        self.script(update, "--from", "nobody", dist, fails=True)
+        self.script(update, "--from", "builder", f"{dist};x", fails=True)
+        self.script(update, "--from", "builder", dist)
+        self.assertEqual(features["gvpool-from"], f"builder {dist}")
+        self.assertEqual(self.script(update, "--check"), "2026123012 16.0.5 0\n")
+        self.assertIn("--no-autostart", (t / "runs").read_text().splitlines()[-1])
+        self.assertIn("nothing changed", self.script(update, answer="n\n", fails=True, talks=True))
+        self.assertFalse((t / "template").exists())
+        features["prohibit-start"] = "old"
+        self.assertIn("release 2026123012", self.script(update, answer="y\n", talks=True))
+        self.assertEqual((t / "template").read_text(), "2026123012\n")
+        self.assertEqual(features["gvpool-release"], "2026123012 16.0.5 2026-12-30")
+        self.assertNotIn("prohibit-start", features)
+        self.assertEqual(features["vm-config.gvp-sessions"], "2")       # as it was installed
+        self.assertIn("gvpool-manager", (t / "started").read_text())
+        self.assertIn("nothing newer", self.script(update))
+
+        # neither an older one, nor one that is damaged or of another form
+        self.release("2026123011")
+        self.assertIn("nothing newer", self.script(update))
+        self.script(t / "new/gvpool-dom0/install.sh", *ARGS, fails=True)
+        self.release("2026123109")
+        good = (dist / "release.txt").read_text()
+        (dist / "gvpool-backend.tar.gz").write_bytes(b"x" * (dist / "gvpool-backend.tar.gz").stat().st_size)
+        self.script(update, answer="y\n", fails=True, talks=True)
+        (dist / "gvpool-dom0.tar.gz").write_bytes(b"x")
+        self.assertIn("damaged", self.script(update, answer="y\n", fails=True, talks=True))
+        for bad in good + "more\n", good.replace("16.0.5", "16.0.5 $(x)"), good.replace("fata-morgana 1", "fata-morgana 2"), "x" * 5000, "":
+            (dist / "release.txt").write_text(bad)
+            self.assertIn("cannot read", self.script(update, fails=True))
+            self.assertEqual(self.script(update, "--check"), "")
+        self.assertEqual((t / "template").read_text(), "2026123012\n")
+        self.assertEqual(features["gvpool-release"], "2026123012 16.0.5 2026-12-30")
+
+        # with a key, only what it has signed
+        for k in "mine", "other":
+            subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", t / k], check=True)
+        subprocess.run(["openssl", "pkey", "-in", t / "mine", "-pubout", "-out", t / "mine.pub"], check=True)
+        self.script(update, "--from", "builder", dist, "--key", dist / "release.txt", fails=True)
+        self.script(update, "--from", "builder", dist, "--key", t / "mine.pub")
+        self.release("2026123110", urgent=1)
+        self.assertIn("no good signature", self.script(update, fails=True))
+        self.release("2026123110", urgent=1, sign=t / "other")
+        self.assertIn("no good signature", self.script(update, "--check", fails=True))
+        self.release("2026123110", urgent=1, sign=t / "mine")
+        self.assertEqual(self.script(update, "--check"), "2026123110 16.0.5 1\n")
+        self.script(update, answer="y\n", talks=True)
+        self.assertEqual(features["gvpool-release"], "2026123110 16.0.5 2026-12-30")
+
+        features["prohibit-start"] = "old"
+        self.script(update, "--anyway", "7")
+        self.assertNotIn("prohibit-start", features)
+        self.assertRegex(features["gvpool-anyway"], r"^20\d\d-\d\d-\d\d$")
 
     def test_replaces_the_first_version(self):
         self.q.add("gvp-proxy-1", state="Running", gvpool_managed="1")

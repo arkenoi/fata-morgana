@@ -28,6 +28,7 @@
 #   --preload N        proxy qubes that Qubes keeps started in advance [1]
 #   --session-mib M    memory limit of one browser, MiB [1200]
 #   --proxy-mib M      memory of one proxy qube [64; more than 1920x1080: 128]
+#   --older            go back to a release older than the installed one
 #   --yes              close browsers that are open without asking
 #
 # Run as the normal user; sudo is used for files outside of the home
@@ -37,12 +38,13 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0 KEEP_GUARDS=0
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0 KEEP_GUARDS=0 OLDER=0 OPTIONS=()
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
-        --keep-guards) KEEP_GUARDS=1; shift; continue ;;
-        --tor-control) TOR_CONTROL=1; shift; continue ;;
+        --older) OLDER=1; shift; continue ;;
+        --keep-guards) KEEP_GUARDS=1 OPTIONS+=("$1"); shift; continue ;;
+        --tor-control) TOR_CONTROL=1 OPTIONS+=("$1"); shift; continue ;;
         --template) TEMPLATE=${2-} ;;
         --tor) TORVM=${2-}; TOR_MODES=$((TOR_MODES + 1)) ;;
         --shared-tor) TOR_NET=${2-}; TOR_MODES=$((TOR_MODES + 1)) ;;
@@ -56,6 +58,8 @@ while [ $# -gt 0 ]; do
         *) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; [ "$1" = --help ] && exit 0; exit 2 ;;
     esac
     [ $# -ge 2 ] || die "$1 needs a value"
+    [[ $2 != *[[:space:]]* ]] || die "not a name: $2"
+    OPTIONS+=("$1" "$2")
     shift 2
 done
 for n in "$SESSIONS" "$WAITING" "$SESSION_MIB" "${PROXY_MIB:-64}"; do
@@ -73,6 +77,7 @@ if [ "$TOR_MODES" = 0 ]; then
     # never another tor than before because an option was forgotten
     if exists "$BACKEND"; then die "say again which tor to use: --shared-tor, --own-tor or --tor (see --help)"; fi
     TOR_NET=$(qubes-prefs default_netvm)
+    OPTIONS+=(--shared-tor "$TOR_NET")
 fi
 # MAKE_TOR: the tor qube or disposable template that is made or changed here
 MAKE_TOR=''
@@ -105,12 +110,21 @@ for q in "$DVM" "$BACKEND" "$GUI" "$TOR"; do
         die "there is a qube $q that was not made by this script"
     fi
 done
-for f in "$POLICY" "$POLICY_LATE" "$BIN/gvpool-manager" "$AUTOSTART"; do
+for f in "$POLICY" "$POLICY_LATE" "$BIN/gvpool-manager" "$BIN/gvpool-update" "$AUTOSTART"; do
     if [ -e "$f" ] && ! grep -q "$FILE_MARK" "$f"; then
         die "there is a file $f that was not made by this script"
     fi
 done
 (cd "$HERE" && sha256sum --quiet -c SHA256SUMS) || die "the bundle is damaged"
+# number, browser, day it was built
+RELEASE=''
+if [ -e "$HERE/RELEASE" ]; then
+    RELEASE=$(sed -n 's/^number //p; s/^browser //p; s/^built //p' "$HERE/RELEASE" | paste -sd ' ')
+    read -r HAVE _ < <(qvm-features "$BACKEND" gvpool-release 2> /dev/null; echo) || true
+    if [ "$OLDER" = 0 ] && [ "${RELEASE%% *}" -lt "${HAVE:-0}" ]; then
+        die "a newer release is installed ($HAVE, this is ${RELEASE%% *}); with --older this one takes its place"
+    fi
+fi
 
 # A proxy holds one picture as large as all screens together.
 SCREEN=$(xrandr -q | sed -n 's/^Screen 0: .*current \([0-9]*\) x \([0-9]*\),.*/\1x\2/p')
@@ -208,6 +222,7 @@ sed "s/@TORVM@/$TARGET/; s/@AGAIN@/$AGAIN/" "$HERE/30-gvpool.policy.in" > "$WORK
 put "$HERE/31-gvpool.policy" "$POLICY_LATE" 0664
 put "$WORK" "$POLICY" 0664
 put "$HERE/gvpool-manager" "$BIN/gvpool-manager" 0755
+put "$HERE/gvpool-update" "$BIN/gvpool-update" 0755
 
 echo "Backend: $SESSIONS sessions of $SESSION_MIB MiB; from $MEMORY to $((MAXMEM ? MAXMEM : MEMORY)) MiB"
 make AppVM "$DVM" --template "$TEMPLATE"
@@ -231,6 +246,10 @@ set_feature "$BACKEND" vm-config.gvp-sessions "$SESSIONS"
 set_feature "$BACKEND" vm-config.gvp-session-mib "$SESSION_MIB"
 set_feature "$BACKEND" vm-config.gvp-waiting-mib "$WAITING_MIB"  # less than that is enough until one is used
 set_feature "$BACKEND" vm-config.gvp-tor-control "$TOR_CONTROL"
+# for gvpool-update, and for gvpool-manager, which looks at the age
+set_feature "$BACKEND" gvpool-options "${OPTIONS[*]}"
+if [ -n "$RELEASE" ]; then set_feature "$BACKEND" gvpool-release "$RELEASE"; else unset_feature "$BACKEND" gvpool-release; fi
+for f in gvpool-urgent gvpool-anyway prohibit-start; do unset_feature "$BACKEND" "$f"; done
 
 if [ -n "$MAKE_TOR" ]; then
     if [ "$OWN_TOR" = 1 ]; then echo "Tor: one disposable for each browser, 96 MiB, connected to $TOR_NET"
@@ -293,6 +312,9 @@ if [ "$PRELOAD" -gt 0 ]; then set_feature "$GUI" preload-dispvm-max "$PRELOAD"; 
 
 put "$HERE/gvpool-manager.desktop" "$AUTOSTART" 0644
 echo "Done. In the menu there is now $GUI with two entries, Tor Browser and Tor Browser (Safer)."
+if [ -n "$RELEASE" ] && ! qvm-features "$BACKEND" gvpool-from > /dev/null 2>&1; then
+    echo "For updates with one command, say where you build: gvpool-update --from QUBE DIR"
+fi
 echo "gvpool-manager starts with your next login; to start it now:"
 echo "  (systemd-cat -t gvpool-manager gvpool-manager &)"
 OLD=$(old_versions)

@@ -18,7 +18,7 @@ if exists "$SHARED" && qvm-features "$SHARED" "$GUARDS" > /dev/null 2>&1; then
     run qvm-features --unset "$SHARED" "$GUARDS"
     # the guards it has stay: a new one is worse than an old one
 fi
-for f in "$AUTOSTART" "$BIN/gvpool-manager" "$POLICY" "$POLICY_LATE"; do
+for f in "$AUTOSTART" "$BIN/gvpool-manager" "$BIN/gvpool-update" "$POLICY" "$POLICY_LATE"; do
     if [ -e "$f" ] && grep -q "$FILE_MARK" "$f"; then run sudo rm -f "$f"; fi
 done
 for k in gvp-proxy gvp-tor; do
