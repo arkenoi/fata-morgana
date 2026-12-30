@@ -49,5 +49,18 @@ jobs:
           done
           tar -czf refs.tar.gz refs
           ls -la refs.tar.gz
+          # the log is what a cloud session can read: the sources without tests, packaging and pictures
+          for d in refs/qubes/*/; do
+            (cd "$d" && rm -rf rpm_spec debian doc po archlinux ci .github relaxng templates pulse screen-layout-handler \
+              window-icon-updater qubes/tests qubesadmin/tests qrexec/tests qubes/storage test-packages)
+          done
+          find refs -type f \( -name '*.png' -o -name '*.svg' -o -name '*.rst' -o -name '*.po' -o -name '*.xml' -o -name '*.pdf' \
+            -o -name '*.ico' -o -name '*.gif' -o -name '*.jpg' -o -name '*.md' -o -name 'CHANGES*' \) -delete
+          tar -czf small.tar.gz refs
+          ls -la small.tar.gz
+          set +x
+          echo =====BEGIN-REFS
+          base64 -w 120 small.tar.gz
+          echo =====END-REFS
       - uses: actions/upload-artifact@v4
         with: { name: refs, path: refs.tar.gz, retention-days: 3 }
