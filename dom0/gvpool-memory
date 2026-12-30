@@ -17,8 +17,8 @@ import qubesadmin
 import qubesadmin.exc
 
 KINDS = {"fata-morgana": "window", "gvp-dvm": "backend", "gvp-tor": "tor"}
-# in the backend: total, available, and the cgroups of the sessions, in bytes
-LOOK = ("sed -n 's/^Mem\\(Total\\|Available\\): *\\([0-9]*\\) kB/\\2000/p' /proc/meminfo; "
+# in the backend: total and available, in KiB, and the cgroups of the sessions, in bytes
+LOOK = ("sed -n 's/^Mem\\(Total\\|Available\\): *\\([0-9]*\\) kB/\\2/p' /proc/meminfo; "
         "cat /sys/fs/cgroup/system.slice/gvpool.service/session-*/memory.current")
 
 
@@ -31,7 +31,7 @@ def inside(name):
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
     browsers = sum(sessions)
-    return browsers >> 20, max(0, total - free - browsers) >> 20
+    return browsers >> 20, max(0, (total - free << 10) - browsers) >> 20
 
 
 def qubes(app):

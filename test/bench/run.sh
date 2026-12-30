@@ -5,6 +5,7 @@
 # WAITING_MIB, GVP_GROWN (size once a window is open,
 # GVP_GROW_AFTER seconds later), GVP_RESERVE (gvpoold's
 # --reserve-mib) and GVP_FILL (MiB taken, as by the system of a real template).
+# GVP_MEM=1748 SESSIONS=1 is a backend of install.sh --own-backend.
 # GVP_OPEN_ONLY=1 ends it when the window is there, to compare how long that takes.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
@@ -13,11 +14,11 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --scenario) SCENARIO="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
-        *) sed -n '2,8s/^# //p' "$0"; exit 2 ;;
+        *) sed -n '2,/^set /s/^# //p' "$0"; exit 2 ;;
     esac
 done
 : "${GVP_SCREEN:=1920x1080}" "${GVP_MEM:=4000}" "${GVP_PROXY_MEM:=64}" "${GVP_READY:=1500}"
-IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-600} SESSIONS=${GVP_GROWN:+3}
+IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-600} SESSIONS=${SESSIONS:-${GVP_GROWN:+3}}
 if [ "$SCENARIO" = pattern ]; then
     IMAGE=pattern.erofs TEST=pattern.test.sh SESSION_MIB=500 WAITING_MIB=300 SESSIONS=2 GVP_MEM=1800 START_MEM=850
     : "${GVP_WAIT:=600}"
