@@ -39,8 +39,7 @@ fn first_id(session: u64) -> u32 {
 const SYSCALLS: &str = include_str!("syscalls.txt");
 /// Not needed in any test: what the C library can take in place of a call that
 /// is in the list, or needs when a program ends itself.
-const SPARE_SYSCALLS: [&str; 9] =
-    ["fdatasync", "mkdirat", "mremap", "pipe", "renameat2", "restart_syscall", "tgkill", "unlinkat", "utimensat"];
+const SPARE_SYSCALLS: [&str; 7] = ["fdatasync", "mkdirat", "mremap", "pipe", "renameat2", "restart_syscall", "tgkill"];
 /// Ready to wait: this many intervals in a row with less than this much CPU
 /// time (as measured for qtb, see its guest/init/src/qtb-session.c), but not
 /// later than the last figure after the first paint.
