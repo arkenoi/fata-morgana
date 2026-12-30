@@ -1,5 +1,4 @@
-# Tests what bundles.yml has built last: gvpool's local tests, its installers,
-# and both unikernels on emulated Xen.
+# Tests what bundles.yml has built last with real gVisor sessions, without Xen.
 name: bundles-local
 on:
   workflow_dispatch:
@@ -9,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
+  TOR: 4250a80d482eaddfce86c54cf7f6fd4f57a2d993
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
   QUBES_REFS: >-
@@ -59,7 +58,7 @@ jobs:
           QTB_IMAGE=$HOME/out/qtb/qtb-root.img
           TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
           TOR_MUXD=$HOME/out/tor/muxd.exe
-          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SESSION_LOG,SHOTS,PYTHONPATH
+          KEEP=UNIT,QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SESSION_LOG,SHOTS,PYTHONPATH
           SHOTS=$HOME/shots
           V
           mkdir -p ~/shots
@@ -67,9 +66,10 @@ jobs:
         if: matrix.what != 'xen-tor'
         run: |
           mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
-          sudo --preserve-env=$KEEP env PATH="$PATH" fata-morgana/gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+          sudo --preserve-env=$KEEP env PATH="$PATH" fata-morgana/gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root.erofs
       - name: What Ubuntu's runners forbid
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           # sessions run as a user of their own, which has to get to the programs
           ls -ld ~ ~/out ~/out/gvp ~/out/gvp/gvisor; ls -lR ~/out/gvp/gvisor | head -20
           chmod o+x ~ ~/out ~/out/gvp ~/out/tor ~/out/qtb
@@ -80,10 +80,9 @@ jobs:
           s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
           rc=0
           case ${{ matrix.what }} in
-          local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; export SESSION_LOG=/tmp/slog; sudo rm -rf /tmp/slog; mkdir /tmp/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /tmp/slog/* | head -200"; }; done ;;
-          xen-pattern) s test/bench/run.sh || rc=1 ;;
-          xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
-          xen-tor) s test/bench/tor.sh || rc=1 ;;
+          local)
+            export UNIT=1 SESSION_LOG=/var/slog
+            for t in everyday control attack files restart 'restart plain' 'pattern 300'; do echo "== $t"; sudo mkdir -p /var/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /var/slog/* | head -200"; }; sudo find /var/slog -type f -delete; done ;;
           esac
           [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo tail -60 "$f"; }; done
           exit $rc

@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 env:
-  TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
+  TOR: 4250a80d482eaddfce86c54cf7f6fd4f57a2d993
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
   QUBES_REFS: >-
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern, xen-browser, xen-tor]
+        what: [xen-pattern, xen-browser, xen-tor, system]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
@@ -69,7 +69,8 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends xen-utils-4.17 xen-hypervisor-4.17-amd64 \
-            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0
+            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0 \
+            debootstrap debian-archive-keyring
           sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }; sudo chmod a+r /boot/xen-4.17*
           rustup target add x86_64-unknown-linux-musl
           # newer sources than the cached tools would be built again
@@ -102,10 +103,11 @@ jobs:
           cmp vm-kernels/gvp-tor/vmlinuz ~/out/tor/qubes-tor.xen
           find vm-kernels -type f
           rm -f $GVP_BUILD/gvp-proxy.xen
+          cp vm-kernels/gvp-backend/vmlinuz $GVP_BUILD/vmlinuz
       - name: Bench images
-        if: matrix.what != 'xen-tor'
+        if: startsWith(matrix.what, 'xen-') && matrix.what != 'xen-tor'
         run: |
-          sudo --preserve-env=$KEEP env PATH="$PATH" fata-morgana/gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+          sudo --preserve-env=$KEEP env PATH="$PATH" fata-morgana/gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root.erofs
       - name: Test
         if: success() || failure()
         working-directory: fata-morgana/gvpool
@@ -113,7 +115,6 @@ jobs:
           s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
           rc=0
           case ${{ matrix.what }} in
-          local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; s test/local.sh $t || { echo "FAILED: $t"; rc=1; }; done ;;
           xen-pattern) s test/bench/run.sh || rc=1 ;;
           xen-pattern-4k) s env GVP_SCREEN=3840x2160 GVP_PROXY_MEM=128 test/bench/run.sh || rc=1 ;;
           # what the backend needs at idle: WAITING-RESERVE, with 200 MiB for the
@@ -121,6 +122,8 @@ jobs:
           memory-600-400) s env GVP_FILL=200 WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1236 GVP_GROWN=2436 test/bench/run.sh --scenario browser || rc=1 ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
+          # gvpool's own kernel, with Debian's systemd and the unit file
+          system) s test/bench/system.sh || rc=1 ;;
           esac
           [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo grep -vE '^\(XEN\)|find all mappings' "$f" | grep -aE 'gvpoold|copy-out|qrexec-client|\[gvp\]|\[qubes|guest:|@@E2E|rror|ERR' | cut -c1-240 | awk '!seen[substr($0,60)]++' | tail -80; }; done
           exit $rc
