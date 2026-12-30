@@ -52,10 +52,12 @@ one there.
 
 ## The picture
 
-Xvfb keeps its screen in a file (`-fbdir`) on a tmpfs directory that the
-sandbox shares with the backend. The rows of that file stay as long as the
-largest screen, whatever size RandR sets. So one buffer of the full size does
-for every window size:
+Xvfb keeps its screen in a file (`-fbdir`) on a tmpfs that the sandbox shares
+with the backend. Each session has one of its own, just large enough for that
+file, so that it cannot fill the qube's `/run`; its pages count as the
+session's memory. The rows of that file stay as long as the largest screen,
+whatever size RandR sets. So one buffer of the full size does for every window
+size:
 
 * The proxy allocates it and grants each page twice: to dom0 for reading, to
   the backend for writing.

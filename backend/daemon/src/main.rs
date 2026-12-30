@@ -408,7 +408,7 @@ fn run(o: Opts) -> Result<()> {
     // all sandboxes share; it stays.)
     let stale = |e: &std::fs::DirEntry, prefix: &str| e.file_name().to_string_lossy().starts_with(prefix);
     for e in std::fs::read_dir(&o.run)?.flatten().filter(|e| stale(e, "session-")) {
-        std::fs::remove_dir_all(e.path())?;
+        session::remove_dir(&e.path())?;
     }
     for e in std::fs::read_dir(o.run.join("runsc"))?.flatten().filter(|e| stale(e, "gvp-") || stale(e, "runsc-gvp-")) {
         std::fs::remove_file(e.path())?;

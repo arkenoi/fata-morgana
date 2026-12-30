@@ -31,7 +31,7 @@ end() {
     sleep 0.5
     find "$W/cg/gvpool-${W##*.}" -mindepth 1 -depth -type d -exec rmdir {} + 2> /dev/null || true
     rmdir "$W/cg/gvpool-${W##*.}" || true
-    for m in "$W/run/runsc/null-netns" "$W/cg" "$W/root" "$W/image"; do umount "$m" 2> /dev/null || true; done
+    for m in "$W"/run/session-*/fb "$W/run/runsc/null-netns" "$W/cg" "$W/root" "$W/image"; do umount "$m" 2> /dev/null || true; done
     # never into something that is still mounted
     if grep -q " $W/" /proc/mounts; then echo "still mounted under $W" >&2; else rm -rf "${W:?}"; fi
 }

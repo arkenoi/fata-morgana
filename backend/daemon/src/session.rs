@@ -1,16 +1,18 @@
 //! One Tor Browser in one gVisor sandbox, from its start to its end.
 
 use crate::cgroup::Group;
-use crate::{tor, Opts};
+use crate::{surface, tor, Opts};
 use proto::{Decoder, Link, Msg};
 use std::collections::BTreeMap;
+use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{chown, OpenOptionsExt, PermissionsExt};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -85,6 +87,26 @@ fn oci_config(o: &Opts, dir: &std::path::Path, first_id: u32) -> String {
     )
 }
 
+/// A tmpfs for the frame buffer's file and nothing else: `/run`, which belongs
+/// to the whole qube, would be as easy to fill as this. The session's memory
+/// cgroup pays for its pages, because the session writes them.
+fn mount_fb(dir: &Path, o: &Opts, owner: u32) -> Result<()> {
+    let size = surface::FB_HEADER + 4 * u64::from(o.width) * u64::from(o.height) + 8192;
+    let at = CString::new(dir.as_os_str().as_bytes())?;
+    let options = CString::new(format!("size={size},nr_inodes=8,mode=0700,uid={owner},gid={owner}"))?;
+    let r = unsafe { libc::mount(c"gvpool-fb".as_ptr(), at.as_ptr(), c"tmpfs".as_ptr(), libc::MS_NOSUID | libc::MS_NODEV, options.as_ptr().cast()) };
+    if r == 0 { Ok(()) } else { Err(Error::other(format!("tmpfs for the frame buffer: {}", Error::last_os_error()))) }
+}
+
+/// Removes the directory of a session whose processes are gone.
+pub fn remove_dir(dir: &Path) -> Result<()> {
+    if let Ok(fb) = CString::new(dir.join("fb").as_os_str().as_bytes()) {
+        // fails if it is not mounted
+        unsafe { libc::umount2(fb.as_ptr(), libc::MNT_DETACH | libc::UMOUNT_NOFOLLOW) };
+    }
+    fs::remove_dir_all(dir)
+}
+
 /// gvpool.service keeps gvpoold and its helpers from the qube's OOM killer. A
 /// session must not inherit that, or everything else in the qube goes first.
 /// For between fork and exec: system calls only.
@@ -99,12 +121,10 @@ impl Session {
     /// `urgent` tells whether somebody waits for a session.
     pub fn start(o: &Opts, id: u64, urgent: &dyn Fn() -> bool) -> Result<Session> {
         let dir = o.run.join(format!("session-{id}"));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = remove_dir(&dir);
         fs::create_dir_all(dir.join("fb"))?;
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o711))?;
         let ids = first_id(id);
-        fs::set_permissions(dir.join("fb"), fs::Permissions::from_mode(0o700))?;
-        chown(dir.join("fb"), Some(ids + USER), Some(ids + USER))?;
         fs::write(dir.join("config.json"), oci_config(o, &dir, ids))?;
 
         let group = o.cgroup.group(&id.to_string(), o.session_mib, o.waiting_mib)?;
@@ -137,11 +157,13 @@ impl Session {
                 }
             });
         }
-        let child = match cmd.spawn() {
+        let mut spawn = || cmd.spawn().map_err(|e| Error::new(e.kind(), format!("{}: {e}", o.runsc.display())));
+        let child = match mount_fb(&dir.join("fb"), o, ids + USER).and_then(|()| spawn()) {
             Ok(c) => c,
             Err(e) => {
                 group.remove();
-                return Err(Error::new(e.kind(), format!("{}: {e}", o.runsc.display())));
+                let _ = remove_dir(&dir);
+                return Err(e);
             }
         };
         drop((ctl_in, tor_in, procs));
@@ -250,7 +272,7 @@ impl Session {
         }
         let _ = Command::new(&self.runsc).arg("--root").arg(self.dir.with_file_name("runsc")).args(["delete", "-force", &format!("gvp-{}", self.id)])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-        if let Err(e) = fs::remove_dir_all(&self.dir) {
+        if let Err(e) = remove_dir(&self.dir) {
             eprintln!("gvpoold: {}: {e}", self.dir.display());
         }
     }
@@ -273,6 +295,23 @@ pub fn flush(s: &mut UnixStream, out: &mut Vec<u8>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_frame_buffer_has_room_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("gvpoold-fb-{}", std::process::id()));
+        let o = ["--screen", "800x600", "--no-memory-limit", "--cgroup", dir.join("cgroup").to_str().unwrap()].map(String::from);
+        let o = Opts::parse(o.into_iter()).unwrap();
+        fs::create_dir(dir.join("fb")).unwrap();
+        let mounted = mount_fb(&dir.join("fb"), &o, 0);
+        if mounted.is_ok() {
+            fs::write(dir.join("fb/Xvfb_screen0"), vec![1; surface::FB_HEADER as usize + 800 * 600 * 4]).unwrap();
+            assert_eq!(fs::write(dir.join("fb/more"), [1; 16384]).unwrap_err().kind(), ErrorKind::StorageFull);
+            assert!((0..8).any(|n| File::create(dir.join(format!("fb/{n}"))).is_err()));
+        } else {
+            eprintln!("skipped, needs root: {mounted:?}");
+        }
+        remove_dir(&dir).unwrap();
+    }
 
     #[test]
     fn a_session_does_not_inherit_the_oom_score() {
