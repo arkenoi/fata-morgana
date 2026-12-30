@@ -46,7 +46,7 @@ jobs:
           export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
           sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,HOME env PATH="$PATH" ./build.sh
           mkdir -p ~/out/gvp
-          sudo mv $GVP_BUILD/{cargo,gvisor,layer,gvp-proxy.xen,dist} ~/out/gvp/
+          sudo mv $GVP_BUILD/{cargo,gvisor,layer,root.erofs,gvp-proxy.xen,dist} ~/out/gvp/
           sudo chown -R "$USER" ~/out
           cat ~/out/gvp/dist/SHA256SUMS; ls -l ~/out/gvp/dist
       - if: steps.have.outputs.cache-hit != 'true'
@@ -111,7 +111,7 @@ jobs:
         if: matrix.what != 'xen-tor'
         run: |
           mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
-          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root.erofs
       - name: Test
         if: success() || failure()
         working-directory: gvpool

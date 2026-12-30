@@ -1,4 +1,4 @@
-# The quick tests of gvpool's commit in GVPOOL: installers, policy, manager,
+# The quick tests of gvpool's commit in GVPOOL: 912f892dd49bd6cc284489d319e0791c0709dc40, policy, manager,
 # the daemon's own.
 name: hardening-quick
 on:
@@ -34,7 +34,7 @@ jobs:
         working-directory: gvpool
         run: |
           grep -H . /etc/os-release | head -2; systemctl --version | head -1
-          for u in gvpool gvpool-ready; do sudo cp backend/qubes/$u.service /etc/systemd/system/; systemd-analyze verify /etc/systemd/system/$u.service || true; done
+          for u in gvpool; do sudo cp backend/qubes/$u.service /etc/systemd/system/; systemd-analyze verify /etc/systemd/system/$u.service || true; done
           shellcheck dom0/*.sh test/*.sh backend/*.sh build.sh || true
       - name: The daemon
         if: success() || failure()
