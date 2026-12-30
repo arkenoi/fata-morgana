@@ -75,7 +75,30 @@ pub const OUT_ACK: u32 = 0x4013;
 /// proxy -> session: a part of the answer; empty: the transfer is over
 pub const OUT_REPLY: u32 = 0x4014;
 
-pub const VERSION: u32 = 2;
+// Links.
+/// session -> proxy: the user opens this address in another qube; see
+/// [`is_link`]
+pub const LINK: u32 = 0x4021;
+/// proxy -> session: that did not happen, and why
+pub const LINK_REPLY: u32 = 0x4022;
+/// dom0 or its user said no
+pub const LINK_REFUSED: u32 = 1;
+/// dom0 was not asked: no click or key came just before it
+pub const LINK_UNASKED: u32 = 2;
+/// dom0 was not asked: too many are open
+pub const LINK_FULL: u32 = 3;
+/// With its line end it still goes through a pipe at once (PIPE_BUF).
+pub const MAX_LINK: usize = 4000;
+
+/// An address that another qube may be given: http or https, in ASCII,
+/// without spaces, control characters and backslashes. The proxy checks the
+/// same.
+pub fn is_link(url: &[u8]) -> bool {
+    let web = url.starts_with(b"https://") || url.starts_with(b"http://");
+    web && url.len() <= MAX_LINK && url.iter().all(|c| c.is_ascii_graphic() && *c != b'\\')
+}
+
+pub const VERSION: u32 = 3;
 pub const HDR: usize = 12;
 /// what qubes-guid 4.3 takes at most from a protocol 1.8 agent
 pub const MAX_CLIPBOARD: usize = 256_000;
@@ -113,6 +136,7 @@ fn allowed(link: Link, ty: u32) -> Option<Len> {
         IN_DATA => Some(Max(MAX_FILE_DATA)),
         OUT_ACK => Some(Exact(4)),
         OUT_REPLY => Some(Max(MAX_FILE_REPLY)),
+        LINK_REPLY => Some(Exact(4)),
         _ => None,
     };
     match link {
@@ -127,6 +151,7 @@ fn allowed(link: Link, ty: u32) -> Option<Len> {
             IN_ACK => Some(Exact(4)),
             IN_REPLY => Some(Max(MAX_FILE_REPLY)),
             OUT_DATA => Some(Max(MAX_FILE_DATA)),
+            LINK => Some(Max(MAX_LINK)),
             _ => None,
         },
         Link::BridgeToSession => match ty {
@@ -250,6 +275,17 @@ mod tests {
             }
             assert_eq!(got, msgs);
         }
+    }
+
+    #[test]
+    fn only_web_addresses_are_links() {
+        for ok in ["https://a.example/?b=c&d='e'#f", "http://x.onion"] {
+            assert!(is_link(ok.as_bytes()), "{ok}");
+        }
+        for bad in ["", "ftp://a", "file:///etc/passwd", "HTTPS://a", " https://a", "https://a b", "https://a\nb", "https://a\\b", "https://é"] {
+            assert!(!is_link(bad.as_bytes()), "{bad}");
+        }
+        assert!(!is_link(format!("https://{}", "a".repeat(MAX_LINK)).as_bytes()));
     }
 
     #[test]

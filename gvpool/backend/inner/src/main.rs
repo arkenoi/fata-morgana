@@ -9,11 +9,13 @@
 
 mod cursors;
 mod files;
+mod links;
 mod panel;
 mod sys;
 mod wm;
 
 use files::{Downloads, Incoming, Outgoing};
+use links::Links;
 use panel::Click;
 use proto::{Decoder, Link, Msg};
 use std::io::{BufRead, ErrorKind, Read, Write};
@@ -44,6 +46,7 @@ const STATE: &str = "GVP_TOR_STATE";
 /// So long without one is worth a message.
 const PATIENCE: Duration = Duration::from_millis(1500);
 const NO_TOR: &str = "Waiting for the tor qube";
+const NO_LINK: &str = "This link cannot be opened in another qube: it is too long, or none of http or https";
 const STARTING_SAFER: &str = "Starting at the security level Safer";
 
 const PREFS: &str = "/opt/tor-browser/Browser/TorBrowser/Data/Browser/profile.default/prefs.js";
@@ -62,6 +65,13 @@ const SAFER_SETTINGS: [(&str, &str); 11] = [
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.first().is_some_and(|a| a.ends_with(links::HOST)) {
+        if let Err(e) = links::host() {
+            eprintln!("{}: {e}", links::HOST);
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.get(1).is_some_and(|a| a == "--use-stdin-socket") {
         let state = std::env::var(STATE).ok().and_then(|n| n.parse().ok()).unwrap_or(-1);
         let _ = sys::relay(TOR, state);
@@ -210,6 +220,7 @@ fn session(args: &[String]) -> Res<()> {
     std::fs::set_permissions("/tmp/.X11-unix", std::fs::Permissions::from_mode(0o1777))?;
 
     let signals = sys::child_signals()?;
+    let mut links = Links::new()?;
     let (x, mut wm) = std::thread::scope(|s| -> Res<_> {
         let copying = s.spawn(|| copies.iter().try_for_each(|(from, to)| copy_tree(from.as_ref(), to.as_ref())));
         let x = start_x(size)?;
@@ -278,6 +289,7 @@ fn session(args: &[String]) -> Res<()> {
         let mut fds = [
             sys::pollfd(BRIDGE, want), sys::pollfd(wm.fd(), libc::POLLIN), sys::pollfd(signals.as_raw_fd(), libc::POLLIN),
             sys::pollfd(state.as_raw_fd(), libc::POLLIN), sys::pollfd(if control { identity.as_raw_fd() } else { -1 }, libc::POLLIN),
+            sys::pollfd(links.socket.as_raw_fd(), libc::POLLIN),
         ];
         let patience = without_tor.map(|t| PATIENCE.saturating_sub(t.elapsed()));
         let patience = patience.into_iter().chain(handed_out.then_some(Downloads::EVERY)).min();
@@ -307,6 +319,12 @@ fn session(args: &[String]) -> Res<()> {
                     activate(&mut wm, &m)?;
                     let _ = active.send(());
                     handed_out = true;
+                } else if m.ty == proto::LINK_REPLY {
+                    say(&mut wm, match m.u(0) {
+                        proto::LINK_UNASKED => "The link was not opened in another qube: no click or key came just before",
+                        proto::LINK_FULL => "The link was not opened in another qube: too many are open already",
+                        _ => "The link was not opened in another qube: refused",
+                    })?;
                 } else if !files.message(&mut wm, &m)? {
                     wm.message(&m)?;
                 }
@@ -335,6 +353,15 @@ fn session(args: &[String]) -> Res<()> {
                 wm.out.push(Msg::new(proto::RENEW, vec![]));
             }
         }
+        if fds[5].revents != 0 {
+            // one a round, so that many cannot keep the rest waiting
+            if let Some(l) = links.take().filter(|_| handed_out) {
+                match l {
+                    Some(url) => wm.out.push(Msg::new(proto::LINK, url)),
+                    None => say(&mut wm, NO_LINK)?,
+                }
+            }
+        }
         if fds[2].revents != 0 {
             let _ = std::fs::File::from(signals.try_clone()?).read(&mut buf);
             for (pid, status) in sys::reap() {
@@ -351,6 +378,12 @@ fn session(args: &[String]) -> Res<()> {
             }
         }
     }
+}
+
+/// A line in the panel.
+fn say(wm: &mut Wm, text: &str) -> Res<()> {
+    wm.panel.add(text.into(), None);
+    wm.show_panel()
 }
 
 /// What was copied in, what is sent out, and what the panel says about it.

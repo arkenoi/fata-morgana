@@ -48,6 +48,21 @@ let out_begin = 0x4011
 let out_data = 0x4012
 let out_ack = 0x4013
 let out_reply = 0x4014
+
+(* links *)
+let link = 0x4021
+let link_reply = 0x4022
+let link_refused = 1
+let link_unasked = 2
+let link_full = 3
+let max_link = 4000
+
+(* The same as is_link in backend/proto/src/lib.rs. *)
+let is_link s =
+  (String.starts_with ~prefix:"https://" s || String.starts_with ~prefix:"http://" s)
+  && String.length s <= max_link
+  && String.for_all (fun c -> c > ' ' && c < '\127' && c <> '\\') s
+
 let file_window = 131_072
 let max_file_data = 16_384
 let max_file_reply = 4096

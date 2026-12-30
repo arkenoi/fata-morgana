@@ -1,5 +1,6 @@
 //! A strip at the lower edge of the window with a line for each file that can
-//! be sent to another qube or has come from one. It lies on top of the
+//! be sent to another qube or has come from one, and for a link that was not
+//! opened in one. It lies on top of the
 //! browser's window and does not change that one's size, which pages can see.
 
 use crate::wm::Res;

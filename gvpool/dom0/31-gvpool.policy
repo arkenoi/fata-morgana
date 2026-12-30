@@ -11,6 +11,9 @@
 qubes.ClipboardPaste  *  @tag:gvp-proxy  @anyvm     ask
 # Sending a downloaded file asks for the qube, as with any other qube.
 qubes.Filecopy        *  @tag:gvp-proxy  @anyvm     ask
+# Opening a link in another qube asks for the qube. That one sees the address,
+# and what it loads does not go through the browser's way to tor.
+qubes.OpenURL         *  @tag:gvp-proxy  @anyvm     ask
 
 # Nothing else. Without this line the proxies would have what Qubes allows
 # every qube.

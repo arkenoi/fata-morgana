@@ -135,6 +135,31 @@ these questions.
 Uploading a file is as revealing as it is anywhere else: Tor hides your
 address, not what is written in a document.
 
+## Links to other qubes
+
+Every browser has the add-on
+[qubes-url-redirector](https://github.com/arkenoi/qubes-url-redirector). Links
+open in the browser as usual. "Open in another qube..." in the menu of a link
+makes dom0 ask for the qube, a new disposable among them, and that one opens it.
+dom0 never offers the parts of Fata Morgana.
+
+**The other qube opens the link without tor,** unless it has tor of its own.
+The site then sees that qube's address, and a link can say who followed it:
+some contain a name for the session they come from.
+
+In the add-on's settings, behind the button for extensions, addresses can be
+listed that are always opened in another qube, or never loaded at all. dom0
+still asks each time. The list is gone when the window is closed, and after New
+Identity.
+
+* dom0 is only asked within 5 seconds after a click or a key in the window.
+* Only http and https, up to 4000 characters.
+* `31-gvpool.policy` has the line for it, `qubes.OpenURL`, and what is said
+  above about files and your `30-user.policy` holds for it too.
+* The add-on is not signed by Mozilla, so the browser does not ask for
+  signatures. Further add-ons can only be installed from addons.mozilla.org,
+  not from a file or another site.
+
 ## Installing
 
 You need the bundles `gvpool-backend.tar.gz` and `gvpool-dom0.tar.gz` (see
