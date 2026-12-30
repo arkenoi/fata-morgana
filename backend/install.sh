@@ -10,18 +10,19 @@ UNIT=$DESTDIR/etc/systemd/system/gvpool.service
 CALL=$DESTDIR/etc/qubes-rpc/gvp.Display
 CONF=$DESTDIR/etc/qubes/rpc-config/gvp.Display
 MENU=$DESTDIR/usr/share/applications/tor-browser.desktop
+ICON=$DESTDIR/usr/share/pixmaps/fata-morgana.svg
 WANT=$DESTDIR/etc/systemd/system/multi-user.target.wants/gvpool.service
 
 [ "$(id -u)" = 0 ] || { echo "install.sh: run as root" >&2; exit 1; }
 rm -rf "$LIB.new"
 if [ "${1:-}" = --remove ]; then
-    rm -rf "$LIB" "$UNIT" "$CALL" "$CONF" "$WANT" "$MENU"
+    rm -rf "$LIB" "$UNIT" "$CALL" "$CONF" "$WANT" "$MENU" "$ICON"
     echo "removed"
     exit 0
 fi
 [ -d "$HERE/lib/root" ] || { echo "install.sh: $HERE is not the unpacked bundle" >&2; exit 1; }
 [ -x "$DESTDIR/usr/bin/qrexec-client-vm" ] || { echo "install.sh: this qube has no qrexec agent (package qubes-core-agent-qrexec)" >&2; exit 1; }
-mkdir -p "$(dirname "$UNIT")" "$(dirname "$CALL")" "$(dirname "$CONF")" "$(dirname "$WANT")" "$(dirname "$MENU")" "$DESTDIR/usr/lib"
+mkdir -p "$(dirname "$UNIT")" "$(dirname "$CALL")" "$(dirname "$CONF")" "$(dirname "$WANT")" "$(dirname "$MENU")" "$(dirname "$ICON")" "$DESTDIR/usr/lib"
 cp -a "$HERE/lib" "$LIB.new"
 chown -R 0:0 "$LIB.new"
 rm -rf "$LIB"
@@ -29,6 +30,7 @@ mv "$LIB.new" "$LIB"
 install -m 0644 "$HERE/gvpool.service" "$UNIT"
 install -m 0644 "$HERE/rpc-config/gvp.Display" "$CONF"
 install -m 0644 "$HERE/tor-browser.desktop" "$MENU"
+install -m 0644 "$HERE/fata-morgana.svg" "$ICON"
 ln -sfn /run/gvpool/display.sock "$CALL"
 ln -sfn ../gvpool.service "$WANT"
 echo "installed; shut this template down, then run install.sh of the dom0 bundle in dom0"

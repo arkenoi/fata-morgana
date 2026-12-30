@@ -6,5 +6,5 @@ Type=Application
 Name=Tor Browser
 Comment=A new Tor Browser in a disposable qube
 Exec=/bin/false
-Icon=web-browser
+Icon=/usr/share/pixmaps/fata-morgana.svg
 Categories=Network;WebBrowser;

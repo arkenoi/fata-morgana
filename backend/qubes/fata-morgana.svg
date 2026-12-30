@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- a castle and its mirage, upside down in the air above it -->
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="#5b3f8c"/>
+  <path fill="#ffffff" d="M28 108V80h8v8h8v-8h8v8h4V66h4v6h8v-6h4v22h4v-8h8v8h8v-8h8v28z"/>
+  <path fill="#ffffff" fill-opacity=".5" d="M28 20v28h8v-8h8v8h8v-8h4v18h4v-6h8v6h4V40h4v8h8v-8h8v8h8V20z"/>
+</svg>

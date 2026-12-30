@@ -3,8 +3,8 @@
 Disposable Tor Browsers for Qubes OS R4.3 that are already waiting when you
 click. In the menu there is one disposable qube, **`fata-morgana`**, with one
 shortcut, **Tor Browser**. Each click makes a new instance: a window, a qube
-that shows it, a browser that nobody has used, and a tor of its own. Closing
-the window ends all four. The
+that shows it, a browser that nobody has used, and a tor client of its own in
+the tor qube. Closing the window ends all four. The
 [front page](https://github.com/arkenoi/fata-morgana) shows how the parts fit
 together.
 
@@ -16,9 +16,10 @@ be fast and convenient, and **it protects you less than Whonix does**;
   per window. The browser does not run in it; it only shows its picture.
 * **the backend**, `gvp-backend`: one qube for all browsers, each in a gVisor
   sandbox. It keeps one ready and waiting.
-* **tor**: a disposable for each browser, the unikernel of
-  [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor), or one tor
-  qube for all, for instance `sys-whonix`.
+* **tor**, `core-tor-u`: one qube with 96 MiB for all browsers, the unikernel
+  of [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor). Each
+  browser is a client of its own there: two never share a circuit. A tor qube
+  for each browser, or `sys-whonix`, is possible too.
 
     dom0          menu: fata-morgana / Tor Browser        qubes-guid
                     |  qvm-run --dispvm, qubes.StartApp      |  GUI protocol, picture (read only)
@@ -26,10 +27,10 @@ be fast and convenient, and **it protects you less than Whonix does**;
                     |  qrexec gvp.Display, picture (writable)
     gvp-backend   gvpoold -- gVisor sandbox: X server + Tor Browser
                     |  qrexec qtb.SocksMux, from the handout on
-    disp5678      Mirage unikernel, tor client, one per browser
-                  or sys-whonix: qtb-muxd -> tor
+    core-tor-u    Mirage unikernel, tor client, one for all browsers
 
-**It has never run on a real Qubes system.** What has been tested, and where,
+**It is an experiment.** Since 2026-12-30 it has run on one real Qubes system,
+with ordinary and onion sites over the live Tor network. What has been tested, and where,
 is under "Tests" below.
 
 ## What a session is
@@ -43,9 +44,11 @@ is under "Tests" below.
 4. When the last browser that was used is closed, the backend qube is shut
    down and started again. Until that is done (one start of a qube plus one
    of a browser), a click has to wait.
-5. With `--own-tor`, a new tor starts at the moment the browser is given out,
-   and is gone with it. The window is there at once, but the first page has to
-   wait until that tor has started and fetched the list of relays.
+5. The tor qube tells the browsers apart: each has circuits of its own, which
+   are closed with it. It runs from the start of the computer on, so the first
+   page need not wait for it. (With `--own-tor` a new tor starts at the moment
+   the browser is given out and is gone with it; the first page has to wait
+   until it has started and fetched the list of relays.)
 
 When there can be no further browser, a small empty window says why in its
 title.
@@ -79,26 +82,36 @@ address, not what is written in a document.
 ## Installing
 
 You need the bundles `gvpool-backend.tar.gz` and `gvpool-dom0.tar.gz` (see
-"Building"), and one of these for tor:
+"Building"). The installer sets up everything, tor too: if there is no qube
+`core-tor-u`, it makes one, connected to the default netvm. A `core-tor-u` that
+is there already is used as it is and not changed.
 
-| | `--own-tor NETVM` | `--tor core-tor-u` | `--tor sys-whonix` |
+Tor can also run elsewhere:
+
+| | one shared qube, `core-tor-u` (the default) | `--own-tor NETVM` | `--tor sys-whonix` |
 |---|---|---|---|
 | tor | the client of qubes-mirage-tor in OCaml that nobody has reviewed; an observer can tell it from the usual one | the same | C tor, as in Tor Browser itself |
-| for each browser | a tor qube of its own, 96 MiB | a client of its own in one qube: own circuits, the same guard | own circuits, because the SOCKS names differ |
-| entry guard | **a new one each time**, unless `--tor-guard` names one | stays until the qube is restarted, or pinned | kept for months |
-| first page | after a start of tor | at once | at once |
-| onion sites | **no** | **no** | yes |
-| circuit display, `NEWNYM` | yes | yes, with `--tor-control` | no; New Identity still works, by new SOCKS names |
-| set up | nothing: a disposable template `gvp-tor` is made | as its README says; the image has to be built from a version with `qtb.SocksMux`, which release v0.2.0 does not have | as [`torvm/README.md`](https://github.com/arkenoi/fata-morgana/blob/main/qtb/torvm/README.md) in qtb says |
-| browsers at once | 30, gvpool's own maximum | 30 | 2, until the tor qube allows more: see below |
+| for each browser | a client of its own in the one qube: own circuits, the same guard | a tor qube of its own, 96 MiB | own circuits, because the SOCKS names differ |
+| if the tor qube is taken over | all browsers' traffic is seen | that of one browser | all browsers' |
+| entry guard | stays until the qube is restarted, or is named with `--tor-guard` | **a new one each time**, unless `--tor-guard` names one | kept for months |
+| first page | at once | after a start of tor | at once |
+| onion sites | yes, v3 | yes, v3 | yes |
+| circuit display, `NEWNYM` | yes | yes | no; New Identity still works, by new SOCKS names |
+| set up | nothing | nothing | as [`torvm/README.md`](https://github.com/arkenoi/fata-morgana/blob/main/qtb/torvm/README.md) in qtb says |
+| browsers at once | 30, gvpool's own maximum; together they have 256 connections and 64 streams through tor | 30 | 2, until the tor qube allows more: see below |
+
+A `core-tor-u` of your own must run an image built from main of
+qubes-mirage-tor: release v0.2.0 has neither the service `qtb.SocksMux` nor
+onion sites. If it has another name, use `--tor NAME --tor-control`.
 
 **About the guard.** The guard sees your address. Who runs a few of the
 relays that can be one gets to see many of your sessions sooner if each picks
-at random. C tor keeps one for months for that reason. A disposable has nothing
-to keep it in, so name one, with `--tor-guard` and its fingerprint (40 hex
-digits); an open browser's tor says which one it has:
+at random. C tor keeps one for months for that reason. The unikernel has
+nothing to keep it in, so it picks one at every start; name one, with
+`--tor-guard` and its fingerprint (40 hex digits), to stay with it. Which one is
+in use, and whether tor is ready, says
 
-    qvm-run --pass-io --no-gui --service disp5678 liteqube.TorStatus
+    qvm-run --pass-io --no-gui --service core-tor-u liteqube.TorStatus
 
 A guard that is named is never replaced: when it goes away, no page loads
 until you name another.
@@ -126,11 +139,12 @@ Copy the backend bundle into it from the qube where you built it, here called
     qvm-run --pass-io BUILD 'cat DIR/gvpool-dom0.tar.gz' > gvpool-dom0.tar.gz
     sha256sum gvpool-dom0.tar.gz      # compare with dist/SHA256SUMS
     tar -xzf gvpool-dom0.tar.gz
-    # NETVM: the qube that tor reaches the network through, such as sys-firewall
+    ./gvpool-dom0/install.sh --template gvp-template
+    # or, if tor is not to reach the network through the default netvm:
+    ./gvpool-dom0/install.sh --template gvp-template --shared-tor NETVM
+    # or with one of the others:
     ./gvpool-dom0/install.sh --template gvp-template --own-tor NETVM
-    # or with one tor qube for all:
     ./gvpool-dom0/install.sh --template gvp-template --tor sys-whonix
-    ./gvpool-dom0/install.sh --template gvp-template --tor core-tor-u --tor-control
 
 `--tor-control` is only for a tor qube that has a control port behind
 `qtb.SocksMux`. With `sys-whonix` the browser would wait for it and load
@@ -139,14 +153,16 @@ nothing.
 It makes the qubes below, a policy file, the kernels for the unikernels and
 `gvpool-manager`, which is started at login and starts the backend again after
 its end. `--help` lists the options, among them the number of sessions. Run it
-again to change something; that also replaces the fixed proxy qubes
-`gvp-proxy-1`... of the first version. `uninstall.sh` removes everything but
-the template.
+again to change something, and then name the kind of tor each time; that also
+replaces the fixed proxy qubes `gvp-proxy-1`... of the first version.
+`uninstall.sh` removes everything but the template, and leaves `core-tor-u` alone if it was there before or other
+qubes are connected to it.
 
 | qube | class | in the menu | memory with 3 sessions |
 |---|---|---|---|
 | `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
-| `gvp-tor` | disposable template of the tor qubes, with `--own-tor` | no | 96 MiB for each open browser |
+| `core-tor-u` | tor for all browsers; made only if there is none, starts with the computer | no | 96 MiB |
+| `gvp-tor` | only with `--own-tor`, in place of it: disposable template of the tor qubes | no | 96 MiB for each open browser |
 | `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 5456 MiB |
 
 **When something does not work:** `journalctl --user -t gvpool-manager` in
@@ -193,7 +209,7 @@ What is weaker:
 * All browsers are in one qube, held apart by gVisor and not by Xen (next
   section). In Whonix, each disposable is a qube.
 * Whonix's workstation is hardened and maintained by a team and used by many
-  people. This is an experiment that has never run on a real Qubes system.
+  people. This is an experiment that has run on one real Qubes system so far.
 * With the unikernel as tor qube, anonymity itself rests on an unreviewed
   tor client. Its traffic differs from that of C tor.
 * No Tor Browser updates by themselves: an old browser stays old until you
@@ -227,8 +243,9 @@ disposable per browser.
 
 `qtb-root.img` comes from the build of
 [qtb](https://github.com/arkenoi/fata-morgana/tree/main/qtb) and contains Tor Browser. `qubes-tor.xen`
-is the image of qubes-mirage-tor, built from a version with `qtb.SocksMux`; it
-can be left out, and then there is no `--own-tor`. The header of
+is the image of qubes-mirage-tor, built from its main; it
+can be left out, and then the installer cannot make a tor qube, only use one
+that is there. The header of
 `build.sh` lists what else the machine needs. The result is in
 `~/.cache/gvpool-build/dist`.
 
@@ -260,14 +277,16 @@ the emulated Xen crashed.
 [`docs/testing.md`](docs/testing.md) has every command from an empty machine
 to the checks on a real Qubes system.
 
-Not tested, because it needs a real system: the menu entry, `qvm-run --dispvm`
-and preloading with a unikernel, a tor disposable for each call,
-`install.sh` against a real
-qubesd, the systemd unit in a real template, the kernel that Qubes gives the
-backend, real tor (with neither tor qube), files to and from a real qube (R4.3's
+On one real Qubes R4.3 system (2026-12-30): installing, the start of the
+backend, opening the browser from the menu, ordinary sites and onion sites over
+the live Tor network, the latter with one shared `core-tor-u`.
+
+Not tested on a real system yet: the installer making `core-tor-u`,
+preloading, files to and from another qube (R4.3's
 `qfile-agent` and the code of `qfile-unpacker` have copied to and from a session
-in both directions, without qrexec between them), several monitors, suspend and resume, and all timings on
-real Xen. The clipboard is tested up to the bridge, not through dom0.
+in both directions, without qrexec between them), the clipboard (tested up to
+the bridge, not through dom0), several monitors, suspend and resume, and all
+timings on real Xen.
 
 Measured with real gVisor on a 4-core cloud machine **without Xen**, with a
 stand-in for tor on the same machine:

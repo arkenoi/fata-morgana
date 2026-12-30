@@ -19,7 +19,7 @@ import unittest
 from fake_qubesd import Qubesd
 
 DOM0 = pathlib.Path(__file__).resolve().parent.parent / "dom0"
-TOOLS = "qvm-check qvm-create qvm-features qvm-kill qvm-ls qvm-prefs qvm-remove qvm-start qvm-tags".split()
+TOOLS = "qvm-check qvm-create qvm-features qvm-kill qvm-ls qvm-prefs qvm-remove qvm-start qvm-tags qubes-prefs".split()
 ARGS = ["--template", "gvp-template", "--tor", "sys-whonix"]
 
 
@@ -33,6 +33,7 @@ class InstallTest(unittest.TestCase):
         self.q.add("sys-whonix", klass="AppVM", state="Running")
         self.q.kernels = lambda: ["6.12.47-1.fc41", *(p.name for p in t.glob("root/var/lib/qubes/vm-kernels/*") if (p / "vmlinuz").exists())]
         self.q.serve()
+        self.q.default_netvm = ""
         self.bundle = t / "bundle"
         shutil.copytree(DOM0, self.bundle)
         (self.bundle / "vm-kernels/gvp-proxy").mkdir(parents=True)
@@ -52,7 +53,8 @@ class InstallTest(unittest.TestCase):
         # what they do is up to Qubes; here only that they are called
         self.home = t / "home"
         menu = self.home / ".local/share/qubes-appmenus/gvp-template/apps.templates"
-        self.program("qvm-sync-appmenus", f"#!/bin/sh\nqvm-check --quiet --running $1 || {{ echo not running >&2; exit 2; }}\necho sync $1 >> {t}/menu\nmkdir -p {menu}\ntouch {menu}/tor-browser.desktop\n")
+        icons = menu.parent / "apps.tempicons"
+        self.program("qvm-sync-appmenus", f"#!/bin/sh\nqvm-check --quiet --running $1 || {{ echo not running >&2; exit 2; }}\necho sync $1 >> {t}/menu\nmkdir -p {menu} {icons}\ntouch {menu}/tor-browser.desktop {icons}/tor-browser.png\n")
         self.program("qvm-appmenus", f"#!/bin/sh\necho $* >> {t}/menu\n")
         self.program("qvm-shutdown", "#!/bin/sh\n")
         self.root = t / "root"
@@ -158,6 +160,60 @@ class InstallTest(unittest.TestCase):
         self.assertEqual({n: v["class"] for n, v in self.q.vms.items()}, {n: v["class"] for n, v in before.items()})
         self.assertEqual(self.files(), [])
 
+    def test_one_tor_for_all(self):
+        before = set(self.q.vms)
+        self.q.add("fw-net", klass="AppVM", state="Running")
+        self.q.default_netvm = "fw-net"
+        first = ["--template", "gvp-template"]
+        self.script("install.sh", *first)
+        want = ["True", "True", "gvp-tor", "", "fw-net", "96", "0"]
+        names = "autostart", "provides_network", "kernel", "kernelopts", "netvm", "memory", "maxmem"
+        self.assertEqual(self.settings("core-tor-u", *names), want)
+        self.assertEqual(self.q.vms["core-tor-u"]["tags"], ["gvp-tor"])
+        self.assertEqual(self.q.vms["gvp-backend"]["features"]["vm-config.gvp-tor-control"], "1")
+        self.assertEqual(self.policy().count("allow target=core-tor-u"), 2)
+        self.assertIn("allow target=core-tor-u autostart=no\n", self.policy())
+        # an option that was forgotten does not lead to another tor
+        self.calls.clear()
+        self.assertIn("say again which tor", self.script("install.sh", *first, fails=True))
+        self.assertEqual(self.changes(), [])
+        # to a tor for each browser and back, with one of them running
+        self.script("install.sh", *first, "--own-tor", "fw-net")
+        self.assertNotIn("core-tor-u", self.q.vms)
+        self.q.add("disp1", klass="DispVM", gvpool_managed="1")
+        self.q.vms["disp1"]["props"]["template"] = "gvp-tor"
+        self.q.run(self.q.start("disp1"))
+        shared = [*first, "--shared-tor", "fw-net", "--yes"]
+        self.script("install.sh", *shared)
+        self.assertNotIn("gvp-tor", self.q.vms)
+        self.assertEqual(self.settings("core-tor-u", *names), want)
+        # a new kernel needs a stopped qube, but not at the cost of other qubes
+        self.q.run(self.q.start("core-tor-u"))
+        self.script("install.sh", *shared)
+        self.assertEqual(self.q.vms["core-tor-u"]["state"], "Halted")
+        self.q.add("mine", klass="AppVM")
+        self.q.vms["mine"]["props"]["netvm"] = "core-tor-u"
+        self.q.run(self.q.start("core-tor-u"))
+        self.assertIn("restart it yourself", self.script("install.sh", *shared))
+        self.script("uninstall.sh")
+        self.assertEqual(self.q.vms["core-tor-u"]["state"], "Running")
+        self.assertEqual(self.files(), ["var/lib/qubes/vm-kernels/gvp-tor/vmlinuz"])
+        del self.q.vms["mine"]
+        self.script("uninstall.sh")
+        self.assertEqual(set(self.q.vms), before | {"fw-net"})
+        self.assertEqual(self.files(), [])
+
+    def test_a_tor_qube_that_was_there(self):
+        self.q.add("core-tor-u", state="Running")
+        was = copy.deepcopy(self.q.vms["core-tor-u"])
+        self.script("install.sh", "--template", "gvp-template")     # and no netvm is needed
+        self.assertEqual(self.policy().count("allow target=core-tor-u"), 2)
+        self.assertEqual(self.q.vms["gvp-backend"]["features"]["vm-config.gvp-tor-control"], "1")
+        self.script("install.sh", *ARGS)
+        self.script("uninstall.sh")
+        self.assertEqual(self.q.vms["core-tor-u"], was)
+        self.assertEqual(self.files(), [])
+
     def test_a_tor_for_each_browser(self):
         before = set(self.q.vms)
         self.q.add("fw-net", klass="AppVM", state="Running")
@@ -210,7 +266,7 @@ class InstallTest(unittest.TestCase):
     def test_bad_arguments(self):
         for args in ([], ["--template", "nope", "--tor", "sys-whonix"], [*ARGS, "--sessions", "0"], [*ARGS, "--waiting", "9"],
                      ["--template", "sys-whonix", "--tor", "sys-whonix"], [*ARGS, "--sessions"],
-                     [*ARGS, "--own-tor", "sys-whonix"], [*ARGS, "--tor-guard", "0" * 40], ["--template", "gvp-template"],
+                     [*ARGS, "--own-tor", "sys-whonix"], [*ARGS, "--shared-tor", "sys-whonix"], ["--template", "gvp-template", "--tor", ""], [*ARGS, "--tor-guard", "0" * 40], ["--template", "gvp-template"],
                      ["--template", "gvp-template", "--own-tor", "sys-whonix", "--tor-guard", "x"]):
             self.script("install.sh", *args, fails=True)
         (self.bundle / "gvpool-manager").write_text("changed")
@@ -229,6 +285,7 @@ class BackendTest(unittest.TestCase):
             shutil.copy(backend / "install.sh", bundle)
             shutil.copy(backend / "qubes/gvpool.service", bundle)
             shutil.copy(backend / "qubes/tor-browser.desktop", bundle)
+            shutil.copy(backend / "qubes/fata-morgana.svg", bundle)
             shutil.copytree(backend / "qubes/rpc-config", bundle / "rpc-config")
             shutil.copy(backend / "qubes/gvpool-start", bundle / "lib")
 

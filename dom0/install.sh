@@ -1,21 +1,25 @@
 #!/bin/bash
 # Sets gvpool up in dom0 of Qubes OS R4.3, or changes an existing setup.
 #
-#   ./install.sh --template NAME --tor NAME [options]
+#   ./install.sh --template NAME [options]
 #
 #   --template NAME    template in which backend/install.sh has been run
-# and one of
-#   --own-tor NETVM    every browser gets a tor of its own: a disposable qube
-#                      with the unikernel of qubes-mirage-tor, connected to
-#                      NETVM. For bundles built with TOR_KERNEL.
-#   --tor NAME         one tor qube for all, with the service qtb.SocksMux:
-#                      qtb's torvm part, or that unikernel
+# where tor runs, at most one of
+#   --shared-tor NETVM one tor qube for all browsers, core-tor-u, with the
+#                      unikernel of qubes-mirage-tor, which keeps the browsers'
+#                      circuits apart. If there is none, it is made here and
+#                      connected to NETVM; one that is there stays as it is.
+#                      This is what a first installation does without any of
+#                      the three; NETVM is then the default netvm.
+#   --own-tor NETVM    a qube with that unikernel for each browser: disposables
+#   --tor NAME         a tor qube that is there already, with the service
+#                      qtb.SocksMux: qtb's torvm part, or that unikernel
 # options
-#   --tor-guard ID     with --own-tor: the entry guard (40 hex digits) that all
-#                      of them use; otherwise each picks one at random
+#   --tor-guard ID     with --shared-tor and --own-tor: the entry guard (40 hex
+#                      digits); otherwise every start of tor picks one at random
 #   --tor-control      with --tor: it answers control connections too (the
 #                      unikernel does, qtb's part does not), so the browser
-#                      shows its circuits. --own-tor implies it.
+#                      shows its circuits. The other two imply it.
 #   --sessions N       browsers that can exist at once, open and waiting [3]
 #   --waiting N        of them kept ready and waiting [1]
 #   --preload N        proxy qubes that Qubes keeps started in advance [1]
@@ -30,14 +34,15 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TORVM='' TOR_NET='' GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1500 PROXY_MIB='' TOR_CONTROL=0
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1500 PROXY_MIB='' TOR_CONTROL=0
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
         --tor-control) TOR_CONTROL=1; shift; continue ;;
         --template) TEMPLATE=${2-} ;;
-        --tor) TORVM=${2-} ;;
-        --own-tor) TOR_NET=${2-} ;;
+        --tor) TORVM=${2-}; TOR_MODES=$((TOR_MODES + 1)) ;;
+        --shared-tor) TOR_NET=${2-}; TOR_MODES=$((TOR_MODES + 1)) ;;
+        --own-tor) TOR_NET=${2-} OWN_TOR=1; TOR_MODES=$((TOR_MODES + 1)) ;;
         --tor-guard) GUARD=${2-} ;;
         --preload) PRELOAD=${2-} ;;
         --sessions) SESSIONS=${2-} ;;
@@ -56,17 +61,36 @@ done
 [ "$WAITING" -le "$SESSIONS" ] || die "--waiting is larger than --sessions"
 [[ $PRELOAD =~ ^[0-9]$ ]] || die "--preload is a number from 0 to 9"
 [ -n "$TEMPLATE" ] || die "--template is needed (see --help)"
-if [ -n "$TORVM" ] && [ -n "$TOR_NET" ] || [ -z "$TORVM$TOR_NET" ]; then die "either --own-tor or --tor is needed (see --help)"; fi
-if [ -n "$TOR_NET" ]; then
+[ "$TOR_MODES" -le 1 ] || die "only one of --shared-tor, --own-tor and --tor is possible"
+[ "$TOR_MODES" = 0 ] || [ -n "$TORVM$TOR_NET" ] || die "the name of a qube is missing (see --help)"
+[ "$(id -u)" != 0 ] || [ -n "$DESTDIR" ] || die "run as the normal user, not as root"
+command -v qvm-prefs > /dev/null || die "this is not dom0 of Qubes OS"
+if [ "$TOR_MODES" = 0 ]; then
+    # never another tor than before because an option was forgotten
+    if exists "$BACKEND"; then die "say again which tor to use: --shared-tor, --own-tor or --tor (see --help)"; fi
+    TOR_NET=$(qubes-prefs default_netvm)
+fi
+# MAKE_TOR: the tor qube or disposable template that is made or changed here
+MAKE_TOR=''
+if [ "$OWN_TOR" = 1 ]; then MAKE_TOR=$TOR
+elif [ -z "$TORVM" ]; then
+    if exists "$SHARED" && ! managed "$SHARED"; then
+        [ -z "$GUARD" ] || die "$SHARED was not made by this script; name its guard there"
+        TORVM=$SHARED TOR_NET=''
+    else
+        MAKE_TOR=$SHARED
+        case $TOR_NET in '' | None) die "there is no default netvm: name the qube that tor reaches the network through, with --shared-tor" ;; esac
+    fi
+    TOR_CONTROL=1
+fi
+if [ -n "$MAKE_TOR" ]; then
     TOR_CONTROL=1
     [ -e "$HERE/vm-kernels/gvp-tor/vmlinuz" ] || die "this bundle was built without TOR_KERNEL and has no tor unikernel"
 fi
 if [ -n "$GUARD" ]; then
-    [ -n "$TOR_NET" ] || die "--tor-guard goes with --own-tor"
+    [ -n "$MAKE_TOR" ] || die "--tor-guard goes with --shared-tor and --own-tor"
     [[ $GUARD =~ ^[0-9A-F]{40}$ ]] || die "not the fingerprint of a guard: $GUARD"
 fi
-[ "$(id -u)" != 0 ] || [ -n "$DESTDIR" ] || die "run as the normal user, not as root"
-command -v qvm-prefs > /dev/null || die "this is not dom0 of Qubes OS"
 for q in "$TEMPLATE" "${TORVM:-$TOR_NET}"; do
     exists "$q" || die "there is no qube $q"
 done
@@ -150,12 +174,14 @@ remove_old
 
 echo "Files"
 put "$HERE/vm-kernels/gvp-proxy/vmlinuz" "$KERNELS/gvp-proxy/vmlinuz" 0644
-if [ -n "$TOR_NET" ]; then
+if [ -n "$MAKE_TOR" ]; then
     put "$HERE/vm-kernels/gvp-tor/vmlinuz" "$KERNELS/gvp-tor/vmlinuz" 0644
+fi
+if [ "$OWN_TOR" = 1 ]; then
     TARGET=@dispvm:$TOR AGAIN=''
 else
     # Asking again must not start a tor qube that was shut down on purpose.
-    TARGET=$TORVM AGAIN=' autostart=no'
+    TARGET=${TORVM:-$SHARED} AGAIN=' autostart=no'
 fi
 WORK=$(mktemp)
 trap 'rm -f "$WORK"' EXIT
@@ -184,20 +210,30 @@ set_feature "$BACKEND" vm-config.gvp-pool "$WAITING"
 set_feature "$BACKEND" vm-config.gvp-session-mib "$SESSION_MIB"
 set_feature "$BACKEND" vm-config.gvp-tor-control "$TOR_CONTROL"
 
-if [ -n "$TOR_NET" ]; then
-    echo "Tor: one disposable for each browser, 96 MiB, connected to $TOR_NET"
-    make AppVM "$TOR" --template "$TEMPLATE"
-    set_pref "$TOR" template "$TEMPLATE"
-    unikernel "$TOR" gvp-tor 96
-    set_pref "$TOR" kernelopts "${GUARD:+--guard=$GUARD}"
-    set_pref "$TOR" netvm "$TOR_NET"
-    set_feature "$TOR" gui ''
-    set_feature "$TOR" internal 1
-    qvm-tags "$TOR" list "$TOR" > /dev/null 2>&1 || run qvm-tags "$TOR" add "$TOR"
-    set_pref "$TOR" template_for_dispvms True
-elif exists "$TOR"; then
-    run qvm-remove --force "$TOR"
+if [ -n "$MAKE_TOR" ]; then
+    if [ "$OWN_TOR" = 1 ]; then echo "Tor: one disposable for each browser, 96 MiB, connected to $TOR_NET"
+    else echo "Tor: $MAKE_TOR for all browsers, 96 MiB, connected to $TOR_NET"; fi
+    make AppVM "$MAKE_TOR" --template "$TEMPLATE"
+    set_pref "$MAKE_TOR" template "$TEMPLATE"
+    unikernel "$MAKE_TOR" gvp-tor 96
+    set_pref "$MAKE_TOR" kernelopts "${GUARD:+--guard=$GUARD}"
+    set_pref "$MAKE_TOR" netvm "$TOR_NET"
+    set_feature "$MAKE_TOR" gui ''
+    set_feature "$MAKE_TOR" internal 1
+    qvm-tags "$MAKE_TOR" list "$TOR" > /dev/null 2>&1 || run qvm-tags "$MAKE_TOR" add "$TOR"
+    if [ "$OWN_TOR" = 1 ]; then set_pref "$MAKE_TOR" template_for_dispvms True
+    else
+        set_pref "$MAKE_TOR" provides_network True      # it can be a netvm, too
+        set_pref "$MAKE_TOR" autostart True             # ready before the first browser
+    fi
+    if running "$MAKE_TOR"; then echo "$MAKE_TOR is in use: restart it yourself, for changes to take effect"; fi
+else
+    echo "Tor: $TORVM, which stays as it is"
+    if [ "$TORVM" = "$SHARED" ]; then echo "  its image needs the service qtb.SocksMux, which release v0.2.0 of qubes-mirage-tor lacks"; fi
 fi
+for q in "$TOR" "$SHARED"; do
+    if [ "$q" != "$MAKE_TOR" ] && [ "$q" != "$TORVM" ]; then remove_tor "$q"; fi
+done
 
 echo "$GUI: a disposable of $PROXY_MIB MiB for each window"
 make AppVM "$GUI" --template "$TEMPLATE"
@@ -215,8 +251,9 @@ set_feature "$GUI" appmenus-dispvm 1
 # the policy goes by the tag, and disposables get it from here
 qvm-tags "$GUI" list "$TAG" > /dev/null 2>&1 || run qvm-tags "$GUI" add "$TAG"
 set_pref "$GUI" template_for_dispvms True
-if [ ! -e "$HOME/.local/share/qubes-appmenus/$TEMPLATE/apps.templates/tor-browser.desktop" ]; then
-    # fetches the shortcut from the template, which has to run for that
+MENU=$HOME/.local/share/qubes-appmenus/$TEMPLATE
+if [ ! -e "$MENU/apps.templates/tor-browser.desktop" ] || [ ! -e "$MENU/apps.tempicons/tor-browser.png" ]; then
+    # fetches the shortcut and its icon from the template, which has to run for that
     running "$TEMPLATE" || run qvm-start "$TEMPLATE"
     run qvm-sync-appmenus "$TEMPLATE" || die "the shortcut could not be fetched from $TEMPLATE; run this again when it starts"
     run qvm-appmenus --update --force "$GUI" || true
