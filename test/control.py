@@ -46,7 +46,7 @@ p.settle(2)
 check("that works", visit("example.com/new", "Page example.com/new"), p.title)
 p.png(os.path.join(out, "new.png"))
 
-q = Browser(sock, grants, log)
+q = Browser(sock, grants, log, 1)  # another qube, with pages of its own
 t = time.monotonic()
 q.show(safer=True)
 check("a window at level Safer says that it starts", q.until(lambda: q.title.startswith("Starting"), 20), q.title)

@@ -47,14 +47,14 @@ def finish():
 class Browser(Proxy):
     """A session that has been handed out. `log` is the daemon's."""
 
-    def __init__(self, sock, grants, log):
+    def __init__(self, sock, grants, log, domid=None):
         self.daemon_log = log
         end = time.monotonic() + 60
         while "ready after" not in self.daemon() and time.monotonic() < end:
             if "ended while starting" in self.daemon():
                 sys.exit("no session starts")
             time.sleep(0.1)
-        super().__init__(sock, grants, os.getpid())
+        super().__init__(sock, grants, domid or os.getpid())
 
     def daemon(self):
         return open(self.daemon_log, errors="replace").read()
