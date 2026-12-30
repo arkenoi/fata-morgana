@@ -103,15 +103,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # as gvpool-start does it, for a limit of 1200
-          - { what: tabs, set: new, options: '--compress --told-mib 1000' }
-          - { what: limit, set: new, options: '--compress --told-mib 1000' }
-          - { what: windows, set: new, options: '--compress --told-mib 1000' }
-          - { what: files, set: new, options: '--compress --told-mib 1000' }
-          - { what: start, set: new, options: '--compress --told-mib 1000' }
-          # where the kernel cannot compress
-          - { what: files, set: plain, options: '--told-mib 1000' }
-          - { what: limit, set: plain, options: '--told-mib 1000' }
+          # ten tabs within 1200 MiB, by what the browser is told that there is
+          - { what: tabs, set: a, options: '--compress --told-mib 1000|--compress --told-mib 1400|--compress --told-mib 2200' }
+          - { what: tabs, set: b, options: '--compress --told-mib 1400|--compress --told-mib 2200|--compress --told-mib 1000' }
+          - { what: tabs, set: c, options: '--compress --told-mib 2200|--compress --told-mib 1000|--compress --told-mib 1400' }
+          - { what: tabs, set: d, options: '--compress --told-mib 2200|--compress --told-mib 1400|--compress --told-mib 1000' }
     name: measure (${{ matrix.what }}, ${{ matrix.set }})
     steps:
       - uses: actions/checkout@v4
