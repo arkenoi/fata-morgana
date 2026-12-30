@@ -199,7 +199,8 @@ send some elsewhere. Without that a page finds nothing that is different.
 Without `--tor-control` the browser runs with `TOR_PROVIDER=none` and never
 asks. With it, it uses a control port (`TOR_SKIP_LAUNCH`,
 `TOR_CONTROL_IPC_PATH`) and applies its SOCKS settings only when that has
-answered. A waiting browser has no way to tor, so gvp-inner listens on the
+answered; the profile in the image has the same ones already, from the runs
+that made it. A waiting browser has no way to tor, so gvp-inner listens on the
 control socket but accepts nothing before ACTIVATE: the browser paints its
 window, is counted as ready, and its first request waits in the queue.
 
@@ -212,6 +213,42 @@ When the call ends, so does the control connection, and Tor Browser shows a
 bar with a button for a new one. gvp-inner holds that new connection until
 the tor qube answers, so the bar goes by itself if the button was pressed
 during the wait.
+
+## Short onion names
+
+Tor Browser knows SecureDrop's `NAME.securedrop.tor.onion` names from a signed
+list. The profile keeps it in `onion-aliases.json`, with the time of the last
+look for a newer one ("lastCheck"). The browser asks securedrop.org when it
+starts, if that time is more than a day ago, and otherwise when the day is
+over. It asks once: without an answer it keeps its list and asks again a day
+later (`OnionAliasStore.sys.mjs`, read in 16.0.4). qtb's build writes "never"
+into the image's file. So a browser asked while it was started to wait, when
+it had no way to tor, and its list stayed as old as the bundle.
+
+gvp-inner writes another time into the session's own copy of the file before
+it starts the browser: a day ago, less gvpoold's `--start-timeout` (given to
+the session as `GVP_START_LIMIT`) and 5 seconds. A session that is not ready
+within that timeout is ended, so when the question is due the session either
+waits frozen or has been given out. A frozen browser's clocks go on, and it
+asks as soon as it is woken. The question is never on its way while the
+session is frozen: the browser gives a connection 90 seconds, which would be
+over on waking.
+
+A browser that is woken asks before ACTIVATE has reached its session.
+qtb-socks can turn connections away until a file appears, which was done until
+ACTIVATE, and the browser gives up after ten refusals. gvp-inner now names a
+file that is there from the start. A connection that comes early waits with
+the call to the tor qube, which nobody answers before the handout; that, on
+the other side of descriptor 4, is what keeps a waiting browser from tor.
+
+"Tor Browser (Safer)" ends the waiting browser and starts another from the
+templates, whose file says "never" again. That one asks while it starts; its
+window has been given out by then.
+
+The browser fetches the list and checks its signature itself, with SecureDrop's
+key from the image. Nothing outside a sandbox reads what the site sends, and
+no session gets anything from another. `build.sh` refuses an image whose file
+does not begin with that time, which gvp-inner could not set.
 
 ## Users and files
 

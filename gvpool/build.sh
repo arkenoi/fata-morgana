@@ -211,6 +211,15 @@ step_root() {
     f=$l/gvp/private/data/Browser/profile.default/prefs.js
     [ -s "$f" ] || { echo "$QTB_IMAGE: the browser has no profile at the place for its settings" >&2; return 1; }
     printf 'user_pref("%s", true);\n' torbrowser.homepage.search.onionize javascript.options.main_process_disable_jit >> "$f"
+    # gvp-inner sets, at the beginning of this file, when a browser asks for a
+    # newer list of the short onion names: names_due in backend/inner/src/main.rs
+    f=$l/gvp/private/data/Browser/profile.default/onion-aliases.json
+    if [ ! -e "$f" ]; then
+        echo "$QTB_IMAGE has no list of short onion names (QTB_ONION_ALIASES=0): NAME.securedrop.tor.onion will not work" >&2
+    elif ! head -c 40 "$f" | grep -Eq '^\{"lastCheck":[0-9]+[,}]'; then
+        echo "$QTB_IMAGE: its list of short onion names does not begin with the time of the last look, as gvp-inner needs it" >&2
+        return 1
+    fi
     redirector "$l"
     chown -R 0:0 "$l/gvp/private"
     chmod -R u=rwX,go=rX "$l/gvp/private"
