@@ -54,6 +54,27 @@ stop_all() {
         sleep 0.5
     done
 }
+# What a sandbox and a proxy rest on in dom0. Older ones have known holes that
+# a qube could use.
+NEEDED_XEN=4.19.6-10 NEEDED_GUI=4.3.21 NEEDED_KERNEL=6.18.53
+# below VERSION NEEDED
+below() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; }
+# old_versions: a line for everything that needs an update
+old_versions() {
+    local have at boot
+    if read -r have at < <(rpm -q --qf '%{VERSION}-%{RELEASE} %{INSTALLTIME}\n' xen-hypervisor 2> /dev/null); then
+        boot=$(sed -n 's/^btime //p' /proc/stat)
+        if below "$have" "$NEEDED_XEN"; then echo "Xen is $have: update dom0 to $NEEDED_XEN or later, and restart the computer"
+        elif [ "$at" -gt "$boot" ]; then echo "Xen was updated, but the old one still runs: restart the computer"; fi
+    else echo "the version of Xen could not be read; it should be $NEEDED_XEN or later"; fi
+    if have=$(rpm -q --qf '%{VERSION}\n' qubes-gui-daemon 2> /dev/null); then
+        ! below "$have" "$NEEDED_GUI" || echo "qubes-gui-daemon is $have: update dom0 to $NEEDED_GUI or later"
+    else echo "the version of qubes-gui-daemon could not be read; it should be $NEEDED_GUI or later"; fi
+    have=$(qvm-prefs "$BACKEND" kernel)
+    if [[ $have =~ ^[0-9]+\.[0-9] ]]; then
+        ! below "${have%%-*}" "$NEEDED_KERNEL" || echo "the kernel of $BACKEND is $have: update dom0's kernel-qubes-vm to $NEEDED_KERNEL or later, and make that the default kernel of the qubes"
+    else echo "$BACKEND starts a kernel that is not from dom0 (${have:-its own}); it should be $NEEDED_KERNEL or later"; fi
+}
 # remove_tor NAME: if it was made here, and nothing else uses it
 remove_tor() {
     if ! exists "$1" || ! managed "$1"; then return 0; fi

@@ -7,7 +7,7 @@ import threading
 import time
 
 from fakeproxy import KEYPRESS, SHMIMAGE, Proxy
-from keys import CTRL, KEYS, type_text
+from keys import CTRL, KEYS, SHIFT, type_text
 
 served = []
 failed = 0
@@ -17,7 +17,7 @@ class Web(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         host = self.headers["Host"]
         served.append(host + self.path)
-        body = f"<!doctype html><title>Page {host}{self.path}</title><body style='margin:0;background:#123456'>".encode()
+        body = f"<!doctype html><title>Page {host}{self.path}</title><body style='margin:0;background:#123456'><script>document.title += ' with script'</script>".encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -59,8 +59,8 @@ class Browser(Proxy):
     def daemon(self):
         return open(self.daemon_log, errors="replace").read()
 
-    def show(self):
-        self.activate("us++")
+    def show(self, safer=False):
+        self.activate("us++", safer)
         self.wait(SHMIMAGE, 30)
 
     def until(self, f, timeout=20):
@@ -86,6 +86,15 @@ class Browser(Proxy):
             self.click(873, 719)       # "Continue to HTTP Site"
             self.until(lambda: title in self.title)
         return title in self.title
+
+    def new_identity(self, png):
+        """asks for one with the keys and says yes"""
+        self.words(KEYPRESS, 2, 0, 0, 0, SHIFT)
+        self.chord(CTRL, KEYS["u"])
+        self.words(KEYPRESS, 3, 0, 0, 0, SHIFT)
+        self.settle()
+        self.png(png)
+        self.key(KEYS["\n"])
 
     def circuit(self, png):
         """opens and closes the circuit display, a panel under the first

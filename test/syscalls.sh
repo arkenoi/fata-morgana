@@ -19,7 +19,7 @@ mkdir -m 1777 "$W/log"
 # that it refuses are not all recorded, and what follows them never.
 cat > "$W/runsc" <<S
 #!/usr/bin/python3 -I
-import json, os, sys
+import json, os, subprocess, sys
 args = sys.argv[1:]
 bundle = args[args.index("-bundle") + 1]
 os.umask(0o077)
@@ -28,6 +28,9 @@ del config["linux"]["seccomp"]
 os.makedirs(args[1] + "/bundle")
 json.dump(config, open(args[1] + "/bundle/config.json", "w"))
 args[args.index("-bundle") + 1] = args[1] + "/bundle"
+# the session's files are all for reading only, but in a namespace of its own
+subprocess.run(["mount", "--bind", "$W/log", "$W/log"], check=True)
+subprocess.run(["mount", "-o", "remount,bind,rw", "$W/log"], check=True)
 os.execv("$RUNSC_DIR/runsc", ["runsc", "--debug", "--strace", "--debug-log=$W/log/%ID%.%COMMAND%", *args])
 S
 chmod 755 "$W/runsc"

@@ -10,8 +10,8 @@
 # With TOR_KERNEL=FILE, qubes-mirage-tor's qubes-tor.xen (it must have
 # qtb.SocksMux), the bundle for dom0 can bring a tor qube of its own.
 #
-# It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs in the
-# kernel, zstd (for gVisor's archive), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
+# It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs-utils,
+# zstd (for gVisor's archive), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=${GVP_BUILD:-$HOME/.cache/gvpool-build}
@@ -97,7 +97,7 @@ step_gvisor() {
 step_root() {
     local l=$B/layer m=$B/image f lib
     rm -rf "${l:?}"
-    mkdir -p "$l"/gvp/{bin,lib,fb} "$l/run"
+    mkdir -p "$l"/gvp/{bin,lib} "$l/run"
     for f in Xvfb xkbcomp setxkbmap; do
         install -m 0755 "$(command -v "$f")" "$l/gvp/bin/"
         ldd "$l/gvp/bin/$f" | grep -o '/[^ ]*' | while read -r lib; do cp -L "$lib" "$l/gvp/lib/"; done
@@ -111,26 +111,37 @@ step_root() {
     cp -a "$m/opt/tor-browser/Browser/TorBrowser/Data" "$l/gvp/private/data"
     umount "$m"
     trap - EXIT
+    # The home page searches through the search engine's .onion site, which
+    # its button Onionize changes; and no compiler for scripts in the process
+    # that has the browser's own rights.
+    f=$l/gvp/private/data/Browser/profile.default/prefs.js
+    [ -s "$f" ] || { echo "$QTB_IMAGE: the browser has no profile at the place for its settings" >&2; return 1; }
+    printf 'user_pref("%s", true);\n' torbrowser.homepage.search.onionize javascript.options.main_process_disable_jit >> "$f"
     chown -R 0:0 "$l/gvp/private"
     chmod -R u=rwX,go=rX "$l/gvp/private"
+    # one file, which gVisor reads itself; it cannot read a compressed one
+    mkdir -p "$B/root"
+    mount -o loop,ro "$QTB_IMAGE" "$m"
+    trap 'umount "$B/root" "$B/image" 2>/dev/null || true' EXIT
+    mount -t overlay overlay -o "ro,lowerdir=$l:$m" "$B/root"
+    rm -f "$B/root.erofs"
+    mkfs.erofs --quiet "$B/root.erofs" "$B/root"
+    umount "$B/root" "$m"
+    trap - EXIT
 }
 
 step_dist() {
     local d=$B/dist w=$B/bundle n=gvpool-backend
     rm -rf "${w:?}"
-    mkdir -p "$d" "$w/$n/lib/root" "$w/image" "$w/dom0/vm-kernels/gvp-proxy"
+    mkdir -p "$d" "$w/$n/lib" "$w/dom0/vm-kernels/gvp-proxy"
 
     install -m 0755 "$HERE/backend/install.sh" "$w/$n/"
-    install -m 0644 "$HERE/backend/qubes/gvpool.service" "$HERE/backend/qubes/gvpool-clock.timer" "$HERE/backend/qubes/tor-browser.desktop" "$HERE/backend/qubes/fata-morgana.svg" "$w/$n/"
+    install -m 0644 "$HERE/backend/qubes/gvpool.service" "$HERE/backend/qubes/gvpool-clock.timer" "$HERE/backend/qubes/"tor-browser{,-safer}.desktop "$HERE/backend/qubes/fata-morgana.svg" "$w/$n/"
     cp -r "$HERE/backend/qubes/rpc-config" "$w/$n/"
     install -m 0755 "$HERE/backend/qubes/gvpool-start" "$B/cargo/x86_64-unknown-linux-musl/release/gvpoold" "$B/gvisor/runsc" "$w/$n/lib/"
     cp -r "$B/gvisor/gvisor-bin" "$w/$n/lib/"
-    mount -o loop,ro "$QTB_IMAGE" "$w/image"
-    trap 'umount "$w/$n/lib/root" "$w/image" 2>/dev/null || true' EXIT
-    mount -t overlay overlay -o "ro,lowerdir=$B/layer:$w/image" "$w/$n/lib/root"
+    install -m 0644 "$B/root.erofs" "$w/$n/lib/"
     tar -C "$w" --numeric-owner -cf - "$n" | gzip > "$d/gvpool-backend.tar.gz"
-    umount "$w/$n/lib/root" "$w/image"
-    trap - EXIT
 
     install -m 0644 "$B/gvp-proxy.xen" "$w/dom0/vm-kernels/gvp-proxy/vmlinuz"
     if [ -n "${TOR_KERNEL:-}" ]; then

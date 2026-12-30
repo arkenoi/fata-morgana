@@ -256,22 +256,28 @@ set_feature "$GUI" gui 1
 set_feature "$GUI" qrexec 1
 set_feature "$GUI" supported-rpc.qubes.WaitForRunningSystem 1
 set_feature "$GUI" supported-rpc.qubes.WaitForSession 1
-set_feature "$GUI" menu-items tor-browser.desktop
+set_feature "$GUI" menu-items "tor-browser.desktop tor-browser-safer.desktop"
 set_feature "$GUI" appmenus-dispvm 1
 # the policy goes by the tag, and disposables get it from here
 qvm-tags "$GUI" list "$TAG" > /dev/null 2>&1 || run qvm-tags "$GUI" add "$TAG"
 set_pref "$GUI" template_for_dispvms True
 MENU=$HOME/.local/share/qubes-appmenus/$TEMPLATE
-if [ ! -e "$MENU/apps.templates/tor-browser.desktop" ] || [ ! -e "$MENU/apps.tempicons/tor-browser.png" ]; then
-    # fetches the shortcut and its icon from the template, which has to run for that
+if [ ! -e "$MENU/apps.templates/tor-browser.desktop" ] || [ ! -e "$MENU/apps.templates/tor-browser-safer.desktop" ] || [ ! -e "$MENU/apps.tempicons/tor-browser.png" ]; then
+    # fetches the shortcuts and their icon from the template, which has to run for that
     running "$TEMPLATE" || run qvm-start "$TEMPLATE"
-    run qvm-sync-appmenus "$TEMPLATE" || die "the shortcut could not be fetched from $TEMPLATE; run this again when it starts"
+    run qvm-sync-appmenus "$TEMPLATE" || die "the shortcuts could not be fetched from $TEMPLATE; run this again when it starts"
     run qvm-appmenus --update --force "$GUI" || true
     run qvm-shutdown "$TEMPLATE" || true
 fi
 if [ "$PRELOAD" -gt 0 ]; then set_feature "$GUI" preload-dispvm-max "$PRELOAD"; fi
 
 put "$HERE/gvpool-manager.desktop" "$AUTOSTART" 0644
-echo "Done. In the menu there is now $GUI with one entry, Tor Browser."
+echo "Done. In the menu there is now $GUI with two entries, Tor Browser and Tor Browser (Safer)."
 echo "gvpool-manager starts with your next login; to start it now:"
 echo "  (systemd-cat -t gvpool-manager gvpool-manager &)"
+OLD=$(old_versions)
+if [ -n "$OLD" ]; then
+    echo
+    echo "NOT SAFE YET. This has known holes, which the browser's sandbox does not cover:"
+    while read -r line; do echo "  * $line"; done <<< "$OLD"
+fi

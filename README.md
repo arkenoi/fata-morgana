@@ -1,8 +1,8 @@
 # Fata Morgana
 
 Disposable Tor Browsers for Qubes OS R4.3 that are already waiting when you
-click. In the menu there is one disposable qube, **`fata-morgana`**, with one
-shortcut, **Tor Browser**. Each click makes a new instance: a window, a qube
+click. In the menu there is one disposable qube, **`fata-morgana`**, with two
+shortcuts, **Tor Browser** and **Tor Browser (Safer)**. Each click makes a new instance: a window, a qube
 that shows it, a browser that nobody has used, and a tor client of its own in
 the tor qube. Closing the window ends all four. The
 [front page](https://github.com/arkenoi/fata-morgana) shows how the parts fit
@@ -44,11 +44,29 @@ is under "Tests" below.
 4. When the last browser that was used is closed, the backend qube is shut
    down and started again. Until that is done (one start of a qube plus one
    of a browser), a click has to wait.
-5. The tor qube tells the browsers apart: each has circuits of its own, which
+5. **Tor Browser (Safer)** opens at Tor Browser's own security level Safer: no
+   scripts on pages without encryption, no compiler for scripts, and more. The
+   waiting browser is started again for that, so it takes some seconds longer.
+   The level can be changed in the browser as always, in both.
+6. **New Identity** gives the window another sandbox with a browser that nobody
+   has used, at the level the window was opened with. Bookmarks and settings
+   made in the old one are gone. If that has downloaded a file, or got one from
+   another qube, or its security level was changed, the browser stays and
+   clears itself up, as Tor Browser does elsewhere. So it does where tor has no
+   control port.
+7. The search field of the home page uses DuckDuckGo's .onion site; its button
+   "Onionize" changes that.
+8. The tor qube tells the browsers apart: each has circuits of its own, which
    are closed with it. It runs from the start of the computer on, so the first
    page need not wait for it. (With `--own-tor` a new tor starts at the moment
    the browser is given out and is gone with it; the first page has to wait
    until it has started and fetched the list of relays.)
+
+If a sandbox comes to an end in a way that only an attack explains, no other
+browser is opened in that backend. The windows that are open say "CLOSE THIS:
+another browser was attacked" in their titles, since they were beside it, and a
+further click gives a small window that says so. When all are closed, the
+backend is started again from its template, and everything is as before.
 
 When there can be no further browser, a small empty window says why in its
 title.
@@ -193,9 +211,12 @@ replaces the fixed proxy qubes `gvp-proxy-1`... of the first version.
 `uninstall.sh` removes everything but the template, and leaves `core-tor-u` alone if it was there before or other
 qubes are connected to it.
 
+At its end the installer names what is older in dom0 than it should be: Xen, the
+GUI daemon, the backend's kernel. Update those first.
+
 | qube | class | in the menu | memory with 3 sessions |
 |---|---|---|---|
-| `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
+| `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser, Tor Browser (Safer)** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
 | `core-tor-u` | tor for all browsers; made only if there is none, starts with the computer | no | 96 MiB |
 | `gvp-tor` | only with `--own-tor`, in place of it: disposable template of the tor qubes | no | 96 MiB for each open browser |
 | `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1236 to 4220 MiB, see "Memory" |
@@ -273,11 +294,15 @@ This project is not connected with Whonix or the Tor Project.
   X server need, by an exact list; the others end with an error before that
   kernel looks at them. In the backend qube it is an ordinary process: with a
   user id that no other session has, in namespaces of its own, without
-  network, behind a seccomp filter. It opens no files itself: a second process
-  of the session does that for it, and can write nowhere that another session
-  reads. No part of gVisor is root of the qube, not even while it sets a
-  sandbox up, and the qube's disks are closed to the sessions and to the
-  daemon that starts them. **Behind it is one Linux kernel for all open
+  network, behind a seccomp filter. It opens no files: what the browser reads
+  is one image, which gVisor was given open and for reading only, and what the
+  browser writes is in its own memory and is never run as a program. All file
+  systems of the qube are for reading only there. No part of gVisor is root of
+  the qube, not even while it sets a sandbox up, and the qube's disks are closed
+  to the sessions and to the daemon that starts them. That daemon is no root
+  either: it may start processes as users of its own range, and end them. What
+  a proxy or a browser says is read by a process for each window that has no
+  rights, no files and no network. **Behind it is one Linux kernel for all open
   browsers: a hole in that, reachable through the filter, gives access to
   every one of them.** With one qube per browser it would take a hole in Xen.
 * The backend cannot reach dom0's GUI daemon. A proxy reads its messages,
@@ -309,10 +334,11 @@ that is there. The header of
 |---|---|---|
 | message formats, limits, rectangles | `cargo test` in `backend/` | anywhere |
 | daily use of the real browser: typing, layouts, clipboard, menus, resizing, full screen, closing | `sudo test/local.sh everyday` | real gVisor, simulated proxy |
-| circuit display, new circuit, New Identity, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
+| circuit display, new circuit, New Identity, level Safer, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
 | the tor qube is off, comes, goes with a page open, comes back | `sudo TOR_MUXD=... test/local.sh restart`, and `restart plain` without a control port | the same |
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |
 | the list of system calls against what a session does | `sudo test/syscalls.sh everyday`, or another test of `local.sh` | the same |
+| what each part may do in the qube, and what happens when a sandbox is broken | `sudo test/local.sh attack` | the same, with a small program in place of the browser |
 | files in and out: checksum, limits, refusal, a second attempt, the strip in a resized window | `sudo test/local.sh files` | the same, with a small program in place of the browser |
 | manager in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |

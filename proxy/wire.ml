@@ -33,9 +33,11 @@ let cursor = 148
 
 (* gvpool's own *)
 let activate = 0x2002
+let safer = 0x2003
 let hello = 0x3001
 let grants = 0x3002
 let busy = 0x3003
+let busy_alarm = 1
 
 (* files *)
 let in_begin = 0x4001
