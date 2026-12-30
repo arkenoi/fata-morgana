@@ -16,7 +16,9 @@ What `build.sh` packs contains much more, and each part keeps its own licence:
   packages from the image of
   [qtb](https://github.com/arkenoi/fata-morgana/blob/main/THIRD-PARTY.md), an X
   server with its libraries from the machine that built it, and the Rust crates
-  in `backend/Cargo.lock`
+  in `backend/Cargo.lock`, and the add-on
+  [qubes-url-redirector](https://github.com/arkenoi/qubes-url-redirector)
+  (GPL-3.0) of the commit that `build.sh` names
 - `gvpool-dom0.tar.gz`: Solo5, the OCaml runtime, the libraries in
   `proxy/gvp-proxy-xen.opam.locked`, and those of
   [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor) if its image

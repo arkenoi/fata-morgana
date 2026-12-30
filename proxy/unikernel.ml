@@ -30,7 +30,7 @@ let shortcut_safer = "tor-browser-safer"
 (* The backend can be off, or just on its way out after the last browser;
    for so long a new one is asked for. *)
 let patience = 90.
-let bridge_protocol = 2
+let bridge_protocol = 3
 
 (* 1.8; dom0's daemon takes the lower one of this and its own *)
 let gui_protocol = 0x1_0008
@@ -99,7 +99,10 @@ type t = {
   mutable coming : coming option;
   mutable going : going option;
   mutable last_click : float;
+  mutable last_key : float;
   mutable send : unit -> unit;  (** calls the other qube for [going] *)
+  mutable links : int;  (** calls that open a link and have not ended *)
+  mutable open_link : string -> unit Lwt.t;
   gui_came : unit Lwt_condition.t;
   notice_closed : unit Lwt_condition.t;
   mutable heard : int;  (** messages from the bridge so far *)
@@ -179,6 +182,7 @@ let from_bridge ty =
   else if ty = in_ack then Some 4
   else if ty = in_reply then Some max_file_reply
   else if ty = out_data then Some max_file_data
+  else if ty = link then Some max_link
   else None
 
 exception Busy of int
@@ -220,6 +224,22 @@ let file_message t (ty, body) =
     t.going <- Some { queue = Queue.create (); queued = Lwt_condition.create (); owed = 0 };
     t.send ();
     Lwt.return_unit)
+
+(* The same holds for a link, but a key counts as well: a menu can be used with
+   the keyboard, too. A call can last as long as the other qube's browser. *)
+let max_links = 16
+
+let link_message t url =
+  if not (is_link url) then violation "no address for another qube";
+  let refuse why = to_bridge t (message link_reply (words [ why ])) in
+  if seconds () -. Float.max t.last_click t.last_key > click_counts then refuse link_unasked
+  else (
+    t.last_click <- neg_infinity;
+    t.last_key <- neg_infinity;
+    if t.links >= max_links then refuse link_full
+    else (
+      Lwt.async (fun () -> t.open_link url);
+      Lwt.return_unit))
 
 let within picture (w, h) = (max 1 (min w picture.width), max 1 (min h picture.height))
 
@@ -264,6 +284,7 @@ let bridge_message t picture (ty, body) =
     let set = u32 body 0 land 7 in
     let unset = u32 body 1 land 3 land lnot set in
     if t.shown then to_gui t window_flags (words [ set; unset ]) else Lwt.return_unit)
+  else if ty = link then link_message t body
   else if ty >= in_begin then file_message t (ty, body)
   else if t.paste_asked then (
     (* clipboard: only what the user asked for in dom0, once *)
@@ -308,6 +329,7 @@ let gui_message t (ty, body) =
       else if List.mem ty forwarded then (
         if ty = close then expect_reaction t;
         if ty = button then t.last_click <- seconds ();
+        if ty = keypress then t.last_key <- seconds ();
         Lwt.return (queue_for_bridge t ty body))
       else Lwt.return_unit
   | None, Some _ when t.shown ->
@@ -461,6 +483,39 @@ let send_file t qrexec =
       t.going <- None;
       to_bridge t (message out_reply "")
 
+(* The user opens a link in another qube: Qubes' own qubes.OpenURL, which takes
+   a line with the address. dom0 asks which qube it is for. *)
+let send_link t qrexec url =
+  let finished, finish = Lwt.wait () in
+  let refused = ref true in
+  let rec read flow =
+    Qubes.RExec.Client_flow.read flow >>= function
+    | `Stdout _ | `Stderr _ -> read flow
+    | `Eof | `Exit_code _ -> Lwt.return_unit
+  in
+  let failed e =
+    Log.warn (fun f -> f "opening a link: %s" (Printexc.to_string e));
+    Lwt.return_unit
+  in
+  let client r =
+    Lwt.catch
+      (fun () ->
+        match r with
+        | `Ok flow -> (
+            refused := false;
+            Qubes.RExec.Client_flow.write flow (url ^ "\n") >>= function `Eof -> Lwt.return_unit | `Ok () -> read flow)
+        | `Permission_denied | `Closed | `Error _ -> Lwt.return_unit)
+      failed
+    >|= fun () -> Lwt.wakeup_later finish ()
+  in
+  t.links <- t.links + 1;
+  Lwt.catch
+    (fun () -> Qubes.RExec.qrexec qrexec ~vm:"@default" ~service:"qubes.OpenURL" client >>= function `Ok -> finished | `Closed -> Lwt.return_unit)
+    failed
+  >>= fun () ->
+  t.links <- t.links - 1;
+  if !refused then to_bridge t (message link_reply (words [ link_refused ])) else Lwt.return_unit
+
 (* ---- one browser, from the click to its end ---- *)
 
 type ending =
@@ -596,10 +651,12 @@ let run () =
   let t =
     { picture = None; link = None; unsent = Queue.create (); unsent_bytes = 0; more_unsent = Lwt_condition.create ();
       gui = None; shown = false; x = 0; y = 0; size = None; asked = (0, 0); title = "Tor Browser"; cursor = 0;
-      paste_asked = false; coming = None; going = None; last_click = neg_infinity; send = ignore; gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
+      paste_asked = false; coming = None; going = None; last_click = neg_infinity; last_key = neg_infinity; send = ignore;
+      links = 0; open_link = (fun _ -> Lwt.return_unit); gui_came = Lwt_condition.create (); notice_closed = Lwt_condition.create ();
       heard = 0; silent = Lwt_condition.create () }
   in
   t.send <- (fun () -> Lwt.async (fun () -> send_file t qrexec));
+  t.open_link <- send_link t qrexec;
   (* one after the other *)
   let turn = Lwt_mutex.create () in
   receiver :=

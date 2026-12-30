@@ -13,6 +13,7 @@ import sys
 
 PAGE = """<!doctype html><title>Page %s</title><body style="margin:0;background:#123456">
 <p style="color:#fff;font:40px sans-serif">%s</p><textarea id=t style="position:absolute;left:0;top:200px;width:600px;height:100px;font-size:30px"></textarea>
+<a href="https://target.example.org/a%%20b?x=1&amp;y=2#z" style="position:absolute;left:0;top:330px;width:600px;height:50px;background:#ccc">a link</a>
 <div style="height:4000px;background:linear-gradient(#123456,#abcdef)"></div>"""
 
 # for hosts whose name begins with "hog": takes memory until it is stopped
