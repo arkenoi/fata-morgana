@@ -4,6 +4,7 @@ apt-get install -yq --no-install-recommends openssh-server openssh-client netcat
 mkdir -p /run/sshd /srv/good /srv/evil
 for S in good evil ; do for T in ed25519 rsa ; do ssh-keygen -q -t $T -N '' -f /srv/$S/$T ; done ; done
 runuser -u user -- ssh-keygen -q -t ed25519 -N '' -f /home/user/.ssh/id_ed25519 ; mkdir -p /home/remote/.ssh ; cp /home/user/.ssh/id_ed25519.pub /home/remote/.ssh/authorized_keys ; chown -R remote /home/remote/.ssh ; chmod 700 /home/remote/.ssh
+usermod -p "*" remote  # not locked: sshd refuses locked accounts
 sshd_on() { # port 2222 is "the server"; which keys it shows
     [ -e /run/lab-sshd.pid ] && kill "$(cat /run/lab-sshd.pid)" ; sleep 1
     printf 'Port 2222\nPidFile /run/lab-sshd.pid\nUsePAM no\nStrictModes no\nLogLevel VERBOSE\n' >/srv/sshd_config
@@ -43,4 +44,5 @@ remote $C ; want "server away: a message, no question" sh -c 'grep -q SSH_server
 sshd_on good/ed25519 ; rm /home/remote/.ssh/authorized_keys
 remote $C ; want "login refused: a message, no viewer" sh -c 'grep -q SSH_connection_failed /tmp/messages && ! grep -q viewer: /tmp/messages'
 rm $KNOWN ; remote vnc localhost:5999 ; want "without SSH nothing changes" saw
+[ $FAILS = 0 ] || tail -20 /tmp/sshd.log
 echo "failures: $FAILS" ; [ $FAILS = 0 ]
