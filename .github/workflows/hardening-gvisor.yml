@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: f44d4d4b2667905bef2a76d88d960b880c6be5ed # the tests and gvpoold
+  GVPOOL: d69d4ed37383ceff73e3367ebf39449d400f7cb0 # the tests and gvpoold
   BUILT: c788056865485979e02db572cc2d5db0a75e2829 # the bundles
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
@@ -86,7 +86,7 @@ jobs:
           for i in 1 2 3; do for g in release unpatched own; do
             export RUNSC_DIR=$HOME/g-$g/gvisor SESSION_LOG=/var/slog
             echo "== $i $g"; s timeout 100 test/local.sh pattern 5 > /tmp/out 2>&1 || { rc=1; echo "FAILED: $g"; tail -n 15 /tmp/out | cut -c1-250; }
-            grep ' ended,' /tmp/out
+            grep ' ended,' /tmp/out || true
             sudo find /var/slog -type f -delete
           done; done
           if [ $rc != 0 ]; then
