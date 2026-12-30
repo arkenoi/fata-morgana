@@ -60,7 +60,7 @@ set -- $(e2e_browser_windows | grep "^$w1 ")
 xdotool windowactivate --sync "$w1"; sleep 1
 e2e_click $(($2 + 100)) $(($3 + 463)) 3
 sleep 15; e2e_shot link-menu
-e2e_key q
+e2e_key a
 opened() { e2e_key Shift_L; [ -s /run/bench/link.txt ]; }
 wait_until 90 opened
 [ "$(cat /run/bench/link.txt)" = 'https://target.example.org/a%20b?x=1&y=2#z' ]; check link-goes-out $? "$(cat /run/bench/link.txt)"

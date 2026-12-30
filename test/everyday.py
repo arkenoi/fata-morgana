@@ -108,7 +108,7 @@ time.sleep(0.5)
 p.click(100, 113 + 350, button=3)
 p.settle(1)
 shot(p, "link-menu")
-p.key(KEYS["q"])
+p.key(KEYS["a"])
 try:
     link = p.wait(LINK, 10)
 except TimeoutError as e:
