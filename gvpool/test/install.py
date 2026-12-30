@@ -524,7 +524,7 @@ class PolicyTest(unittest.TestCase):
                 for service in ("qubes.VMShell", "qubes.Filecopy", "admin.vm.List", "qubes.OpenURL", "gvp.Display", "qtb.SocksMux"):
                     if source == target or (target == "@default" and service in ("gvp.Display", "qtb.SocksMux")):
                         continue
-                    asks = (source, service) == ("gvp-proxy-1", "qubes.Filecopy") and target in ("@default", "work", "sys-whonix")
+                    asks = source == "gvp-proxy-1" and service in ("qubes.Filecopy", "qubes.OpenURL") and target in ("@default", "work", "sys-whonix")
                     self.assertEqual(ask(source, service, target), "AskResolution" if asks else "deny", (source, service, target))
         self.assertEqual(ask("gvp-proxy-1", "qtb.SocksMux", "@default"), "deny")
         self.assertEqual(ask("gvp-backend", "gvp.Display", "@default"), "deny")
@@ -538,8 +538,9 @@ class PolicyTest(unittest.TestCase):
         for service in "qubes.Filecopy", "qubes.OpenURL", "qubes.VMShell":
             self.assertEqual(ask("gvp-proxy-1", service, "@dispvm"), "deny", service)
             self.assertEqual(ask("gvp-proxy-1", service, "@dispvm:fata-morgana"), "deny", service)
-        offered = policy.evaluate(Request("qubes.Filecopy", "+", "gvp-proxy-1", "@default", system_info=info)).targets_for_ask
-        self.assertEqual(sorted(offered), ["@dispvm:work-dvm", "sys-whonix", "work", "work-dvm"])
+        for service in "qubes.Filecopy", "qubes.OpenURL":
+            offered = policy.evaluate(Request(service, "+", "gvp-proxy-1", "@default", system_info=info)).targets_for_ask
+            self.assertEqual(sorted(offered), ["@dispvm:work-dvm", "sys-whonix", "work", "work-dvm"], service)
 
         # What the user denies for all qubes in 30-user.policy holds for a window too: that file is read after
         # 30-gvpool.policy and before 31-gvpool.policy.
@@ -559,7 +560,8 @@ class PolicyTest(unittest.TestCase):
             for service in "qubes.Filecopy", "qubes.VMShell", "admin.vm.List":
                 self.assertEqual(ask("gvp-proxy-1", service, target), "deny", (service, target))
         for target in "gvp-backend", "gvp-proxy-2", "@dispvm:fata-morgana":
-            self.assertEqual(ask("gvp-proxy-1", "qubes.Filecopy", target), "deny", target)
+            for service in "qubes.Filecopy", "qubes.OpenURL":
+                self.assertEqual(ask("gvp-proxy-1", service, target), "deny", (service, target))
         for target in "work", "dom0", "@dispvm", "gvp-proxy-1":
             self.assertEqual(ask("gvp-backend", "qubes.VMShell", target), "deny", target)
         self.assertEqual(ask("work", "gvp.Display", "gvp-backend"), "deny")

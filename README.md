@@ -16,6 +16,33 @@ the steps are in its notes. What it needs is a Qubes R4.3 machine with about
 6 GB of memory to spare. The other ways to set it up are in
 [gvpool's README](gvpool/README.md#installing).
 
+## Files and links
+
+A browser of the release, which is gvpool, is as closed off from your other
+qubes as a disposable is. Besides text through Qubes' clipboard keys, three
+things can cross, and dom0 asks you each time:
+
+* **A file into a browser:** `qvm-copy` in any qube, or "Copy to other qube"
+  in its file manager, with the window's own qube as the target. Its name,
+  like `disp1234`, is in the window's title bar. The browser's upload dialog
+  then finds the file in the folder `QubesIncoming`.
+* **A download out of a browser:** when a download is complete, a strip at the
+  lower edge of the window names it. "Send to qube..." there makes dom0 ask
+  where to, and the file arrives as after `qvm-copy`. If you say no, or the
+  other qube stops half way, the strip says that the file was not sent, and it
+  can be sent again.
+* **A link into another qube:** "Open in another qube..." in the menu of a
+  link. That qube opens it **without tor**, unless it has tor of its own.
+  Release v0.1.0 does not have this one yet.
+
+**When the window is closed, everything in it is gone:** the browser, what it
+has downloaded and what was copied into it. It does not ask about downloads
+that were not sent.
+
+The limits, and how your own policy in dom0 decides, are in gvpool's README
+under [Files](gvpool/README.md#files) and
+[Links to other qubes](gvpool/README.md#links-to-other-qubes).
+
 ## The parts
 
 | | what it is |

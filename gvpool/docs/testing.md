@@ -95,7 +95,8 @@ checkouts of the tags that dom0 has:
     sudo --preserve-env=$KEEP test/bench/tor.sh
 
 If a branch `release4.3` does not exist, take the newest tag `v4.3.*`. Of the
-files, the bench covers only copying in; sending them out is part of step 7.
+files, the bench covers copying in and sending out, with small programs in
+place of `qvm-copy` and of the other qube; the real ones are part of step 7.
 
 ## 7. On a real Qubes system
 

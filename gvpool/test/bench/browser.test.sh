@@ -51,6 +51,22 @@ grep -q "$SITE:80 GET" "$BLOG/socks.log"; check page-1-through-tor $?
 sleep 5; e2e_shot page
 memory_now page
 
+# A link for another qube, which is dom0 here. The menu, the add-on's program
+# and the proxy's limit of 5 s after a key are slow and short in this machine.
+printf '#!/bin/sh\nread -r url\necho "$url" >> /run/bench/link.txt\n' > /etc/qubes-rpc/qubes.OpenURL
+chmod 0755 /etc/qubes-rpc/qubes.OpenURL
+# shellcheck disable=SC2046
+set -- $(e2e_browser_windows | grep "^$w1 ")
+xdotool windowactivate --sync "$w1"; sleep 1
+e2e_click $(($2 + 100)) $(($3 + 463)) 3
+sleep 15; e2e_shot link-menu
+e2e_key a
+opened() { e2e_key Shift_L; [ -s /run/bench/link.txt ]; }
+wait_until 90 opened
+[ "$(cat /run/bench/link.txt)" = 'https://target.example.org/a%20b?x=1&y=2#z' ]; check link-goes-out $? "$(cat /run/bench/link.txt)"
+[ "$(calls qubes.OpenURL)" = 1 ]; check asked-once $? "$(calls qubes.OpenURL) calls"
+sleep 5; e2e_shot link-sent
+
 xdotool windowsize "$w1" 1100 700
 wait_until 60 sized "$w1" '1100 700'; check resize-window $? "$(size_of "$w1")"
 sleep 15; e2e_shot resized
