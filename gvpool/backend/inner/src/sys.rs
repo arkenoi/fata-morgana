@@ -178,9 +178,9 @@ pub fn relay(desk: RawFd, state: RawFd) -> Result<()> {
 }
 
 /// Connects a control connection of the browser with tor, through qtb-socks.
-/// That one refuses connections while it has none to the tor qube, and for a
-/// moment after the gate has opened, so the first request is sent again
-/// until something answers it or the browser gives up. When this connection
+/// That one turns connections away while the tor qube cannot be reached, so
+/// the first request is sent again until something answers it or the browser
+/// gives up. When this connection
 /// ends, the browser says so in a bar with a button that makes a new one.
 /// `told` gets a byte for each new identity the browser has asked tor for.
 pub fn control(mut browser: UnixStream, socks: &str, told: RawFd) -> Result<()> {

@@ -2,10 +2,10 @@
 //!
 //! Starts the X server, the SOCKS relay and Tor Browser, manages the
 //! browser's windows and talks to the bridge outside through descriptor 3.
-//! Descriptor 4 is the only way to tor. Nothing here is trusted by the
-//! outside; that this program hides the browser from tor until ACTIVATE is
-//! a courtesy to the browser, the real gate is on the other side of
-//! descriptor 4.
+//! Descriptor 4 is the only way to tor, and nobody answers there before the
+//! window is given out. Nothing here is trusted by the outside, and nothing
+//! here keeps the browser from tor: what it asks for before that waits in the
+//! relay.
 
 mod cursors;
 mod files;
@@ -34,7 +34,10 @@ const TOR: RawFd = 4;
 const FRAME_BUFFER: RawFd = 5;
 const FB_DIR: &str = "/run/qtb/fb";
 const DISPLAY: &str = ":0";
-const GATE: &str = "/run/qtb/activated";
+/// Appears when the window is given out. Nothing of gvpool waits for it but
+/// the stand-in for the browser in test/bench.
+const GIVEN_OUT: &str = "/run/qtb/activated";
+const SOCKS_DIR: &str = "/run/qtb/socks";
 const SOCKS: &str = "/run/qtb/socks/socks.sock";
 const CONTROL: &str = "/run/qtb/control.sock";
 /// Set by gvpoold when the tor qube answers control connections beside SOCKS
@@ -50,6 +53,15 @@ const NO_LINK: &str = "This link cannot be opened in another qube: it is too lon
 const STARTING_SAFER: &str = "Starting at the security level Safer";
 
 const PREFS: &str = "/opt/tor-browser/Browser/TorBrowser/Data/Browser/profile.default/prefs.js";
+/// The short names of onion sites that the browser knows: SecureDrop's
+/// `NAME.securedrop.tor.onion`.
+const NAMES: &str = "/opt/tor-browser/Browser/TorBrowser/Data/Browser/profile.default/onion-aliases.json";
+const DAY: Duration = Duration::from_secs(86_400);
+/// Set by gvpoold: the seconds after which it ends a session that is not
+/// ready to wait.
+const START_LIMIT: &str = "GVP_START_LIMIT";
+/// What a session may be later than that, and more.
+const START_MARGIN: Duration = Duration::from_secs(5);
 const SLIDER: &str = "browser.security_level.security_slider";
 const CUSTOM: &str = "browser.security_level.security_custom";
 const STANDARD: &str = "4";
@@ -142,6 +154,44 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The file of the short names, saying that the browser has last looked for a
+/// newer list a day ago less `after`. None: it does not begin as the image's
+/// build writes it.
+///
+/// Tor Browser (OnionAliasStore.sys.mjs, read in 16.0.4) asks SecureDrop's
+/// site for a newer list when it starts, if "lastCheck" is more than a day
+/// ago, and otherwise when that day is over. It asks once: without an answer
+/// it keeps the list it has and asks again a day later. The image's file says
+/// "never". So a browser asked while it was started, when it had no way to
+/// tor, and its list was as old as the image.
+///
+/// With this the question is due at a time when the browser either waits
+/// frozen, and asks as soon as it is woken, or has been given out already. It
+/// checks the signature of what it gets itself, as any Tor Browser does, and
+/// keeps the image's list if that fails.
+fn names_due(file: &str, now_ms: u128, after: Duration) -> Option<String> {
+    let rest = file.strip_prefix("{\"lastCheck\":")?;
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 || !rest[digits..].starts_with([',', '}']) {
+        return None;
+    }
+    let last = (now_ms + after.as_millis()).saturating_sub(DAY.as_millis());
+    Some(format!("{{\"lastCheck\":{last}{}", &rest[digits..]))
+}
+
+/// See [`names_due`]. An image without the file has no short names.
+fn set_names_due(after: Duration) -> Res<()> {
+    let Ok(old) = std::fs::read_to_string(NAMES) else { return Ok(()) };
+    let now = std::time::UNIX_EPOCH.elapsed()?.as_millis();
+    let Some(new) = names_due(&old, now, after) else {
+        eprintln!("gvp-inner: {NAMES} does not begin with the time of the last look: the short onion names stay as old as the image");
+        return Ok(());
+    };
+    let time = std::fs::metadata(NAMES)?.modified()?;
+    std::fs::write(NAMES, new)?;
+    Ok(std::fs::File::open(NAMES)?.set_modified(time)?)
+}
+
 /// The last value of a setting in the browser's file, as it is written there.
 fn setting<'a>(prefs: &'a str, name: &str) -> Option<&'a str> {
     let start = format!("user_pref(\"{name}\", ");
@@ -176,6 +226,8 @@ fn restart_safer(wm: &mut Wm, copies: &[(&str, &str)], own: &[libc::pid_t], cont
         }
         copy_tree(from.as_ref(), to.as_ref())?;
     }
+    // The list of short names is the image's again, which was never looked
+    // for: this browser asks at once, and its window is being given out.
     // the last line for a setting counts
     let mut prefs = std::fs::OpenOptions::new().append(true).open(PREFS).map_err(|e| format!("{PREFS}: {e}"))?;
     for (name, value) in SAFER_SETTINGS {
@@ -215,7 +267,7 @@ fn session(args: &[String]) -> Res<()> {
     sys::set_nonblocking(BRIDGE)?;
     // both stay open as long as this process lives
     let mut bridge = ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(BRIDGE) });
-    std::fs::create_dir_all("/run/qtb/socks")?;
+    std::fs::create_dir_all(SOCKS_DIR)?;
     std::fs::create_dir_all("/tmp/.X11-unix")?;
     std::fs::set_permissions("/tmp/.X11-unix", std::fs::Permissions::from_mode(0o1777))?;
 
@@ -232,7 +284,12 @@ fn session(args: &[String]) -> Res<()> {
     let (state, state_in) = sys::pipe()?;
     sys::set_nonblocking(state.as_raw_fd())?;
     let mut state = std::fs::File::from(state);
-    let socks = sys::spawn(&["/usr/lib/qtb/qtb-socks", "-m", "mux", "-q", own, "-g", GATE, "-l", SOCKS],
+    // -g: a path that is there, so qtb-socks turns nothing away. What connects
+    // before the window is given out waits with the call to the tor qube,
+    // which nobody answers until then. A waiting browser asks for nothing; one
+    // that is woken after its time asks for the short names before ACTIVATE
+    // has come, and must not be refused: see names_due.
+    let socks = sys::spawn(&["/usr/lib/qtb/qtb-socks", "-m", "mux", "-q", own, "-g", SOCKS_DIR, "-l", SOCKS],
         &[format!("{STATE}={}", state_in.as_raw_fd())], "/", &[TOR, state_in.as_raw_fd()])?;
     // since when the browser is without tor; only counts from the handout on
     let mut without_tor: Option<Instant> = None;
@@ -253,6 +310,8 @@ fn session(args: &[String]) -> Res<()> {
             }
         });
     }
+    let limit = std::env::var(START_LIMIT).ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+    set_names_due(Duration::from_secs(limit) + START_MARGIN)?;
     let mut browser = start_browser(control)?;
     let (mut level, mut starting) = (STANDARD, false);
     let own_children = [std::process::id() as i32, x, socks];
@@ -521,8 +580,8 @@ fn is_relay(pid: libc::pid_t) -> bool {
 fn activate(wm: &mut Wm, m: &Msg) -> Res<()> {
     set_layout(&m.body)?;
     wm.keyboard_changed()?;
-    if !std::path::Path::new(GATE).exists() {
-        std::fs::write(GATE, b"")?;
+    if !std::path::Path::new(GIVEN_OUT).exists() {
+        std::fs::write(GIVEN_OUT, b"")?;
     }
     Ok(())
 }
@@ -530,6 +589,30 @@ fn activate(wm: &mut Wm, m: &Msg) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_browser_looks_for_new_names_when_it_has_a_way() {
+        let image = r#"{"lastCheck":0,"channels":[{"name":"SecureDropTorOnion2021","mappings":[["a.securedrop.tor.onion","b.onion"]],"currentTimestamp":1789068733}]}"#;
+        let now = 1_798_653_600_000; // 2026-12-30 18:00 UTC
+        let new = names_due(image, now, Duration::from_secs(65)).unwrap();
+        assert_eq!(new, image.replacen(":0,", ":1798567265000,", 1));
+        // what the browser makes of it: the time until it asks, from a start two seconds later
+        let last: u128 = new["{\"lastCheck\":".len()..].split(',').next().unwrap().parse().unwrap();
+        assert_eq!(DAY.as_millis() - (now + 2000 - last), 63_000);
+        // again, as after "Tor Browser (Safer)" would be if the file stayed
+        assert_eq!(names_due(&new, now + 1000, Duration::from_secs(65)).unwrap(), image.replacen(":0,", ":1798567266000,", 1));
+        assert_eq!(names_due(r#"{"lastCheck":12}"#, now, Duration::ZERO).unwrap(), r#"{"lastCheck":1798567200000}"#);
+        // a clock before 1971
+        assert_eq!(names_due(image, 5, Duration::from_secs(1)).unwrap(), image);
+    }
+
+    #[test]
+    fn a_file_of_names_in_another_form_stays() {
+        for f in ["", "{}", r#"{"channels":[],"lastCheck":0}"#, r#"{ "lastCheck": 0, "channels": [] }"#, r#"{"lastCheck":,"channels":[]}"#,
+            r#"{"lastCheck":0"#, r#"{"lastCheck":0x10}"#, r#"{"lastCheck":-1,"channels":[]}"#, r#"{"lastCheck":"0"}"#, r#"{"lastCheck":1.5}"#, r#"{"lastChecked":0}"#] {
+            assert_eq!(names_due(f, 1_798_653_600_000, Duration::from_secs(65)), None, "{f}");
+        }
+    }
 
     #[test]
     fn the_last_line_of_a_setting_counts() {

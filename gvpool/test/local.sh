@@ -6,6 +6,7 @@
 #   sudo test/local.sh pattern [COUNT]  a still picture, resized: pattern.py
 #   sudo test/local.sh files            files in and out: files.py
 #   sudo test/local.sh attack           what each part may do; a sandbox is broken: attack.py
+#   sudo test/local.sh names [control]  Tor Browser asks for a newer list of short onion names: names.py
 #
 # Needs what build.sh has made (steps backend, gvisor, root) in $GVP_BUILD and
 # QTB_IMAGE as build.sh does; pattern, files and attack also need bench/mk-image.sh to have run,
@@ -17,7 +18,7 @@ set -euo pipefail
 QTB_IMAGE=${QTB_IMAGE:-$QTB_BUILD/dist/qtb-root.img}
 MODE=${1:-everyday}
 case $MODE in
-    everyday | control | restart) layers=$GVP_BUILD/layer ;;
+    everyday | control | restart | names) layers=$GVP_BUILD/layer ;;
     pattern | files | attack) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
     *) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
@@ -56,6 +57,13 @@ if [ "$MODE" = files ]; then
     printf '%s\n' / /gvp/bin/busybox sh /gvp/bin/files.sh > "$W/files/etc/qtb/browser.cmd"
     layers=$W/files:$layers
 fi
+if [ "$MODE" = names ]; then
+    # short onion names from a list whose key the test has, in place of SecureDrop's
+    mkdir -p "$W/names/gvp/private/data/Browser/profile.default"
+    python3 "$HERE/../names.py" seed "$W/key.pem" > "$W/names/gvp/private/data/Browser/profile.default/onion-aliases.json"
+    chmod -R a+rX "$W/names"
+    layers=$W/names:$layers
+fi
 muxd=$QTB/torvm/qtb-muxd runsc=${RUNSC:-$RUNSC_DIR/runsc}
 if [ "${UNIT-}" = 1 ]; then
     # the unit sees no home directories, where these may be; in the qube they are in /usr/lib
@@ -79,6 +87,8 @@ if [ "$MODE" = control ] || [ "$MODE" = restart ]; then
     tor="$(realpath "${TOR_MUXD:?}") 127.0.0.1:$port"
     export MUXD_VERBOSE=1
 fi
+# the browser as with the tor unikernel, which has a control port; socks.py answers there as well
+if [ "$MODE" = names ] && [ "${1-}" = control ]; then control=(--tor-control); fi
 if [ "$MODE" = restart ]; then
     if [ "${1-}" = plain ]; then control=(); fi
     # a call to a qube that may be off, as qrexec-client-vm and dom0 treat it
@@ -98,7 +108,7 @@ chmod 666 "$W/tor.sock"
 if [ "${UNIT-}" = 1 ]; then
     unit=gvp-test-${W##*.}.service
     # a stand-in for the tor qube is no other qube, but a program below gvpoold that needs a network
-    [ ${#control[@]} = 0 ] && [ "$MODE" != restart ] && network='' || network='PrivateNetwork|RestrictAddressFamilies|'
+    [ "$MODE" != control ] && [ "$MODE" != restart ] && network='' || network='PrivateNetwork|RestrictAddressFamilies|'
     # What is different: the directory for all it does, which the tests look into, and what starts and ends the qube.
     {
         sed -E "/^(${network}ExecCondition|ExecStart|ExecStartPost|ExecStopPost|RuntimeDirectory|RuntimeDirectoryMode|Restart|RestartSec)=/d; /^\\[Install\\]/,\$d" "$TOP/backend/qubes/gvpool.service"
@@ -145,6 +155,8 @@ case $MODE in
     everyday)
         touch "$W/socks.log"
         timeout 200 python3 "$HERE/../everyday.py" "$W/run/display.sock" "$W/grants" "$W/socks.log" "$W/shots" || rc=$? ;;
+    names)
+        timeout 900 python3 "$HERE/../names.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/socks.log" "$W/shots" "$W/key.pem" || rc=$? ;;
     control) timeout 200 python3 "$HERE/../control.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" || rc=$? ;;
     restart)
         timeout 200 python3 "$HERE/../restart.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" "$W/tor-off" ${#control[@]} || rc=$? ;;
