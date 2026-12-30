@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: d69d4ed37383ceff73e3367ebf39449d400f7cb0 # the tests and gvpoold
-  BUILT: c788056865485979e02db572cc2d5db0a75e2829 # the bundles
+  GVPOOL: 011d1f1bbbf17dce8adc4d4338656488724ce778 # the tests and gvpoold
+  BUILT: a078206b2ed801c502100e5d088090def5c3aa47 # the bundles
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -71,7 +71,7 @@ jobs:
       - name: Other builds
         working-directory: gvpool
         run: |
-          uname -r; lscpu | grep -E 'Model name|Vendor|Hypervisor|Virtual|Address|L3'; grep -m1 flags /proc/cpuinfo
+          findmnt -no TARGET,OPTIONS /run; uname -r; lscpu | grep -E 'Model name|Vendor|Hypervisor|Virtual|Address|L3'; grep -m1 flags /proc/cpuinfo
           cat /sys/kernel/mm/transparent_hugepage/enabled /proc/sys/vm/{overcommit_memory,max_map_count,mmap_min_addr} /proc/sys/kernel/randomize_va_space
           mv backend/gvisor/fewer-calls.patch /tmp/; : > backend/gvisor/none.patch
           for g in unpatched release; do mkdir ~/g-$g; done

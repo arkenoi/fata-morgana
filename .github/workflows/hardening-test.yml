@@ -8,9 +8,9 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: a078206b2ed801c502100e5d088090def5c3aa47 # the tests
-  BUILT: a078206b2ed801c502100e5d088090def5c3aa47 # the bundles
-  BASE: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # whose proxy is taken if it has not changed since
+  GVPOOL: 011d1f1bbbf17dce8adc4d4338656488724ce778 # the tests
+  BUILT: 011d1f1bbbf17dce8adc4d4338656488724ce778 # the bundles
+  BASE: a078206b2ed801c502100e5d088090def5c3aa47 # whose proxy is taken if it has not changed since
   KERNEL: 17904d86a2873a14a9e40c797cca2026c2962bd5 # the kernel likewise
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
