@@ -1,0 +1,196 @@
+--- a/mirage-qubes/lib/msg_chan.ml
++++ b/mirage-qubes/lib/msg_chan.ml
+@@ -3,6 +3,12 @@
+ 
+ open Lwt
+ 
++let src = Logs.Src.create "qubes.msg_chan" ~doc:"Qubes messages over vchan"
++module Log = (val Logs.src_log src : Logs.LOG)
++
++(* MAX_DATA_CHUNK of qrexec's protocol 3 and later; QubesDB's messages are smaller *)
++let max_body_size = 65536
++
+ let unwrap_read = function
+   | Error e -> `Error (Format.asprintf "%a" Vchan_xen.pp_error e)
+   | Ok `Eof -> `Eof
+@@ -23,6 +29,8 @@
+     write_lock : Lwt_mutex.t;
+   }
+ 
++  let peer t = t.domid
++
+   let rec read_exactly t size =
+     let avail = String.length t.buffer in
+     if avail >= size then (
+@@ -40,8 +48,15 @@
+   let recv t =
+     Lwt_mutex.with_lock t.read_lock (fun () ->
+       read_exactly t F.header_size >>!= fun hdr ->
+-      read_exactly t (F.body_size_from_header hdr) >>!= fun body ->
+-      return (`Ok (hdr, body))
++      let size = F.body_size_from_header hdr in
++      if size < 0 || size > max_body_size then (
++        (* the rest of the stream has no meaning any more *)
++        Log.err (fun f -> f "domain %d announced a message of %d bytes" t.domid size);
++        return `Eof
++      ) else (
++        read_exactly t size >>!= fun body ->
++        return (`Ok (hdr, body))
++      )
+     )
+ 
+   let recv_fixed t size =
+--- a/mirage-qubes/lib/msg_chan.mli
++++ b/mirage-qubes/lib/msg_chan.mli
+@@ -14,5 +14,8 @@
+   val server : domid:int -> port:Vchan_xen.port -> unit -> t Lwt.t
+   (** Create a server *)
+ 
++  val peer : t -> int
++  (** The domain at the other end *)
++
+   val disconnect : t -> unit Lwt.t
+ end
+--- a/mirage-qubes/lib/rExec.ml
++++ b/mirage-qubes/lib/rExec.ml
+@@ -146,6 +146,8 @@
+     { dstream; stdout_buf = "";
+       stderr_buf = ""; version }
+ 
++  let peer t = QV.peer t.dstream
++
+   let write t data = send ~version:t.version ~ty:`Data_stdin t.dstream data
+ 
+   let writef t fmt =
+@@ -160,8 +162,11 @@
+     | `Ok (`Data_stderr, data) ->
+       t.stderr_buf <- t.stderr_buf ^ data;
+       Lwt.return (`Ok t)
+-    | `Ok (`Data_exit_code, data) ->
++    | `Ok (`Data_exit_code, data) when String.length data >= sizeof_exit_status ->
+       Lwt.return (`Exit_code (Formats.Qrexec.get_exit_status_return_code data))
++    | `Ok (`Data_exit_code, data) ->
++      Log.err (fun f -> f "exit code of %d bytes received" (String.length data));
++      Lwt.return `Eof
+     | `Ok (ty, _) ->
+       Log.err Formats.Qrexec.(fun f -> f "unexpected message of type %ld (%s) received; \
+                                           closing connection" (int_of_type ty) (string_of_type ty));
+@@ -222,25 +227,35 @@
+     Lwt.return (version_of_int peer_version)
+   | `Ok (ty, _) -> Fmt.failwith "Expected msg_hello, got %ld" (int_of_type ty)
+ 
+-let negotiate_version (peer_version : [ version | `Unknown_version of int32 ])
++(* Both ends go on with the lower of the two versions, see qrexec.h. [oldest] is
++   the oldest peer that can be served. *)
++let negotiate_version ~oldest (peer_version : [ version | `Unknown_version of int32 ])
+   : version =
+-  let version =
+-    match peer_version with
+-    | #version as their when int_of_version their = int_of_version our_version -> our_version
+-    | #version as their ->
+-      Fmt.failwith "Unsupported qrexec version %lu" (int_of_version their)
+-    | `Unknown_version x -> Fmt.failwith "Unsupported qrexec version %lu" x
+-  in
++  let theirs = int_of_version peer_version in
++  if theirs < oldest then
++    Fmt.failwith "Unsupported qrexec version %lu" theirs;
+   Log.debug (fun f -> f "remote end wants to use protocol version %lu, \
+                          continuing with version %lu"
+-                (int_of_version peer_version) (int_of_version version));
+-  version
++                theirs (min theirs (int_of_version our_version)));
++  our_version
+ 
++(* On data connections, version 4 is the same as version 3. *)
++let oldest_data_version = 3l
+ 
++(* The close of a call never fails. [with_flow] calls this where no handler of
++   its own is left, so what a write to the caller's vchan raised here went on
++   to exec's Lwt.async and ended the unikernel; and whether it raises is for
++   the caller to decide, with what it writes into the shared page.
++   Flow.close has closed the vchan by then. *)
+ let try_close flow return_code =
+-  Flow.close flow return_code >|= function
+-  | `Ok () -> ()
+-  | `Eof -> Log.warn (fun f -> f "End-of-file while closing flow (with exit status %d)" return_code)
++  Lwt.catch
++    (fun () ->
++      Flow.close flow return_code >|= function
++      | `Ok () -> ()
++      | `Eof -> Log.warn (fun f -> f "End-of-file while closing flow (with exit status %d)" return_code))
++    (fun ex ->
++      Log.warn (fun f -> f "closing flow (with exit status %d): %s" return_code (Printexc.to_string ex));
++      Lwt.return_unit)
+ 
+ let with_flow ~ty ~domid ~port fn =
+   Lwt.try_bind
+@@ -250,7 +265,7 @@
+         (fun () ->
+           recv_hello client >>= fun peer_version ->
+           send_hello client >|= fun () ->
+-          let version = negotiate_version peer_version in
++          let version = negotiate_version ~oldest:oldest_data_version peer_version in
+           Flow.create ~version ~ty client
+         )
+         (fun ex -> QV.disconnect client >>= fun () -> Lwt.reraise ex)
+@@ -326,15 +341,34 @@
+         Lwt.return_unit
+     end
+   | Ok port ->
+-    QV.server ~domid:(Int32.to_int domid) ~port () >>= fun remote ->
+-    send_hello remote >>= fun () ->
+-    recv_hello remote >>= fun peer_version ->
+-    let version = negotiate_version peer_version in
+-    Log.debug (fun f -> f "server connected on port %s, using protocol version %ld" (Vchan.Port.to_string port) (int_of_version version));
++    (* What the other end does wrong is an error for the client: nobody else
++       waits for this thread. *)
++    Lwt.catch
++      (fun () ->
++        QV.server ~domid:(Int32.to_int domid) ~port () >>= fun remote ->
++        Lwt.catch
++          (fun () ->
++            send_hello remote >>= fun () ->
++            recv_hello remote >|= fun peer_version ->
++            let version = negotiate_version ~oldest:oldest_data_version peer_version in
++            Log.debug (fun f -> f "server connected on port %s, using protocol version %ld" (Vchan.Port.to_string port) (int_of_version version));
++            `Ok (Client_flow.create ~version remote))
++          (fun ex ->
++            (* not waited for: it lasts until the other end unmaps the page *)
++            Lwt.dont_wait
++              (fun () -> QV.disconnect remote)
++              (fun ex -> Log.warn (fun f -> f "closing a vchan: %s" (Printexc.to_string ex)));
++            Lwt.reraise ex))
++      (fun ex ->
++        let msg = Printexc.to_string ex in
++        Log.warn (fun f -> f "Error setting up vchan (domain %lu, port %s): %s"
++          domid (Vchan.Port.to_string port) msg);
++        Lwt.return (`Error msg))
++    >>= fun result ->
+     match Hashtbl.find_opt clients request_id with
+     | Some client ->
+       Hashtbl.remove clients request_id;
+-      client (`Ok (Client_flow.create ~version remote))
++      client result
+     | None ->
+         Log.debug (fun f -> f "request_id %S without client" request_id);
+         Lwt.return_unit
+@@ -418,6 +452,6 @@
+   QV.server ~domid ~port:vchan_base_port () >>= fun t ->
+   send_hello t >>= fun () ->
+   recv_hello t >>= fun peer_version ->
+-  let version = negotiate_version peer_version in
++  let version = negotiate_version ~oldest:(int_of_version our_version) peer_version in
+   Log.info (fun f -> f "client connected, using protocol version %ld" (int_of_version version));
+   Lwt.return { t; clients = Hashtbl.create 4; counter = 0; version; }
+--- a/mirage-qubes/lib/rExec.mli
++++ b/mirage-qubes/lib/rExec.mli
+@@ -11,6 +11,9 @@
+ module Client_flow : sig
+   type t
+ 
++  val peer : t -> int
++  (** The domain that runs the service, as dom0 named it *)
++
+   val write : t -> string -> [`Ok of unit | `Eof] Lwt.t
+   (** Write to stdin *)
+ 

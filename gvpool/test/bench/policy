@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stands in for /usr/bin/qrexec-policy-exec: dom0/30-gvpool.policy for the
+# names of the bench; dom0 plays the tor qube. Everything else is refused.
+[ "$1" = -- ] && shift
+target=
+case "$3 $1 $2" in
+    "gvp.Display+ gvp-proxy-"[0-9]*" @default" | "gvp.Display gvp-proxy-"[0-9]*" @default") target=gvp-backend ;;
+    "qtb.SocksMux+ gvp-backend @default" | "qtb.SocksMux gvp-backend @default" | "qtb.SocksMux+again gvp-backend @default") target=dom0 ;;
+    "qubes.Filecopy+ gvp-proxy-1 @default" | "qubes.Filecopy gvp-proxy-1 @default") target=dom0 ;;
+esac
+if [ -z "$target" ]; then
+    echo "deny $1 -> $2 : $3" >> /var/log/qubes/policy.log
+    echo result=deny
+    exit 0
+fi
+echo "allow $1 -> $2 : $3" >> /var/log/qubes/policy.log
+printf 'user=DEFAULT\nresult=allow\ntarget=%s\nautostart=False\nrequested_target=%s\n' "$target" "$2"

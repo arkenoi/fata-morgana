@@ -2,14 +2,14 @@
 # and both unikernels on emulated Xen.
 name: bundles-xen
 on:
+  workflow_dispatch:
   push:
     branches: [claude/project-thread-4fa2tb]
     paths: [.github/workflows/bundles-xen.yml]
 permissions:
   contents: read
 env:
-  GVPOOL: 0b663ce2baee6a2b24e7d73b61b584374099110e
-  TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
+  TOR: 4250a80d482eaddfce86c54cf7f6fd4f57a2d993
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
   QUBES_REFS: >-
@@ -30,7 +30,7 @@ jobs:
         with: { path: fata-morgana }
       - id: have
         uses: actions/cache@v4
-        with: { path: ~/out/kernel, key: backend-kernel-1 }
+        with: { path: ~/out/kernel, key: backend-kernel-3 }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
@@ -40,8 +40,8 @@ jobs:
           export QTB_BUILD=$HOME/kb HARNESS=$HOME/kh KTREE=$HOME/kt JOBS=$(nproc)
           mkdir -p $QTB_BUILD/dl ~/out/kernel; cp ~/out/qtb/linux-*.tar.xz $QTB_BUILD/dl/
           cd fata-morgana/qtb/test/xen-harness
-          printf 'CONFIG_%s=y\n' MEMCG CGROUP_PIDS CGROUP_SCHED FAIR_GROUP_SCHED CFS_BANDWIDTH >> harness.config
-          ./build-kernel.sh
+          printf 'CONFIG_%s=y\n' MEMCG CGROUP_PIDS CGROUP_SCHED FAIR_GROUP_SCHED CFS_BANDWIDTH SPARSEMEM_VMEMMAP MEMORY_HOTPLUG MEMORY_HOTREMOVE ZONE_DEVICE XEN_BALLOON_MEMORY_HOTPLUG XEN_UNPOPULATED_ALLOC >> harness.config   # the last three as in Qubes' kernel; without them opening a window sometimes waited seconds for the balloon driver
+          ./build-kernel.sh; for o in XEN_BALLOON_MEMORY_HOTPLUG XEN_UNPOPULATED_ALLOC; do grep -x "CONFIG_$o=y" $KTREE/.config; done
           cp $KTREE/vmlinux $KTREE/.config ~/out/kernel/; ls -l ~/out/kernel
   test:
     needs: kernel
@@ -50,12 +50,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern, xen-browser]
+        what: [xen-pattern, xen-browser, xen-tor, system]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
-      - uses: actions/checkout@v4
-        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
       - uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
@@ -65,18 +63,18 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
-        with: { path: ~/out/kernel, key: backend-kernel-1, fail-on-cache-miss: true }
+        with: { path: ~/out/kernel, key: backend-kernel-3, fail-on-cache-miss: true }
       - name: Prepare
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends xen-utils-4.17 xen-hypervisor-4.17-amd64 \
-            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0
+            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0 \
+            debootstrap debian-archive-keyring
           sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }; sudo chmod a+r /boot/xen-4.17*
           rustup target add x86_64-unknown-linux-musl
           # newer sources than the cached tools would be built again
           find fata-morgana -exec touch -h -d 2020-01-01 {} +
-          cat ~/out/gvp/dist/SHA256SUMS
           cat >> $GITHUB_ENV <<V
           QTB=$PWD/fata-morgana/qtb
           QTB_BUILD=$HOME/out/bench/qtb
@@ -85,28 +83,52 @@ jobs:
           BACKEND_KERNEL=$HOME/out/kernel/vmlinux
           QEMU_BIN=$HOME/out/bench/harness/qemu/bin/qemu-system-x86_64
           QTB_IMAGE=$HOME/out/qtb/qtb-root.img
-          TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          TOR_KERNEL=$HOME/bundle/gvpool-dom0/vm-kernels/gvp-tor/vmlinuz
+          PROXY_KERNEL=$HOME/bundle/gvpool-dom0/vm-kernels/gvp-proxy/vmlinuz
+          GVPOOLD=$HOME/bundle/gvpool-backend/lib/gvpoold
+          RUNSC_DIR=$HOME/bundle/gvpool-backend/lib
           TOR_MUXD=$HOME/out/tor/muxd.exe
-          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SHOTS,PYTHONPATH
+          KEEP=PROXY_KERNEL,GVPOOLD,RUNSC_DIR,QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SHOTS,PYTHONPATH
           SHOTS=$HOME/shots
           V
           mkdir -p ~/shots
-      - name: Bench images
-        if: matrix.what != 'xen-tor'
+      # What is tested is what is installed: every program and kernel below comes
+      # out of the packed bundles.
+      - name: Unpack the bundles
         run: |
-          mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
-          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+          mkdir -p ~/bundle; cd $GVP_BUILD/dist
+          sha256sum -c SHA256SUMS; cat SHA256SUMS
+          for f in backend dom0; do sudo tar -C ~/bundle -xzf gvpool-$f.tar.gz; done
+          cd ~/bundle/gvpool-dom0; sha256sum -c SHA256SUMS
+          cmp vm-kernels/gvp-tor/vmlinuz ~/out/tor/qubes-tor.xen
+          find vm-kernels -type f
+          rm -f $GVP_BUILD/gvp-proxy.xen
+          cp vm-kernels/gvp-backend/vmlinuz $GVP_BUILD/vmlinuz
+      - name: Bench images
+        if: startsWith(matrix.what, 'xen-') && matrix.what != 'xen-tor'
+        run: |
+          sudo --preserve-env=$KEEP env PATH="$PATH" fata-morgana/gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root.erofs
       - name: Test
         if: success() || failure()
-        working-directory: gvpool
+        working-directory: fata-morgana/gvpool
         run: |
           s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
           rc=0
           case ${{ matrix.what }} in
-          local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; s test/local.sh $t || { echo "FAILED: $t"; rc=1; }; done ;;
           xen-pattern) s test/bench/run.sh || rc=1 ;;
+          xen-pattern-4k) s env GVP_SCREEN=3840x2160 GVP_PROXY_MEM=128 test/bench/run.sh || rc=1 ;;
+          # what the backend needs at idle: WAITING-RESERVE, with 200 MiB for the
+          # system of a real template, which the bench does not have
+          memory-600-400) s env GVP_FILL=200 WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1236 GVP_GROWN=2436 test/bench/run.sh --scenario browser || rc=1 ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
+          # gvpool's own kernel, with Debian's systemd and the unit file
+          system) s test/bench/system.sh || rc=1 ;;
           esac
-          [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo grep -vE '^\(XEN\)|find all mappings' "$f" | grep -E 'gvpoold|guest:|@@E2E|rror|ERR' | cut -c1-240 | awk '!seen[substr($0,60)]++' | tail -80; }; done
+          [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo grep -vE '^\(XEN\)|find all mappings' "$f" | grep -aE 'gvpoold|copy-out|qrexec-client|\[gvp\]|\[qubes|guest:|@@E2E|rror|ERR' | cut -c1-240 | awk '!seen[substr($0,60)]++' | tail -80; }; done
           exit $rc
+      - if: failure()
+        run: sudo sh -c 'mkdir -p /tmp/pics; cp '$HOME'/out/gvp/runs/*/*.png /tmp/pics/; chmod -R a+rX /tmp/pics' || true
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'pictures-${{ matrix.what }}', path: /tmp/pics, retention-days: 1, if-no-files-found: ignore }

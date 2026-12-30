@@ -1,0 +1,44 @@
+#!/bin/sh
+# PID 1 of the backend qube on the bench: qubesdb, the pool daemon and
+# qrexec-agent, without systemd.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+[ -c /dev/null ] || mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mount -t cgroup2 cgroup2 /sys/fs/cgroup
+mkdir -p /run/qubes /run/log/qubes /run/gvpool
+bt mark guest-init
+echo "guest: kernel $(uname -r), $(sed -n 's/MemTotal: *//p' /proc/meminfo)"
+qubesdb-daemon 0 || echo "guest: qubesdb FAILED"
+# from the kernel's command line; see run.sh
+[ -z "${gvp_fill:-}" ] || { mkdir /run/fill; mount -t tmpfs -o size=2g tmpfs /run/fill; head -c $((gvp_fill * 1048576)) /dev/urandom > /run/fill/x; }
+hostname "$(qubesdb-read /name)"
+ifconfig lo 127.0.0.1 up
+mkdir /sys/fs/cgroup/gvpool
+(
+    # what systemd does for a unit with Delegate=yes
+    echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
+    chown 61977 /run/gvpool /sys/fs/cgroup/gvpool /sys/fs/cgroup/gvpool/cgroup.procs /sys/fs/cgroup/gvpool/cgroup.subtree_control
+    chmod 0711 /run/gvpool
+    # what Qubes' udev rules do
+    chgrp qubes /dev/xen/*; chmod 0660 /dev/xen/*
+    (
+        echo 0 > /sys/fs/cgroup/gvpool/cgroup.procs
+        echo -900 > /proc/self/oom_score_adj    # OOMScoreAdjust
+        # User, SupplementaryGroups and the capabilities
+        rights=-all,+setuid,+setgid,+kill
+        exec /usr/sbin/setpriv --reuid=61977 --regid=61977 --groups=98 --inh-caps=$rights --ambient-caps=$rights --bounding-set=$rights --no-new-privs \
+            /usr/lib/gvpool/gvpool-start ${gvp_reserve:+--reserve-mib "$gvp_reserve"} --start-timeout 900
+    )
+    [ $? != 75 ] || poweroff -f
+) 2>&1 | while IFS= read -r line; do
+    # whole lines: qrexec-agent writes to the same console, the tests read it
+    printf '%s\n' "$line"
+done &
+/usr/lib/qubes/qrexec-agent &
+while :; do sleep 3600 & wait $!; done
