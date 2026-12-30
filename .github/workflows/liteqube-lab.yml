@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [stock, restricted]
+        what: [stock, restricted, nm]
     steps:
       - uses: actions/checkout@v4
       - run: bash lab/host.sh ${{ matrix.what }}

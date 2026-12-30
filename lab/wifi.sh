@@ -103,10 +103,39 @@ probe() { # what a program inside the unit's sandbox can still do
     rm /run/systemd/system/wpa_supplicant.service.d/99-probe.conf ; systemctl daemon-reload
 }
 
+nm_cases() { # what NetworkManager does itself, with Liteqube's dispatcher script and stand-ins for Qubes' tools
+    printf '#!/bin/sh\necho "$@" >>/run/qubesdb.log\n' >/usr/bin/qubesdb-write ; chmod 755 /usr/bin/qubesdb-write
+    mkdir -p /usr/lib/qubes ; printf '#!/bin/sh\necho dnat >>/run/qubesdb.log\n' >/usr/lib/qubes/qubes-setup-dnat-to-ns ; chmod 755 /usr/lib/qubes/qubes-setup-dnat-to-ns
+    install -m 755 "$LQ/2.Network/default.net-dispvm/debian-core/usr/lib/NetworkManager/dispatcher.d/30-liteqube" /usr/lib/NetworkManager/dispatcher.d/
+    mv /etc/NetworkManager/conf.d/99-lab.conf /tmp/lab/99-lab.conf.old
+    printf '[keyfile]\nunmanaged-devices=interface-name:en*;interface-name:eth*;interface-name:vapp*\n' >/etc/NetworkManager/conf.d/99-lab.conf
+    # resolv.conf as core-net's rc.local leaves it
+    mv /etc/resolv.conf /tmp/lab/resolv.conf.old 2>/dev/null ; ln -sf /run/resolv.conf /etc/resolv.conf ; ln -sf /run/NetworkManager/resolv.conf /run/resolv.conf
+    # a wired network with IPv6 announcements, for DHCP and router advertisements
+    ip link add vsta type veth peer name vap ; ip link set vap netns ap ; $N ip addr add 192.168.78.1/24 dev vap ; $N ip addr add fd78::1/64 dev vap ; $N ip link set vap up
+    $N dnsmasq --conf-file=/dev/null --pid-file=/tmp/lab/wired.pid --interface=vap --bind-interfaces --port=0 --dhcp-range=192.168.78.10,192.168.78.99 --dhcp-option=6,192.168.78.1 --enable-ra --dhcp-range=fd78::,ra-stateless --dhcp-leasefile=/tmp/lab/wired.leases
+    systemctl restart NetworkManager ; sleep 3
+    strace -f -o "$P/strace-nm" -e status=failed -p "$(systemctl show -P MainPID NetworkManager)" 2>/dev/null &
+    nmcli d set vsta managed yes
+    want "a new connection is saved" sh -c 'nmcli c add type ethernet ifname vsta con-name wired && ls /etc/NetworkManager/system-connections/wired.nmconnection'
+    want "wired DHCP" sh -c 'nmcli -w 30 c up wired && ping -c 1 -W 3 192.168.78.1'
+    want "IPv6 address from the router's announcement" sh -c 'for _ in 1 2 3 4 5 6 7 8 9 10 ; do ip -6 addr show dev vsta | grep -q fd78: && exit 0 ; sleep 1 ; done ; ip addr show dev vsta ; exit 1'
+    want "DNS server reaches resolv.conf" grep 192.168.78.1 /etc/resolv.conf ; ls -l /etc/resolv.conf /run/resolv.conf
+    sleep 2 ; want "dispatcher script runs" grep -q 'qubes-netvm-external-ip.*192.168.78' /run/qubesdb.log
+    want "WiFi beside it" sh -c "nmcli c up psk || { sleep 5 ; nmcli c up psk ; }"
+    want "a connection is deleted" sh -c 'nmcli c delete wired && ! ls /etc/NetworkManager/system-connections/wired.nmconnection'
+    want "stable MAC address, not the card's own" sh -c "! ip link show $STA | grep -q 'ether 02:00:00:00:00:00'"
+    nmcli -w 5 g hostname >/dev/null
+    want "NetworkManager restarts" sh -c 'systemctl restart NetworkManager ; sleep 2 ; systemctl is-active NetworkManager'
+    echo "--- [$PHASE] refused calls of NetworkManager:" ; grep -E 'EPERM|EACCES|EROFS' "$P/strace-nm" | sed 's/^[0-9]* *//' | sort | uniq -c | sort -rn | head -20
+    echo "--- [$PHASE] NetworkManager, warnings:" ; journalctl -b -u NetworkManager -u NetworkManager-dispatcher --since "$SINCE" --no-pager -o cat | grep '<warn>\|<error>\|denied\|not permitted\|Read-only' | sed 's/\[[0-9.]*\]//' | sort | uniq -c | sort -rn | head -20
+    systemd-analyze security NetworkManager --no-pager | tail -1
+}
+
 PHASE=stock ; SINCE="$(date '+%F %T')"
 if [ "$(cat /share/what)" = stock ] ; then
     systemctl cat wpa_supplicant ; cat /usr/share/polkit-1/rules.d/*NetworkManager* ; ls -l /etc/wpa_supplicant /dev/rfkill
-    cases ; probe ; echo "failures: $FAILS" ; exit "$FAILS"
+    cases ; nm_cases ; probe ; echo "failures: $FAILS" ; exit "$FAILS"
 fi
 
 ### install the files as push_from_dir does, then post-install.sh, as apt and upgrade.sh do
@@ -125,7 +154,14 @@ systemctl daemon-reload ; systemctl reload dbus
 systemd-analyze verify wpa_supplicant.service 2>&1 | grep -i wpa
 systemctl show wpa_supplicant -p User -p DropInPaths
 
-PHASE=restricted ; SINCE="$(date '+%F %T')" ; cases ; probe
+PHASE=restricted
+if [ "$(cat /share/what)" = nm ] ; then
+    PHASE=nm
+    mkdir -p /usr/lib/systemd/system/NetworkManager.service.d
+    cp /share/lab/nm.conf /usr/lib/systemd/system/NetworkManager.service.d/30-liteqube.conf
+    systemctl daemon-reload ; systemd-analyze verify NetworkManager.service 2>&1 | grep -i networkmanager
+fi
+SINCE="$(date '+%F %T')" ; cases ; nm_cases ; probe
 ap_stop ; systemctl stop NetworkManager
 echo "failures: $FAILS"
 [ "$FAILS" = 0 ]
