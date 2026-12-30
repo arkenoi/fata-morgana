@@ -21,12 +21,16 @@ qtb.SocksMux          *  gvp-backend     @default   allow target=@TORVM@
 # no other.
 qubes.GetDate         *  gvp-backend     @default   allow target=dom0
 
-# Sending a downloaded file: the parts of Fata Morgana itself are never
-# offered.
+# Sending a downloaded file, opening a link: the parts of Fata Morgana itself
+# are never offered.
 qubes.Filecopy        *  @tag:gvp-proxy  gvp-backend             deny notify=no
 qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-tor            deny notify=no
 qubes.Filecopy        *  @tag:gvp-proxy  @tag:gvp-proxy          deny notify=no
 qubes.Filecopy        *  @tag:gvp-proxy  @dispvm:@tag:gvp-proxy  deny notify=no
+qubes.OpenURL         *  @tag:gvp-proxy  gvp-backend             deny notify=no
+qubes.OpenURL         *  @tag:gvp-proxy  @tag:gvp-tor            deny notify=no
+qubes.OpenURL         *  @tag:gvp-proxy  @tag:gvp-proxy          deny notify=no
+qubes.OpenURL         *  @tag:gvp-proxy  @dispvm:@tag:gvp-proxy  deny notify=no
 
 # A proxy gets nothing in dom0 and no disposable of its own (@dispvm),
 # whatever a later file says about all qubes. For a qube with a name, and for

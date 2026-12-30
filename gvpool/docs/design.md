@@ -173,6 +173,27 @@ the one it names, and nothing outside the sandbox could tell.
 
 The strip with the button is drawn by process 1, over the browser's window.
 
+## Links
+
+The add-on qubes-url-redirector, in a variant that knows one target ("dom0
+asks"), is installed by the browser's policy file at the start of each session.
+For a link it starts `gvp-open-link` in the sandbox, which is gvp-inner under
+another name; that sends the address to a socket of process 1.
+
+    session -> proxy   LINK address
+    proxy -> session   LINK_REPLY why it was not opened; nothing if it was
+
+The proxy takes only http and https addresses in printable ASCII, up to 4000
+bytes, without spaces and backslashes: the other qube's service reads one line
+and hands it to a browser. It then calls `qubes.OpenURL`, always to `@default`,
+so dom0 asks, within 5 seconds after a click or a key, one call for each, and
+not for more than 16 that are still open (a call to a disposable lasts as long
+as the browser there). As with files, a browser that was taken over could put
+another address into that call; the user sees it only in the other qube.
+
+The add-on looks at the browser's requests only while its settings or its list
+send some elsewhere. Without that a page finds nothing that is different.
+
 ## The control port
 
 Without `--tor-control` the browser runs with `TOR_PROVIDER=none` and never

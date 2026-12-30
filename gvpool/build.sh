@@ -17,7 +17,7 @@
 # GVISOR=release takes gVisor's own programs as they are, without the patch.
 #
 # It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs-utils,
-# zstd (for gVisor's archive), clang, lld, llvm, flex, bison, bc, lz4, libelf-dev (kernel), go >= 1.21 (gVisor), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
+# zstd (for gVisor's archive), clang, lld, llvm, flex, bison, bc, lz4, libelf-dev (kernel), go >= 1.21 (gVisor), git, make, zip and python3 (the add-on), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=${GVP_BUILD:-$HOME/.cache/gvpool-build}
@@ -36,6 +36,10 @@ GO_VERSION=go1.27.5
 OPAM_REPO=git+https://github.com/ocaml/opam-repository.git#f948af8079f381218a75ceaafcf9dc62dbd87889
 OVERLAYS=https://github.com/dune-universe/opam-overlays.git#393c219a4234da1b575581baf8bfa7b87869086a
 OCAML=5.5.2
+
+# the add-on that opens links in other qubes
+REDIRECTOR=https://github.com/arkenoi/qubes-url-redirector.git
+REDIRECTOR_COMMIT=bb3255eb54f28f3917c49536a293917e7b0ee5b8
 
 LINUX=6.18.71
 LINUX_SHA256=d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536
@@ -150,6 +154,34 @@ step_gvisor() {
     )
 }
 
+# redirector LAYER: the add-on for links to other qubes, and the program
+# it calls. The browser's policy file installs it in each session: only so may
+# it work in private windows, and all of Tor Browser's are. It is not signed by
+# Mozilla, so signatures are not required; in return add-ons come from
+# Mozilla's site only, and what is there is signed.
+redirector() {
+    local r=$B/redirector id=qubes-url-redirector@arkenoi hosts=$1/gvp/private/data/Browser/.mozilla/native-messaging-hosts
+    [ -d "$r/.git" ] || git init -q "$r"
+    git -C "$r" cat-file -e "$REDIRECTOR_COMMIT^{commit}" 2> /dev/null || git -C "$r" fetch -q --depth 1 "$REDIRECTOR" "$REDIRECTOR_COMMIT"
+    git -C "$r" checkout -q -f "$REDIRECTOR_COMMIT"
+    make -s -C "$r" xpi-dom0-asks
+    install -m 0644 "$r/packages/firefox-dom0-asks.xpi" "$1/gvp/redirector.xpi"
+    ln -s gvp-inner "$1/gvp/bin/gvp-open-link"
+    mkdir -p "$hosts" "$1/opt/tor-browser/Browser/distribution"
+    printf '{"name": "qvm_open_in_vm", "description": "Links to other qubes", "type": "stdio", "path": "/gvp/bin/gvp-open-link", "allowed_extensions": ["%s"]}\n' \
+        "$id" > "$hosts/qvm_open_in_vm.json"
+    python3 -I - "$id" "$B/policies.json" > "$1/opt/tor-browser/Browser/distribution/policies.json" <<'P'
+import json, sys
+file = json.load(open(sys.argv[2]))
+file["policies"]["ExtensionSettings"] = {
+    "*": {"install_sources": ["https://addons.mozilla.org/*"]},
+    sys.argv[1]: {"installation_mode": "normal_installed", "install_url": "file:///gvp/redirector.xpi", "private_browsing": True, "updates_disabled": True},
+}
+print(json.dumps(file, indent=2))
+P
+    printf 'user_pref("xpinstall.signatures.required", false);\n' >> "$1/gvp/private/data/Browser/profile.default/prefs.js"
+}
+
 # What a session has besides the browser: an X server with its libraries, in
 # a directory of its own, gvp-inner, and templates of the directories that the
 # browser writes to. See PRIVATE in backend/daemon/src/session.rs.
@@ -169,6 +201,7 @@ step_root() {
     cp -a "$m/home/user" "$l/gvp/private/home"
     cp -a "$m/opt/tor-browser/Browser/TorBrowser/Data" "$l/gvp/private/data"
     sed -n 's/^.*"version" *: *"\([0-9][0-9a-z.]*\)".*$/\1/p' "$m/opt/tor-browser/Browser/tbb_version.json" > "$B/browser-version"
+    cp "$m/opt/tor-browser/Browser/distribution/policies.json" "$B/policies.json"
     umount "$m"
     trap - EXIT
     [ -s "$B/browser-version" ] || { echo "$QTB_IMAGE: the browser does not tell its version" >&2; return 1; }
@@ -178,6 +211,7 @@ step_root() {
     f=$l/gvp/private/data/Browser/profile.default/prefs.js
     [ -s "$f" ] || { echo "$QTB_IMAGE: the browser has no profile at the place for its settings" >&2; return 1; }
     printf 'user_pref("%s", true);\n' torbrowser.homepage.search.onionize javascript.options.main_process_disable_jit >> "$f"
+    redirector "$l"
     chown -R 0:0 "$l/gvp/private"
     chmod -R u=rwX,go=rX "$l/gvp/private"
     # one file, which gVisor reads itself; it cannot read a compressed one

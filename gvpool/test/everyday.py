@@ -8,7 +8,7 @@ import struct
 import sys
 import time
 
-from fakeproxy import (CLIPBOARD_DATA, CLIPBOARD_REQ, CLOSE, CONFIGURE, CURSOR, KEYMAP_NOTIFY, KEYPRESS, SHMIMAGE,
+from fakeproxy import (CLIPBOARD_DATA, CLIPBOARD_REQ, CLOSE, CONFIGURE, CURSOR, KEYMAP_NOTIFY, KEYPRESS, LINK, LINK_REPLY, SHMIMAGE,
                        WINDOW_FLAGS, WMNAME, ACTIVATE, Closed, Proxy)
 from keys import CTRL, KEYS, SHIFT, type_text
 
@@ -103,6 +103,26 @@ got = clipboard(p)
 check("layout de, Caps Lock and released Shift", got == "yzAbc", repr(got))
 p.send(ACTIVATE, b"us++")
 time.sleep(0.5)
+
+# a link for another qube, chosen in its menu, and what is said when dom0 refuses
+p.click(100, 113 + 350, button=3)
+p.settle(1)
+shot(p, "link-menu")
+p.key(KEYS["a"])
+try:
+    link = p.wait(LINK, 10)
+except TimeoutError as e:
+    link = e
+check("a link goes out", link == b"https://target.example.org/a%20b?x=1&y=2#z", link)
+p.settle(0.5)
+check("nothing is said while dom0 asks", colour(p, 5, p.size[1] - 3) != "303030")
+p.words(LINK_REPLY, 1)
+p.settle(0.5)
+shot(p, "link-refused")
+check("a refusal is told", colour(p, 5, p.size[1] - 3) == "303030", colour(p, 5, p.size[1] - 3))
+p.click(p.size[0] - 35, p.size[1] - 13)
+p.settle(0.5)
+check("and the line can be closed", colour(p, 5, p.size[1] - 3) != "303030")
 
 # cursor shapes
 del p.log[:]

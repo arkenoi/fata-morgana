@@ -19,6 +19,7 @@ WINDOW_FLAGS, CURSOR = 145, 148
 ACTIVATE, SAFER, RENEW, HELLO, GRANTS, BUSY = 0x2002, 0x2003, 0x2004, 0x3001, 0x3002, 0x3003
 IN_BEGIN, IN_DATA, IN_ACK, IN_REPLY = 0x4001, 0x4002, 0x4003, 0x4004
 OUT_BEGIN, OUT_DATA, OUT_ACK, OUT_REPLY = 0x4011, 0x4012, 0x4013, 0x4014
+LINK, LINK_REPLY = 0x4021, 0x4022
 
 
 class Closed(Exception):
@@ -36,7 +37,7 @@ class Proxy:
         ty, body = self.recv(10)
         assert ty == HELLO, ty
         version, self.w, self.h = struct.unpack("<3I", body)
-        assert version == 2
+        assert version == 3
         self.path = os.path.join(grants, str(domid))
         self.pages = (self.w * self.h * 4 + 4095) // 4096
         with open(self.path, "wb") as f:
