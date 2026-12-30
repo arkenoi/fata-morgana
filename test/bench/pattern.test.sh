@@ -7,15 +7,12 @@
 pattern() { wait_until 60 qtb-xprobe pattern -w "$1" "$2" > "$BLOG/pattern-last.txt" 2>&1; }
 
 get_ready
-# What gvpool-manager does. It starts with 1100 MiB, enough for one session
+# What gvpool-manager does. It starts with 850 MiB, enough for one session
 # that waits; 1800 are enough for both in use.
-set_mib() {
-    xenstore-write "/local/domain/$(xl domid "$BACKEND")/memory/static-max" $(($1 << 10)) && xl mem-set "$BACKEND" "$1m"
-}
 mib() { xl list "$BACKEND" | awk 'END { print $3 }'; }
 size_is() { [ "$(mib)" -le $(($1 + 5)) ] && [ "$(mib)" -ge $(($1 - 25)) ]; }
 high() { qrun root "cat /sys/fs/cgroup/gvpool/session-$1/memory.high" < /dev/null 2> /dev/null; }
-size_is 1100; check starts-small $? "$(mib) MiB"
+size_is 850; check starts-small $? "$(mib) MiB"
 hand_out gvp-proxy-1; check window-1 $?
 w1=$window
 [ -n "$w1" ] || return 1

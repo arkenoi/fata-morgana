@@ -59,10 +59,10 @@ The backend is as large as the browsers need. With the default of three:
 
 | | the backend qube |
 |---|---|
-| no window open, one browser waiting | 1.6 GiB |
-| one window | 2.8 GiB |
-| two | 4.0 GiB |
-| three | 4.4 GiB |
+| no window open, one browser waiting | 1.2 GiB |
+| one window | 2.4 GiB |
+| two | 3.6 GiB |
+| three | 4.1 GiB |
 
 `gvpool-manager` in dom0 sets that from the windows that dom0 itself has
 started; the backend has no say in it, so a browser that breaks out cannot take
@@ -70,18 +70,20 @@ the computer's memory. When a window is opened, Qubes' memory manager takes what
 is missing from other qubes, and the window does not wait for it. When one is
 closed, its memory goes back after some seconds.
 
-* A session gets at most 1200 MiB; one that needs more is ended, no other.
+* A session gets at most 1200 MiB. Once the backend has that memory for it, one
+  that needs more is ended, and no other.
   `install.sh --session-mib` sets another limit.
-* A browser that waits has 700 MiB, and so has one that was just opened, until
+* A browser that waits has 600 MiB, and so has one that was just opened, until
   the rest has come. If there is none, dom0 says so. The browser goes on, but
-  gets slow when it needs more, until something else is closed.
+  gets slow when it needs more, until something else is closed. Slow is no
+  limit: if it goes on taking memory until the backend has no more, the largest
+  browser is ended, and that can be another one.
 * If there is not even memory to keep the next browser waiting, a further click
   gives a small window that says so.
 * `gvpool-manager` needs `sudo` in dom0 without a password, as Qubes has it. Where
-  there is none, `install.sh` gives the backend the whole 4.4 GiB, all the time.
-  Where only the manager does not run, a browser gets slow above 700 MiB. If it
-  takes more all the same and the backend has no more, the largest browser is
-  ended.
+  there is none, `install.sh` gives the backend the whole 4.1 GiB, all the time.
+  Where only the manager does not run, no browser is given more than its
+  600 MiB, and the same holds for all of them.
 
 ## Files
 
@@ -189,7 +191,7 @@ qubes are connected to it.
 | `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
 | `core-tor-u` | tor for all browsers; made only if there is none, starts with the computer | no | 96 MiB |
 | `gvp-tor` | only with `--own-tor`, in place of it: disposable template of the tor qubes | no | 96 MiB for each open browser |
-| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1645 to 4529 MiB, see "Memory" |
+| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1236 to 4220 MiB, see "Memory" |
 
 **When something does not work:** `journalctl --user -t gvpool-manager` in
 dom0, `/var/log/xen/console/guest-disp1234.log` for a proxy or a tor qube, and
@@ -208,7 +210,15 @@ proxy's libraries are pinned there too; for newer ones, put new commits into
 * A window can be no larger than the screens were together when the backend
   was started. After connecting a larger monitor, close all browsers once.
 * No sound, no camera, no printer.
-* A clipboard of more than 256000 bytes arrives empty.
+* More than 64000 bytes of text cannot be copied out of a browser; Qubes'
+  clipboard is empty then. That is Qubes' limit for any qube. The feature
+  `gui-max-clipboard-size` of `fata-morgana` raises it for new windows, to
+  256000 at most, which is also the most that gvpool passes on. Into a browser,
+  the limit of the qube that the text comes from counts.
+* The short names of SecureDrop sites (`....securedrop.tor.onion`) lead where
+  the list in the bundle says, which is as old as the bundle. Tor Browser asks
+  for a newer one when it starts, but here it has no way to tor then. If a
+  newsroom has a new address since, use that, or build new bundles.
 * While there is no connection to the tor qube, the window's title begins with
   "Waiting for the tor qube". The browser asks for one every few seconds
   until it is back. With `--own-tor` that starts a new one; one tor qube for
@@ -238,6 +248,9 @@ What is weaker:
   people. This is an experiment that has run on one real Qubes system so far.
 * With the unikernel as tor qube, anonymity itself rests on an unreviewed
   tor client. Its traffic differs from that of C tor.
+* The browsers' clock is dom0's, which the backend asks for every ten minutes:
+  all your browsers show websites the same small error. Whonix sets a clock of
+  its own, over Tor.
 * No Tor Browser updates by themselves: an old browser stays old until you
   build new bundles.
 
@@ -256,7 +269,8 @@ This project is not connected with Whonix or the Tor Project.
 * The backend cannot reach dom0's GUI daemon. A proxy reads its messages,
   checks each and writes new ones. It never looks at the picture.
 * The backend has no network. Its only way out is the policy's single line to
-  the tor qube, and a waiting session does not have even that.
+  the tor qube, and a waiting session does not have even that. Besides that it
+  may only ask dom0 for the time.
 * The proxies are OCaml without an operating system. They hold no secrets and
   see what is typed into their own browser, nothing else.
 

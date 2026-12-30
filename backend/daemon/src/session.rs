@@ -120,6 +120,9 @@ fn normal_oom_score() -> bool {
 impl Session {
     /// `urgent` tells whether somebody waits for a session.
     pub fn start(o: &Opts, id: u64, urgent: &dyn Fn() -> bool) -> Result<Session> {
+        // stands in for the picture until that is there; opened here, because
+        // an error after the spawn would leave the sandbox running
+        let null = File::open("/dev/null")?;
         let dir = o.run.join(format!("session-{id}"));
         let _ = remove_dir(&dir);
         fs::create_dir_all(dir.join("fb"))?;
@@ -167,7 +170,6 @@ impl Session {
             }
         };
         drop((ctl_in, tor_in, procs));
-        let null = File::open("/dev/null")?;
         let mut s = Session {
             id, dir, runsc: o.runsc.clone(), group, child, ctl, input: Decoder::new(Link::SessionToBridge), fb: null,
             tor: Some(tor), tor_desk: None, window: BTreeMap::new(),

@@ -13,7 +13,8 @@ pub const CROSSING: u32 = 127;
 pub const FOCUS: u32 = 128;
 pub const MAP: u32 = 132;
 /// x, y, width, height, flag. From a session the flag is 1 if the browser
-/// itself wants the size, 0 if this answers dom0's CONFIGURE.
+/// itself wants the size, 0 if this answers dom0's CONFIGURE; the proxy looks
+/// only at the size.
 pub const CONFIGURE: u32 = 134;
 pub const SHMIMAGE: u32 = 136;
 pub const CLOSE: u32 = 137;

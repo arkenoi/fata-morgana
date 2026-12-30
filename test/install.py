@@ -104,10 +104,10 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.q.vms["gvp-dvm"]["features"]["internal"], "1")
         backend = self.q.vms["gvp-backend"]
         self.assertEqual((backend["class"], backend["props"]["template"]), ("DispVM", "gvp-dvm"))
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1645", "4529"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1236", "4220"])
         self.assertEqual(backend["features"], {
             "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
-            "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-tor-control": "0"})
+            "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "600", "vm-config.gvp-tor-control": "0"})
 
         # the one qube that is in the menu
         self.assertEqual(self.settings("fata-morgana", "template", "template_for_dispvms", "kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus"),
@@ -153,10 +153,10 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("disp1", self.q.vms)
         self.assertEqual(self.q.vms.pop("disp2")["state"], "Running")   # somebody else's
         self.assertEqual(self.q.vms["gvp-backend"]["state"], "Halted")
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1609", "3293"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["1200", "2984"])
         self.program("sudo", '#!/bin/sh\n[ "$1" != -kn ] && exec "$@"\n')     # wants a password
         self.script("install.sh", *ARGS, "--sessions", "2", "--yes")
-        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["3293", "0"])
+        self.assertEqual(self.settings("gvp-backend", "memory", "maxmem"), ["2984", "0"])
 
         self.script("uninstall.sh")
         self.assertEqual({n: v["class"] for n, v in self.q.vms.items()}, {n: v["class"] for n, v in before.items()})
@@ -286,6 +286,7 @@ class BackendTest(unittest.TestCase):
             (bundle / "lib/root/gvp").mkdir(parents=True)
             shutil.copy(backend / "install.sh", bundle)
             shutil.copy(backend / "qubes/gvpool.service", bundle)
+            shutil.copy(backend / "qubes/gvpool-clock.timer", bundle)
             shutil.copy(backend / "qubes/tor-browser.desktop", bundle)
             shutil.copy(backend / "qubes/fata-morgana.svg", bundle)
             shutil.copytree(backend / "qubes/rpc-config", bundle / "rpc-config")
@@ -306,6 +307,8 @@ class BackendTest(unittest.TestCase):
             self.assertEqual(os.readlink(dest / "etc/qubes-rpc/gvp.Display"), "/run/gvpool/display.sock")
             self.assertEqual((dest / "etc/systemd/system/multi-user.target.wants/gvpool.service").read_text(),
                              (backend / "qubes/gvpool.service").read_text())
+            self.assertIn("gvpool-clock.timer", (dest / "etc/systemd/system/gvpool.service").read_text())
+            self.assertTrue((dest / "etc/systemd/system/gvpool-clock.timer").exists())
             run("--remove")
             self.assertEqual([p.name for p in dest.rglob("*") if not p.is_dir()], ["qrexec-client-vm"])
 
@@ -342,6 +345,10 @@ class PolicyTest(unittest.TestCase):
             policy.evaluate(Request("qtb.SocksMux", "+again", "gvp-backend", "@default", system_info=info))
         self.assertFalse(denied.exception.notify)       # no pop-up every few seconds
         info["domains"]["sys-whonix"]["power_state"] = "Running"
+        # the agent's qubes-sync-time.service; a proxy has no clock to set
+        self.assertEqual(ask("gvp-backend", "qubes.GetDate", "@default", "+nanoseconds"), "dom0")
+        self.assertEqual(ask("gvp-backend", "qubes.GetDate", "work", "+nanoseconds"), "deny")
+        self.assertEqual(ask("gvp-proxy-1", "qubes.GetDate", "@default", "+nanoseconds"), "deny")
         self.assertEqual(ask("gvp-proxy-1", "qubes.ClipboardPaste", "work"), "AskResolution")
         for source in ("gvp-proxy-1", "gvp-backend"):
             for target in ("@default", "work", "dom0", "@adminvm", "sys-whonix", "gvp-proxy-2", "gvp-backend"):

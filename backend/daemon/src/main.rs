@@ -51,8 +51,8 @@ const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --screen WxH          size of dom0's screen
   --pool N              sessions kept waiting (1)
   --session-mib N       memory limit of a session (1200)
-  --reserve-mib N       memory of the qube that is not for sessions (700)
-  --waiting-mib N       memory for a session until it is in use (700)
+  --reserve-mib N       memory of the qube that is not for sessions (400)
+  --waiting-mib N       memory for a session until it is in use (600)
   --max N               sessions at the same time, waiting ones included (as
                         many as the qube has memory for at the start). dom0 may
                         change the qube's memory while it runs: a session is
@@ -78,7 +78,7 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 700, reserve_mib: 700, limits: true, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 600, reserve_mib: 400, limits: true, root: "/usr/lib/gvpool/root".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, recycle: vec![],
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
@@ -166,6 +166,10 @@ fn sessions(total: u64, reserve: u64, each: u64) -> std::result::Result<usize, S
 /// How often to look whether dom0 has given the qube more memory.
 const MEMORY_INTERVAL: Duration = Duration::from_millis(100);
 
+/// The next session is not started before the one that was given out has had
+/// this long to show its window, unless somebody waits for it.
+const REFILL_DELAY: Duration = Duration::from_secs(3);
+
 /// How long a proxy waits for the end of another's session when all are in
 /// use: closing one window and opening the next must work.
 const BUSY_AFTER: Duration = Duration::from_secs(5);
@@ -179,6 +183,8 @@ struct Pool {
     ready: VecDeque<Session>,
     /// ids of the sessions in `Count::lifted`
     lifted: Vec<u64>,
+    /// when a session was given out last
+    given_out: Option<Instant>,
     count: Count,
 }
 
@@ -247,6 +253,11 @@ impl Shared {
             let p = self.lock();
             let short = |p: &mut Pool| p.count.wants_more(p.ready.len(), &self.o);
             let mut p = self.changed.wait_while(p, |p| !short(p)).unwrap();
+            let rest = p.given_out.and_then(|t| REFILL_DELAY.checked_sub(t.elapsed()));
+            if let Some(rest) = rest.filter(|_| p.count.waiting == 0) {
+                drop(self.changed.wait_timeout(p, rest));
+                continue;
+            }
             let need = p.count.with_one_more(p.ready.len(), &self.o);
             let was = p.count.short;
             p.count.short = !self.o.fits(need);
@@ -314,6 +325,7 @@ impl Shared {
                     p.count.active += 1;
                     p.count.visitors -= 1;
                     p.count.used = true;
+                    p.given_out = Some(Instant::now());
                     break Ok(s);
                 }
                 eprintln!("gvpoold: session {} died while waiting", s.id);
@@ -452,17 +464,17 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         let o = o.unwrap();
         let mut c = Count::default();
-        assert_eq!(c.with_one_more(0, &o), 700 + 700);
+        assert_eq!(c.with_one_more(0, &o), 400 + 600);
         c.active = 1; // given out, but the memory is not there yet
-        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (700 + 1200, 700 + 2 * 700));
+        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (400 + 1200, 400 + 2 * 600));
         // the others keep what they have
-        assert_eq!(c.with_next_lifted(1, &o), 700 + 1200 + 700);
+        assert_eq!(c.with_next_lifted(1, &o), 400 + 1200 + 600);
         c.starting = 1;
-        assert_eq!(c.with_next_lifted(1, &o), 700 + 1200 + 2 * 700);
+        assert_eq!(c.with_next_lifted(1, &o), 400 + 1200 + 2 * 600);
         (c.starting, c.active) = (0, 2);
-        assert_eq!(c.with_next_lifted(0, &o), 700 + 1200 + 700);
+        assert_eq!(c.with_next_lifted(0, &o), 400 + 1200 + 600);
         (c.active, c.lifted) = (1, 1);
-        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (700 + 2 * 1200, 700 + 1200 + 700));
+        assert_eq!((c.with_next_lifted(0, &o), c.with_one_more(0, &o)), (400 + 2 * 1200, 400 + 1200 + 600));
     }
 
     #[test]

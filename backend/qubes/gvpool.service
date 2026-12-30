@@ -10,10 +10,16 @@ Type=exec
 ExecCondition=/bin/sh -c '/usr/bin/qubesdb-read -q /vm-config/gvp-pool > /dev/null'
 ExecStart=/usr/lib/gvpool/gvpool-start
 ExecStartPost=/bin/sh -c 'until [ -S /run/gvpool/display.sock ]; do sleep 0.05; done'
+# see there; without Qubes' agent there is nothing to start
+ExecStartPost=-/usr/bin/systemctl start --no-block gvpool-clock.timer
 TimeoutStartSec=15
 # one cgroup per session, made by gvpoold
 Delegate=yes
 OOMScoreAdjust=-900
+# A waiting session is frozen and never gets a SIGTERM that runsc handles, so
+# each stop would last until its timeout. Nothing here needs one: gvpoold does
+# not handle it, and clears away what is left when it starts.
+KillSignal=SIGKILL
 Restart=on-failure
 RestartSec=2
 

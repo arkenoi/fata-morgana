@@ -15,6 +15,8 @@ mkdir -p /run/qubes /run/log/qubes /run/gvpool
 bt mark guest-init
 echo "guest: kernel $(uname -r), $(sed -n 's/MemTotal: *//p' /proc/meminfo)"
 qubesdb-daemon 0 || echo "guest: qubesdb FAILED"
+# from the kernel's command line; see run.sh
+[ -z "${gvp_fill:-}" ] || { mkdir /run/fill; mount -t tmpfs -o size=2g tmpfs /run/fill; head -c $((gvp_fill * 1048576)) /dev/urandom > /run/fill/x; }
 hostname "$(qubesdb-read /name)"
 ifconfig lo 127.0.0.1 up
 mkdir /sys/fs/cgroup/gvpool
@@ -23,7 +25,7 @@ mkdir /sys/fs/cgroup/gvpool
     echo "+cpu +memory +pids" > /sys/fs/cgroup/cgroup.subtree_control
     echo 0 > /sys/fs/cgroup/gvpool/cgroup.procs
     echo -900 > /proc/self/oom_score_adj    # OOMScoreAdjust
-    exec /usr/lib/gvpool/gvpool-start --recycle '/usr/bin/poweroff -f' --start-timeout 900
+    exec /usr/lib/gvpool/gvpool-start --recycle '/usr/bin/poweroff -f' ${gvp_reserve:+--reserve-mib "$gvp_reserve"} --start-timeout 900
 ) 2>&1 | while IFS= read -r line; do
     # whole lines: qrexec-agent writes to the same console, the tests read it
     printf '%s\n' "$line"
