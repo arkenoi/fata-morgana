@@ -41,6 +41,8 @@ SCREEN_FEATURE = "vm-config.gvp-screen"
 SHORT_LIFE = 10
 MAX_DELAY = 60
 QMEMMAN = "/var/run/qubes/qmemman.sock"
+XL = ["sudo", "-n", "xl"]
+GROW_TIME = 10
 # Memory is given back this long after a window has gone, when the backend has
 # cleaned up, and asked for again after so long if there was none.
 SHRINK_DELAY = 3
@@ -61,13 +63,35 @@ def screen_size(monitors):
     return tuple(size) if all(size) else None
 
 
-def qmemman(request):
-    """True: done. The answer can take some seconds."""
+def xl(*args):
+    return subprocess.run([*XL, *args], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=30, text=True).stdout
+
+
+def set_size(xid, size, now):
+    """Takes some seconds. False: there is not enough memory.
+
+    qmemman, asked over its socket, makes a qube smaller, or makes room, but
+    makes none larger that does not report its use. So xl does that, while the
+    open connection keeps qmemman from giving the room to others."""
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(120)
         s.connect(QMEMMAN)
-        s.sendall(f"{request}\n".encode("ascii"))
-        return s.recv(1024).strip() == b"OK"
+        s.sendall((f"{(size - now) << 20}\n" if size > now else f"{xid}:{size << 20}\n").encode("ascii"))
+        done = s.recv(1024).strip() == b"OK"
+        if size < now:
+            if not done:
+                log.info("the backend gives its memory back slowly")
+            return True
+        if not done:
+            return False
+        xl("mem-set", xid, f"{size}m")
+        end = time.monotonic() + GROW_TIME
+        while int(xl("list", xid).splitlines()[-1].split()[2]) < size - 2 * QMEMMAN_OFFSET:
+            if time.monotonic() > end:
+                log.warning("the backend grows slowly")
+                break
+            time.sleep(0.1)
+        return True
 
 
 def backend_mib(full, sessions, session_mib, waiting_mib, pool, windows):
@@ -117,17 +141,6 @@ class Memory:
         return backend_mib(int(self.get(BACKEND, "memory")), number("sessions"), number("session-mib"), number("waiting-mib"),
                            number("pool") if waiting else 0, windows)
 
-    def resize(self, xid, size, now):
-        """In a thread. False: there is not enough memory."""
-        if size > now and not qmemman((size - now) << 20):
-            return False
-        # From here on qmemman counts it as the backend's. A balance that
-        # comes in between is put right by the next one.
-        done = qmemman(f"{xid}:{size << 20}")
-        if size < now and not done:
-            log.info("the backend gives its memory back slowly")
-        return True
-
     async def follow(self):
         """After the backend has started, until it is stopped (cancelled)."""
         self.size = None
@@ -137,17 +150,19 @@ class Memory:
             retry = None
             try:
                 xid = self.get(BACKEND, "xid")
+                if not self.size:
+                    xl("list", xid)     # or it could not be made larger again
                 now = self.size or int(self.get(BACKEND, "memory"))
                 size = self.wanted(self.windows())
                 if size < now and self.size:
                     await asyncio.sleep(SHRINK_DELAY)
                     size = self.wanted(self.windows())
                 least = self.wanted(self.windows(), waiting=False)
-                if size != now and not await loop.run_in_executor(None, self.resize, xid, size, now):
+                if size != now and not await loop.run_in_executor(None, set_size, xid, size, now):
                     log.warning("no memory to make the backend larger, from %d to %d MiB", now, size)
                     size, retry = now, WAITING_RETRY
                     if now < least:
-                        if await loop.run_in_executor(None, self.resize, xid, least, now):
+                        if await loop.run_in_executor(None, set_size, xid, least, now):
                             size = least
                         else:
                             retry = MEMORY_RETRY
@@ -159,7 +174,7 @@ class Memory:
                 elif not self.told:
                     self.tell("There is not enough free memory for this browser. It can be slow until you close something.")
                     self.told = True
-            except (qubesadmin.exc.QubesException, OSError, KeyError, ValueError) as e:
+            except (qubesadmin.exc.QubesException, subprocess.SubprocessError, OSError, KeyError, ValueError, IndexError) as e:
                 retry = MAX_DELAY
                 log.warning("the backend's memory stays as it is: %r", e)
             try:

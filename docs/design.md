@@ -106,11 +106,12 @@ proxy accepts it again and sends ACTIVATE again, and the session goes on.
 
 Its property `maxmem` is 0, so Qubes' balancing leaves it alone: that would hand
 all spare memory to it, as to any qube, and count on taking it back in time.
-gvpool-manager sets the size instead, through qmemman's socket in dom0, which
-needs no root. To grow, it first asks qmemman to free the difference, then
-sets the new size; from then on qmemman counts it as the backend's, and gets it
-from others if something came in between. Xen enforces the size, whatever the
-backend does.
+gvpool-manager sets the size instead. To shrink, it asks qmemman over its socket
+in dom0. That cannot make a qube larger, so to grow it asks qmemman only to free
+the difference, and lets `sudo xl mem-set` do the rest, with the connection
+open: until it is closed, qmemman gives nothing to others. qubesd starts qubes
+the same way. Where dom0's user has no `sudo` without a password, the backend
+keeps its full size. Xen enforces the size, whatever the backend does.
 
 gvpoold is told nothing. It reads `MemTotal`, which follows the balloon, and
 starts a waiting session, or lifts a used one's `memory.high`, when there is
@@ -211,7 +212,7 @@ seconds, the proxy ends.
 ## Limits per session
 
 `memory.max` 1500 MiB, `memory.high` 700 MiB until the session is in use and
-the qube has the memory (see below), no swap, `memory.oom.group` (the session ends as a
+the qube has the memory (see "The size of the backend"), no swap, `memory.oom.group` (the session ends as a
 whole), `pids.max` 4096, `cpu.weight` 100. A refill starts at the moment a browser is given out and must
 not slow that browser down, so its weight is 10, until somebody waits for it or
 a third of the start timeout has passed.

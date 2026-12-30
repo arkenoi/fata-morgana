@@ -79,7 +79,8 @@ closed, its memory goes back after some seconds.
 * For its start the backend needs the whole 5.3 GiB for a few seconds, at login and
   each time after the last window was closed. Where that is not free, it does
   not start; install with `--sessions 2` or 1 then.
-* Without `gvpool-manager` it keeps all of it, all the time.
+* Without `gvpool-manager`, or where `sudo` in dom0 asks for a password, it keeps
+  all of it, all the time.
 
 ## Files
 

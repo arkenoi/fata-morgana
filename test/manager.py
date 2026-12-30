@@ -35,6 +35,7 @@ class Qmemman(socketserver.UnixStreamServer):
         def handle(self):
             request = self.request.recv(1024).decode().strip()
             self.server.requests.append(request)
+            self.server.busy = True
             if ":" in request:
                 xid, size = map(int, request.split(":"))
                 self.server.set[xid] = size >> 20
@@ -42,10 +43,12 @@ class Qmemman(socketserver.UnixStreamServer):
             else:
                 ok = int(request) >> 20 <= self.server.free
             self.request.sendall(b"OK\n" if ok else b"FAIL\n")
+            self.request.recv(1)
+            self.server.busy = False
 
     def __init__(self, path):
         super().__init__(path, self.Handler)
-        self.requests, self.set, self.free = [], {}, 100000
+        self.requests, self.set, self.free, self.busy = [], {}, 100000, False
         threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
 
 
@@ -63,6 +66,8 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
             {"vm-config.gvp-sessions": "3", "vm-config.gvp-session-mib": "1500", "vm-config.gvp-waiting-mib": "700", "vm-config.gvp-pool": "1"})
         self.qmemman = Qmemman(f"{d}/qmemman.sock")
         gm.QMEMMAN, gm.SHRINK_DELAY, gm.MEMORY_RETRY = f"{d}/qmemman.sock", 0.1, 0.3
+        # "xl mem-set XID SIZEm" while qmemman is held, and "xl list XID"
+        self.real_xl, gm.xl = gm.xl, self.xl
         self.told = []
         self.qubesd.add("work", klass="AppVM")
         self.qubesd.serve()
@@ -73,6 +78,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.stop_manager()
         self.qubesd.stop_serving()
+        gm.xl = self.real_xl
         self.qmemman.shutdown()
         self.qmemman.server_close()
         gm.SHORT_LIFE = self.short_life
@@ -150,6 +156,12 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.qubesd.serve()
         await self.runs(2)
 
+    def xl(self, command, xid, size=None):
+        if command == "mem-set":
+            self.assertTrue(self.qmemman.busy)
+            self.qmemman.set[int(xid)] = int(size.rstrip("m"))
+        return f"Name ID Mem VCPUs\ngvp-backend {xid} {self.qmemman.set.get(int(xid), 5456)} 4\n"
+
     async def size(self, mib):
         xid = self.qubesd.vms["gvp-backend"]["xid"]
         await self.until(lambda: self.qmemman.set.get(xid) == mib)
@@ -171,7 +183,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.qubesd.vms["disp1"]["preload"] = False
         self.qubesd.event("disp1", "property-reset:is_preload", name="is_preload")
         await self.size(one)
-        self.assertEqual(self.qmemman.requests[-2], str(1500 << 20))     # first the room
+        self.assertEqual(self.qmemman.requests[-1], str(1500 << 20))     # first the room
         self.window("disp2")
         await self.size(two)
         self.window("disp3")
@@ -203,6 +215,15 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         await self.size(2472)
         self.qmemman.free = 3000                    # tried again without an event
         await self.size(4672)
+
+    async def test_without_sudo(self):
+        def refused(*_args):
+            raise gm.subprocess.CalledProcessError(1, "sudo")
+        gm.xl = refused
+        self.start_manager()
+        await self.runs(1)
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.qmemman.requests, [])     # not smaller for ever
 
     async def test_without_qmemman(self):
         gm.QMEMMAN += ".gone"
