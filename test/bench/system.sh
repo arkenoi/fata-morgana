@@ -29,7 +29,8 @@ cat > "$R/usr/local/bin/gvp-look" <<'L'
 say() { echo "@@ $*"; }
 check() { n=$1; shift; if "$@" > /tmp/said 2>&1; then say "ok   $n"; else say "FAIL $n: $(head -c 300 /tmp/said | tr '\n' ' ')"; fi; }
 i=0; until [ -d /sys/fs/cgroup/system.slice/gvpool.service/session-1 ] || [ $i = 300 ]; do sleep 1; i=$((i + 1)); done
-check "gvpoold and a session run" systemctl is-active gvpool.service
+i=0; until journalctl -u gvpool.service -o cat | grep -q "session 1 ready" || [ $i = 300 ]; do sleep 2; i=$((i + 1)); done
+check "gvpoold and a session run" sh -c 'systemctl is-active gvpool.service && journalctl -u gvpool.service -o cat | grep "session 1 ready"'
 check "the system is a snapshot over the read-only disk" grep -q '^/dev/mapper/dmroot / ext4 rw' /proc/mounts
 check "swap" grep -q xvdc1 /proc/swaps
 check "a file can be written" sh -c 'echo x > /usr/x && sync && grep x /usr/x'

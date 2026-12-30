@@ -47,8 +47,9 @@ pack "$GVP_BUILD/backend.erofs"
 # The same with another program, and without the browser's 600 MiB.
 TOP_LAYER="$GVP_BUILD/pattern-layer"
 rm -rf "${TOP_LAYER:?}"
-mkdir -p "$TOP_LAYER"/{etc/qtb,gvp/bin}
-mknod "$TOP_LAYER/opt" c 0 0        # overlayfs: hides /opt
+mkdir -p "$TOP_LAYER"/{etc/qtb,gvp/bin,opt/tor-browser/Browser/TorBrowser/Data}
+# overlayfs: hides what /opt has, but for the directory that a session mounts on
+python3 -I -c 'import os, sys; os.setxattr(sys.argv[1], "trusted.overlay.opaque", b"y")' "$TOP_LAYER/opt"
 touch "$TOP_LAYER/etc/qtb/browser.env"
 install -m 0755 "$E2E_STAGE/tools/usr/bin/qtb-pattern" "$TOP_LAYER/gvp/bin/"
 rustc --edition 2021 -O --target x86_64-unknown-linux-musl -o "$TOP_LAYER/gvp/bin/probe" "$BENCH/probe.rs"
