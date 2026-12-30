@@ -2,22 +2,21 @@
 //!
 //! The browser's add-on (qubes-url-redirector) starts a program for each, as
 //! WebExtensions' native messaging has it: a length of 32 bits and JSON on
-//! stdin. That program is this one, too, under the name [`HOST`]. It leaves
-//! the address in a named pipe, where process 1 finds it.
+//! stdin. That program is this one, too, under the name [`HOST`]. It sends the
+//! address to a socket of process 1, one datagram for each.
 
 use crate::wm::Res;
-use std::fs::File;
-use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::Read;
+use std::os::unix::net::UnixDatagram;
 
 /// the name that the add-on's manifest has for this program
 pub const HOST: &str = "gvp-open-link";
-const PIPE: &str = "/run/qtb/links";
+const SOCKET: &str = "/run/qtb/links";
+/// sent in place of an address that cannot be opened elsewhere
+const NONE: &[u8] = b"-";
 const MAX_MESSAGE: u32 = 1 << 16;
 
-/// The add-on's side: one message, one line in the pipe. A line of
-/// proto::MAX_LINK bytes is written at once or not at all, so two never mix.
-/// An empty one says that there was a link that cannot be sent.
+/// The add-on's side: one message, one datagram.
 pub fn host() -> Res<()> {
     let mut input = std::io::stdin().lock();
     let mut len = [0; 4];
@@ -28,9 +27,11 @@ pub fn host() -> Res<()> {
     }
     let mut text = vec![0; len as usize];
     input.read_exact(&mut text)?;
-    let url = url_in(&text).map(|u| plain(&u)).filter(|u| proto::is_link(u)).unwrap_or_default();
-    let mut pipe = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(PIPE)?;
-    Ok(pipe.write_all(&[url, vec![b'\n']].concat())?)
+    let url = url_in(&text).map(|u| plain(&u)).filter(|u| proto::is_link(u));
+    let socket = UnixDatagram::unbound()?;
+    socket.set_nonblocking(true)?;
+    socket.send_to(url.as_deref().unwrap_or(NONE), SOCKET)?;
+    Ok(())
 }
 
 /// The value of "url", from what JSON.stringify makes of the add-on's
@@ -58,36 +59,22 @@ fn plain(url: &[u8]) -> Vec<u8> {
 
 /// Process 1's side.
 pub struct Links {
-    pub pipe: File,
-    buf: Vec<u8>,
+    pub socket: UnixDatagram,
 }
 
 impl Links {
     pub fn new() -> Res<Links> {
-        let path = std::ffi::CString::new(PIPE)?;
-        crate::sys::cvt(unsafe { libc::mkfifo(path.as_ptr(), 0o600) })?;
-        // for writing too: so it never ends
-        let pipe = std::fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(PIPE)?;
-        Ok(Links { pipe, buf: vec![] })
+        let socket = UnixDatagram::bind(SOCKET)?;
+        socket.set_nonblocking(true)?;
+        Ok(Links { socket })
     }
 
-    /// What has come: an address each, or None for one that cannot be sent.
-    pub fn take(&mut self) -> Vec<Option<Vec<u8>>> {
-        let mut d = [0; 65536];
-        if let Ok(n) = self.pipe.read(&mut d) {
-            self.buf.extend_from_slice(&d[..n]);
-        }
-        lines(&mut self.buf)
+    /// The next that has come: an address, or None for one that cannot be sent.
+    pub fn take(&mut self) -> Option<Option<Vec<u8>>> {
+        let mut d = [0; proto::MAX_LINK + 1];
+        let n = self.socket.recv(&mut d).ok()?;
+        Some(Some(d[..n].to_vec()).filter(|l| proto::is_link(l)))
     }
-}
-
-fn lines(buf: &mut Vec<u8>) -> Vec<Option<Vec<u8>>> {
-    let end = buf.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
-    let whole: Vec<u8> = buf.drain(..end).collect();
-    if buf.len() > proto::MAX_LINK {
-        buf.clear();
-    }
-    whole.split_inclusive(|b| *b == b'\n').map(|l| Some(l[..l.len() - 1].to_vec()).filter(|l| proto::is_link(l))).collect()
 }
 
 #[cfg(test)]
@@ -106,13 +93,15 @@ mod tests {
     }
 
     #[test]
-    fn lines_may_come_in_parts() {
-        let mut b = b"https://a.example/\n\nhttp://b".to_vec();
-        assert_eq!(lines(&mut b), [Some(b"https://a.example/".to_vec()), None]);
-        b.extend(b".example/\nfile:///etc/passwd\n");
-        assert_eq!(lines(&mut b), [Some(b"http://b.example/".to_vec()), None]);
-        assert!(b.is_empty());
-        b.extend(vec![b'x'; proto::MAX_LINK + 1]);
-        assert!(lines(&mut b).is_empty() && b.is_empty());
+    fn a_datagram_is_a_link() {
+        let (a, socket) = UnixDatagram::pair().unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let mut links = Links { socket };
+        for d in [b"https://a.example/".as_slice(), NONE, b"file:///etc/passwd", &[b"http://a/".as_slice(), &[b'x'; 2 * proto::MAX_LINK]].concat()] {
+            a.send(d).unwrap();
+        }
+        assert_eq!(links.take(), Some(Some(b"https://a.example/".to_vec())));
+        assert_eq!([links.take(), links.take(), links.take()], [Some(None), Some(None), Some(None)]);
+        assert_eq!(links.take(), None);
     }
 }

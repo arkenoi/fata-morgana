@@ -289,7 +289,7 @@ fn session(args: &[String]) -> Res<()> {
         let mut fds = [
             sys::pollfd(BRIDGE, want), sys::pollfd(wm.fd(), libc::POLLIN), sys::pollfd(signals.as_raw_fd(), libc::POLLIN),
             sys::pollfd(state.as_raw_fd(), libc::POLLIN), sys::pollfd(if control { identity.as_raw_fd() } else { -1 }, libc::POLLIN),
-            sys::pollfd(links.pipe.as_raw_fd(), libc::POLLIN),
+            sys::pollfd(links.socket.as_raw_fd(), libc::POLLIN),
         ];
         let patience = without_tor.map(|t| PATIENCE.saturating_sub(t.elapsed()));
         let patience = patience.into_iter().chain(handed_out.then_some(Downloads::EVERY)).min();
@@ -354,7 +354,8 @@ fn session(args: &[String]) -> Res<()> {
             }
         }
         if fds[5].revents != 0 {
-            for l in links.take().into_iter().filter(|_| handed_out) {
+            // one a round, so that many cannot keep the rest waiting
+            if let Some(l) = links.take().filter(|_| handed_out) {
                 match l {
                     Some(url) => wm.out.push(Msg::new(proto::LINK, url)),
                     None => say(&mut wm, NO_LINK)?,

@@ -178,7 +178,7 @@ The strip with the button is drawn by process 1, over the browser's window.
 The add-on qubes-url-redirector, in a variant that knows one target ("dom0
 asks"), is installed by the browser's policy file at the start of each session.
 For a link it starts `gvp-open-link` in the sandbox, which is gvp-inner under
-another name; that puts the address into a named pipe for process 1.
+another name; that sends the address to a socket of process 1.
 
     session -> proxy   LINK address
     proxy -> session   LINK_REPLY why it was not opened; nothing if it was
