@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 912f892dd49bd6cc284489d319e0791c0709dc40
+  GVPOOL: 4479c2bd862533b63889fba25164dfaa61d543d2
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
