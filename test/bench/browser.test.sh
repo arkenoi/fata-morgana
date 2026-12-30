@@ -12,7 +12,10 @@ open_site() {
 }
 
 get_ready
+memory_now waiting
+if [ -n "${GVP_GROWN:-}" ]; then set_mib "$GVP_GROWN" & fi
 hand_out gvp-proxy-1; check window-1 $?
+memory_now opened
 w1=$window
 [ -n "$w1" ] || { xl dmesg | tail -20; return 1; }
 sleep 5
@@ -22,6 +25,7 @@ open_site "$w1" "$SITE"
 wait_until "$GVP_WAIT" named "$w1" 'Page one'; check page-1 $? "$(name_of "$w1")"
 grep -q "$SITE:80 GET" "$BLOG/socks.log"; check page-1-through-tor $?
 sleep 5; e2e_shot page
+memory_now page
 
 xdotool windowsize "$w1" 1100 700
 wait_until 60 sized "$w1" '1100 700'; check resize-window $? "$(size_of "$w1")"

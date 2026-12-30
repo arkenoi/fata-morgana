@@ -69,6 +69,21 @@ hand_out() {
     e2e_result "window.$1" "$(awk -v a="$t0" -v b="$(e2e_now)" 'BEGIN { printf "%.1f", b - a }') s"
     qtb-xprobe watch -w "$window" -t "$GVP_WAIT" -c 8
 }
+set_mib() {
+    xenstore-write "/local/domain/$(xl domid "$BACKEND")/memory/static-max" $(($1 << 10)) && xl mem-set "$BACKEND" "$1m"
+}
+# where the backend's memory is, in MiB
+memory_now() {
+    qrun root 'head -999 /proc/meminfo /sys/fs/cgroup/gvpool/*/memory.current /sys/fs/cgroup/gvpool/*/memory.stat /sys/fs/cgroup/gvpool/*/memory.events /sys/fs/cgroup/gvpool/*/memory.pressure' \
+        < /dev/null 2>&1 | awk -v at="$1" '
+        /^==>/ { n = split($2, p, "/"); f = p[n]; g = f == "meminfo" ? "qube" : p[n - 1]; next }
+        f == "meminfo" && /^(MemTotal|MemFree|MemAvailable|Cached|AnonPages|Shmem|Slab|SUnreclaim|KernelStack|PageTables):/ { o[g] = o[g] " " $1 int($2 / 1024) }
+        f == "memory.current" && NF { o[g] = o[g] " current:" int($1 / 1048576) }
+        f == "memory.stat" && /^(anon|file|shmem|kernel|slab|inactive_file) / { o[g] = o[g] " " $1 ":" int($2 / 1048576) }
+        f == "memory.events" && NF { o[g] = o[g] " " $1 "=" $2 }
+        f == "memory.pressure" && /^some/ { o[g] = o[g] " pressure=" $5 }
+        END { for (g in o) print "memory " at " " g ":" o[g] }' | tee -a "$BLOG/memory.txt"
+}
 name_of() { xdotool getwindowname "$1"; }
 named() { name_of "$1" | grep -q "$2"; }
 size_of() { e2e_browser_windows | sed -n "s/^$1 [-0-9]* [-0-9]* //p"; }

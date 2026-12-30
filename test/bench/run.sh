@@ -1,6 +1,9 @@
 #!/bin/bash
 # Shows sandboxed browsers through proxy qubes, on emulated Xen.
 #   run.sh [--scenario pattern|browser|browser2] [--out DIR]     needs mk-image.sh first
+# To see what it does with less memory, for --scenario browser: START_MEM and
+# WAITING_MIB, GVP_GROWN (size once a window is open), GVP_RESERVE (gvpoold's
+# --reserve-mib) and GVP_FILL (MiB taken, as by the system of a real template).
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 SCENARIO=pattern OUT="$GVP_BUILD/runs/$(date +%Y%m%d-%H%M%S)"
@@ -8,11 +11,11 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --scenario) SCENARIO="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
-        *) sed -n '2,3s/^# //p' "$0"; exit 2 ;;
+        *) sed -n '2,6s/^# //p' "$0"; exit 2 ;;
     esac
 done
 : "${GVP_SCREEN:=1920x1080}" "${GVP_MEM:=4000}" "${GVP_PROXY_MEM:=64}" "${GVP_READY:=1500}"
-IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=700 SESSIONS=0
+IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-700} SESSIONS=0
 if [ "$SCENARIO" = pattern ]; then
     IMAGE=pattern.erofs TEST=pattern.test.sh SESSION_MIB=500 WAITING_MIB=300 SESSIONS=2 GVP_MEM=1800 START_MEM=1100
     : "${GVP_WAIT:=600}"
@@ -24,11 +27,11 @@ done
 LAYERS="$QTB_BUILD/benchgui/img"
 mkdir -p "$OUT"
 printf '%s=%q\n' GVP_SCREEN "$GVP_SCREEN" GVP_PROXY_MEM "$GVP_PROXY_MEM" GVP_READY "$GVP_READY" GVP_WAIT "$GVP_WAIT" \
-    GVP_SCENARIO "$SCENARIO" > "$OUT/gvp.env"
+    GVP_GROWN "${GVP_GROWN:-}" GVP_SCENARIO "$SCENARIO" > "$OUT/gvp.env"
 export QEMU_EXTRA="-m $(( GVP_MEM + 2200 ))M ${QEMU_EXTRA:-}"
 rc=0
 "$QTB/test/xen-harness/run.sh" guest --kernel "$BACKEND_KERNEL" --disk "$GVP_BUILD/$IMAGE" \
-    --cmdline "root=/dev/xvda ro rootfstype=erofs console=hvc0 quiet memhp_default_state=online xen_privcmd.unrestricted init=/usr/sbin/init" --type pvh \
+    --cmdline "root=/dev/xvda ro rootfstype=erofs console=hvc0 quiet memhp_default_state=online xen_privcmd.unrestricted ${GVP_RESERVE:+gvp_reserve=$GVP_RESERVE }${GVP_FILL:+gvp_fill=$GVP_FILL }init=/usr/sbin/init" --type pvh \
     --mem "${START_MEM:-$GVP_MEM}" --vcpus 2 --name gvp-backend \
     --dom0-layer "$LAYERS/dom0-r43.cpio.gz" --dom0-layer "$LAYERS/dom0-gui.cpio.gz" --dom0-layer "$LAYERS/dom0-wm.cpio.gz" \
     --pre "$HERE/pre.sh" --test "$HERE/$TEST" \
@@ -43,6 +46,7 @@ rc=0
 for f in "$OUT"/results/bench/shots/*.ppm.gz; do
     [ -e "$f" ] && python3 -I "$QTB/test/e2e/tools/shot-check.py" png "$f" "$OUT/$(basename "$f" .ppm.gz).png"
 done
+cat "$OUT/results/bench/memory.txt" 2> /dev/null || true
 cat "$OUT/results/bench/e2e-results.txt" 2>/dev/null || { echo "no results; see $OUT/host.log" >&2; rc=1; }
 echo "exit $rc; logs in $OUT"
 exit $rc
