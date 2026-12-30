@@ -126,6 +126,38 @@ that, its kernel ends the largest process and with it the whole session. The
 sessions have the normal OOM score for this; only gvpoold and its helpers have
 the service's -900.
 
+## Compressed memory
+
+Most of what a browser has allocated it does not look at again: a tab in the
+background, a browser that waits. Linux' zswap compresses such pages, but only
+where there is a swap device to which it could write them. What a browser has
+seen must not get to a disk, so:
+
+* `gvpool-swap`, a service that runs before gvpoold, makes a swap device from a
+  file in `/run` that consists of a hole. It is there for its size only.
+* gvpoold sets `memory.zswap.writeback` to 0 for each session. Then the kernel
+  writes nothing of it to any swap device, the one that Qubes gives each qube
+  included; what does not fit in memory compressed stays as it is. The
+  compressed pages count towards the session's `memory.max`.
+* If the kernel lacks one of these, sessions get no swap at all, gvpoold says so
+  in its log, and everything works as without compression.
+
+A session that is ready to wait is frozen and then compressed as a whole
+(`memory.reclaim`), which leaves about 105 MiB of 340.
+
+The browser is told that the computer has 1000 MiB (`--told-mib`; gVisor puts
+that into `/proc/meminfo`). Firefox starts fewer processes in advance then, and
+drops caches when little is left. Pages do not get to see the figure.
+
+gvpoold looks each second whether a session is about to use up its memory
+(`nearly_full` in `cgroup.rs`), and has the relay put a warning before the
+window's title. The files of a session (`/tmp`, the home directory, the browser's
+data) are tmpfs of a third of the limit each: random data cannot be compressed,
+and a full disk is an error that Firefox can show, where a full cgroup ends it.
+
+`test/memory.py` measures all this with real sites: `test/local.sh memory tabs`
+(or `windows`, `files`, `limit`, `start`). It connects to them without tor.
+
 ## When the tor qube goes away
 
 The call ends, qtb-socks in the session starts its relay again (after 0.2 s,
@@ -236,9 +268,9 @@ seconds, the proxy ends.
 
 ## Limits per session
 
-`memory.max` 1200 MiB, `memory.high` 600 MiB until the session is in use and
-the qube has the memory (see "The size of the backend"), no swap, `memory.oom.group` (the session ends as a
-whole), `pids.max` 4096, `cpu.weight` 100. A refill starts 3 seconds after a browser was given out, or at once when somebody waits, and must
+`memory.max` 1200 MiB, `memory.high` 400 MiB until the session is in use and
+the qube has the memory (see "The size of the backend"), nothing written to swap
+(see "Compressed memory"), `memory.oom.group` (the session ends as a whole), `pids.max` 4096, `cpu.weight` 100. A refill starts 3 seconds after a browser was given out, or at once when somebody waits, and must
 not slow that browser down, so its weight is 10, until somebody waits for it or
 a third of the start timeout has passed.
 

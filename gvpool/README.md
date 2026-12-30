@@ -80,9 +80,9 @@ The backend is as large as the browsers need. With the default of three:
 
 | | the backend qube |
 |---|---|
-| no window open, one browser waiting | 1.2 GiB |
-| one window | 2.4 GiB |
-| two | 3.6 GiB |
+| no window open, one browser waiting | 1.0 GiB |
+| one window | 2.2 GiB |
+| two | 3.4 GiB |
 | three | 4.1 GiB |
 
 `gvpool-manager` in dom0 sets that from the windows that dom0 itself has
@@ -92,9 +92,14 @@ is missing from other qubes, and the window does not wait for it. When one is
 closed, its memory goes back after some seconds.
 
 * A session gets at most 1200 MiB. Once the backend has that memory for it, one
-  that needs more is ended, and no other.
+  that needs more is ended, and no other. Before that its window's title begins
+  with "Memory nearly full, close tabs".
   `install.sh --session-mib` sets another limit.
-* A browser that waits has 600 MiB, and so has one that was just opened, until
+* What a browser has not used for a while is compressed, in memory; nothing of
+  it is written to a disk. That about doubles what fits: ten tabs of large
+  sites, where it was four (see "What has been tested"). The qube's kernel has
+  to be 6.8 or newer for it.
+* A browser that waits has 400 MiB, and so has one that was just opened, until
   the rest has come. If there is none, dom0 says so. The browser goes on, but
   gets slow when it needs more, until something else is closed. Slow is no
   limit: if it goes on taking memory until the backend has no more, the largest
@@ -104,7 +109,7 @@ closed, its memory goes back after some seconds.
 * `gvpool-manager` needs `sudo` in dom0 without a password, as Qubes has it. Where
   there is none, `install.sh` gives the backend the whole 4.1 GiB, all the time.
   Where only the manager does not run, no browser is given more than its
-  600 MiB, and the same holds for all of them.
+  400 MiB, and the same holds for all of them.
 
 ## Files
 
@@ -139,7 +144,9 @@ these questions.
 
 * Only files directly in the folder `Downloads` are offered, one at a time.
 * 256 MiB may be copied into one session. Its files are in its 1200 MiB of
-  memory, downloads too.
+  memory, downloads too, and most files cannot be compressed. They may take
+  400 MiB (a third of the limit): a download that is larger fails, and the
+  browser goes on.
 * Names must be UTF-8, and symbolic links are not taken.
 * Everything is gone when the window is closed. A download that has not been
   sent is not asked about.
@@ -275,7 +282,7 @@ GUI daemon, the backend's kernel. Update those first.
 | `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser, Tor Browser (Safer)** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
 | `core-tor-u` | tor for all browsers; made only if there is none, starts with the computer | no | 96 MiB |
 | `gvp-tor` | only with `--own-tor`, in place of it: disposable template of the tor qubes | no | 96 MiB for each open browser |
-| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1236 to 4220 MiB, see "Memory" |
+| `gvp-backend` | named disposable of `gvp-dvm`, no netvm | no | 1036 to 4220 MiB, see "Memory" |
 
 **When something does not work:** `journalctl --user -t gvpool-manager` in
 dom0, `/var/log/xen/console/guest-disp1234.log` for a proxy or a tor qube, and
