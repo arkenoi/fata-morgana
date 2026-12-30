@@ -1,0 +1,74 @@
+#!/usr/bin/python3
+# gvpool-managed-file
+"""gvpool-memory: what each qube of Fata Morgana takes, in MiB.
+
+Run it in dom0 with some windows open, once with the one backend for all and
+once with a backend for each window (install.sh --own-backend). It only reads.
+
+given     what Xen has given to the qube
+browsers  of that, what the browsers use, open and waiting ones
+rest      of that, what the qube's own kernel and services use
+"""
+import argparse
+import subprocess
+import sys
+
+import qubesadmin
+import qubesadmin.exc
+
+KINDS = {"fata-morgana": "window", "gvp-dvm": "backend", "gvp-tor": "tor"}
+# in the backend: total, available, and the cgroups of the sessions, in bytes
+LOOK = ("sed -n 's/^Mem\\(Total\\|Available\\): *\\([0-9]*\\) kB/\\2000/p' /proc/meminfo; "
+        "cat /sys/fs/cgroup/system.slice/gvpool.service/session-*/memory.current")
+
+
+def inside(name):
+    """(browsers, rest) in MiB, or nothing for a qube that does not answer"""
+    try:
+        r = subprocess.run(["qvm-run", "--pass-io", "--no-gui", "--no-autostart", name, LOOK],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+        total, free, *sessions = [int(line) for line in r.stdout.split()]
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    browsers = sum(sessions)
+    return browsers >> 20, max(0, total - free - browsers) >> 20
+
+
+def qubes(app):
+    """(name, what it is, state, MiB) of those that have memory"""
+    for line in app.qubesd_call("dom0", "admin.vm.List").decode().splitlines():
+        name, _, rest = line.partition(" ")
+        about = dict(field.partition("=")[::2] for field in rest.split())
+        try:
+            if name == "core-tor-u":
+                kind = "tor"
+            elif about.get("class") == "DispVM":
+                kind = KINDS.get(app.qubesd_call(name, "admin.vm.property.Get", "template").decode().rpartition(" ")[2])
+            else:
+                kind = None
+            if kind is None or about.get("state") == "Halted":
+                continue
+            now = dict(field.partition("=")[::2] for field in app.qubesd_call(name, "admin.vm.CurrentState").decode().split())
+            yield name, kind, now["power_state"], int(now["mem"]) >> 10
+        except (qubesadmin.exc.QubesException, KeyError, ValueError):
+            pass            # it has just gone
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    row = "{:<16} {:<8} {:<9} {:>6} {:>9} {:>6}".format
+    print(row("qube", "what", "state", "given", "browsers", "rest"))
+    count, total = {}, 0
+    for name, kind, state, mib in sorted(qubes(qubesadmin.Qubes()), key=lambda q: (q[1], q[0])):
+        # one that was started in advance is paused, and asking would wake it
+        seen = inside(name) if kind == "backend" and state == "Running" else None
+        print(row(name, kind, state, mib, *(seen or ("", ""))))
+        if state == "Running":
+            count[kind] = count.get(kind, 0) + 1
+        total += mib
+    print(f"\n{total} MiB in all, with {count.get('window', 0)} window(s) and {count.get('backend', 0)} running backend(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

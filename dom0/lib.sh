@@ -1,7 +1,8 @@
 # shellcheck shell=bash disable=SC2034
 # For install.sh and uninstall.sh: names of everything they make in dom0.
 BACKEND=gvp-backend
-DVM=gvp-dvm
+DVM=gvp-dvm                         # with --own-backend its disposables are the backends
+OWNED=gvp-backend                   # their tag, from there
 GUI=fata-morgana                    # disposable template: the one the user sees
 TAG=gvp-proxy                       # its disposables have it from there
 TOR=gvp-tor                         # disposable template of --own-tor
@@ -33,16 +34,18 @@ running() { qvm-check --quiet --running "$1" > /dev/null 2>&1; }
 # stop_all: ends the manager, all browsers and what belongs to them.
 stop_all() {
     local name
-    if running "$BACKEND" && managed "$BACKEND" && [ "$YES" = 0 ]; then
+    if [ "$YES" = 0 ] && { { running "$BACKEND" && managed "$BACKEND"; } || { managed "$DVM" && [ -n "$(disposables "$DVM")" ]; }; }; then
         read -r -p "This closes all browsers of Fata Morgana. Go on? [y/N] " name || true
         [ "$name" = y ] || die "nothing changed"
     fi
     pkill -u "$(id -u)" -f '^/usr/bin/python3 /usr/local/bin/gvpool-manager' || true
     # otherwise Qubes puts a new one in the place of each that is killed
-    if exists "$GUI" && managed "$GUI" && [ -n "$(qvm-features "$GUI" preload-dispvm-max 2> /dev/null)" ]; then
-        run qvm-features --unset "$GUI" preload-dispvm-max
-    fi
-    for name in $(disposables "$GUI") "$BACKEND" $(disposables "$TOR") "$SHARED" $(old_proxies); do
+    for name in "$GUI" "$DVM"; do
+        if exists "$name" && managed "$name" && [ -n "$(qvm-features "$name" preload-dispvm-max 2> /dev/null)" ]; then
+            run qvm-features --unset "$name" preload-dispvm-max
+        fi
+    done
+    for name in $(disposables "$GUI") "$BACKEND" $(disposables "$DVM") $(disposables "$TOR") "$SHARED" $(old_proxies); do
         if [ "$name" = "$SHARED" ] && [ -n "$(clients "$name")" ]; then continue; fi
         # one can be gone by now: the last window took it along
         if managed "$name" && running "$name"; then run qvm-kill "$name" || true; fi
@@ -50,7 +53,7 @@ stop_all() {
     # Qubes itself removes disposables that were killed, a moment later. Until
     # then their templates can be neither removed nor made ordinary qubes.
     for ((name = 0; name < 20; name++)); do
-        [ -n "$(disposables "$GUI")$(disposables "$TOR")" ] || break
+        [ -n "$(disposables "$GUI")$(disposables "$DVM")$(disposables "$TOR")" ] || break
         sleep 0.5
     done
 }

@@ -15,11 +15,13 @@ QUIET=$DESTDIR/etc/systemd/system/qubes-meminfo-writer.service.d/gvpool.conf
 ICON=$DESTDIR/usr/share/pixmaps/fata-morgana.svg
 WANT=$DESTDIR/etc/systemd/system/multi-user.target.wants/gvpool.service
 CLOCK=$DESTDIR/etc/systemd/system/gvpool-clock.timer
+READY=$DESTDIR/etc/systemd/system/gvpool-ready.service
+WANT_READY=$DESTDIR/etc/systemd/system/multi-user.target.wants/gvpool-ready.service
 
 [ "$(id -u)" = 0 ] || { echo "install.sh: run as root" >&2; exit 1; }
 rm -rf "$LIB.new"
 if [ "${1:-}" = --remove ]; then
-    rm -rf "$LIB" "$UNIT" "$CALL" "$CONF" "$WANT" "$MENU" "$ICON" "$QUIET" "$CLOCK"
+    rm -rf "$LIB" "$UNIT" "$CALL" "$CONF" "$WANT" "$MENU" "$ICON" "$QUIET" "$CLOCK" "$READY" "$WANT_READY"
     echo "removed"
     exit 0
 fi
@@ -32,6 +34,7 @@ rm -rf "$LIB"
 mv "$LIB.new" "$LIB"
 install -m 0644 "$HERE/gvpool.service" "$UNIT"
 install -m 0644 "$HERE/gvpool-clock.timer" "$CLOCK"
+install -m 0644 "$HERE/gvpool-ready.service" "$READY"
 install -m 0644 "$HERE/rpc-config/gvp.Display" "$CONF"
 install -m 0644 "$HERE/tor-browser.desktop" "$MENU"
 install -m 0644 "$HERE/fata-morgana.svg" "$ICON"
@@ -41,4 +44,5 @@ ExecCondition=/bin/sh -c '! /usr/bin/qubesdb-read -q /vm-config/gvp-pool > /dev/
 E
 ln -sfn /run/gvpool/display.sock "$CALL"
 ln -sfn ../gvpool.service "$WANT"
+ln -sfn ../gvpool-ready.service "$WANT_READY"
 echo "installed; shut this template down, then run install.sh of the dom0 bundle in dom0"

@@ -193,6 +193,27 @@ replaces the fixed proxy qubes `gvp-proxy-1`... of the first version.
 `uninstall.sh` removes everything but the template, and leaves `core-tor-u` alone if it was there before or other
 qubes are connected to it.
 
+**On trial: a backend for each window.** With `--own-backend`, `install.sh`
+gives every window a backend qube of its own: a disposable of `gvp-dvm` with
+one session, which ends with the window. Then Xen is between two browsers, and
+not only gVisor. It has not run on a real Qubes system yet, and what it is for
+is to find out what it takes there:
+
+    ./gvpool-dom0/install.sh --template gvp-template --shared-tor NETVM --own-backend
+    ./gvpool-dom0/gvpool-memory       # with some windows open, in both ways
+
+* A window takes a fixed 1748 MiB, and one more backend waits, started in
+  advance and paused, with as much. With one backend for all it is 1200 MiB for
+  each further window. `--session-mib` makes it less for both.
+* The next window comes fast only when that backend is ready, some 20 seconds
+  after the last one was opened.
+* `--sessions`, `--waiting` and `gvpool-manager` have no part in it; how many
+  windows there can be, the memory decides. After connecting a larger monitor,
+  run `install.sh` again.
+* Tor is where it was: by default in one qube for all of them.
+
+Without the option, `install.sh` goes back to one backend for all.
+
 | qube | class | in the menu | memory with 3 sessions |
 |---|---|---|---|
 | `fata-morgana` | disposable template of the proxies, no netvm | **yes: Tor Browser** | 64 MiB for each window and one started in advance (`--preload`); 128 MiB for screens over 1920x1080 |
@@ -289,7 +310,7 @@ This project is not connected with Whonix or the Tor Project.
   see what is typed into their own browser, nothing else.
 
 If one browser compromising another matters more to you than memory, use one
-disposable per browser.
+disposable per browser, or try `--own-backend` (see "Installing").
 
 ## Building
 

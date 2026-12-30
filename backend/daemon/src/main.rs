@@ -284,6 +284,8 @@ impl Shared {
                     } else {
                         eprintln!("gvpoold: session {next} ready after {:.2} s, {:.2} s of CPU time", t.elapsed().as_secs_f32(), s.cpu_secs());
                         p.ready.push_back(s);
+                        // for gvpool-ready.service: this has been so once
+                        let _ = std::fs::write(self.o.run.join("ready"), "");
                         self.changed.notify_all();
                     }
                 }
@@ -423,6 +425,7 @@ fn run(o: Opts) -> Result<()> {
     for e in std::fs::read_dir(&o.run)?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("session-")) {
         session::remove_dir(&e.path())?;
     }
+    let _ = std::fs::remove_file(o.run.join("ready"));
     let _ = std::fs::remove_file(&o.listen);
     let listener = UnixListener::bind(&o.listen)?;
     // qrexec-agent connects as root; nobody else has business here

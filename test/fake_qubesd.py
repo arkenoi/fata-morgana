@@ -127,7 +127,7 @@ class Qubesd:
         if method == "admin.vm.List":
             return "".join(f"{n} class={v['class']} state={v['state']}\n" for n, v in self.vms.items() if dest in ("dom0", n))
         if method == "admin.vm.CurrentState":
-            return f"mem=0 mem_static_max=0 cputime=0 power_state={vm['state']}"
+            return f"mem={0 if vm['state'] == 'Halted' else int(self.property(dest, 'memory')[2]) << 10} mem_static_max=0 cputime=0 power_state={vm['state']}"
         if method == "admin.vm.Start":
             await self.start(dest)
             return ""
@@ -184,6 +184,9 @@ class Qubesd:
             return "".join(t + "\n" for t in vm["tags"])
         if method == "admin.vm.tag.Set":
             vm["tags"].append(arg)
+            return ""
+        if method == "admin.vm.tag.Remove":
+            vm["tags"].remove(arg)
             return ""
         if method == "admin.property.Get" and arg == "default_netvm":
             return f"default=False type=vm {self.default_netvm}"
