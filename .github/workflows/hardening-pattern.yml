@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: fe638c593a9500f86ffc63bf6dfd98c31a7bd4b2
+  GVPOOL: 4479c2bd862533b63889fba25164dfaa61d543d2
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -124,7 +124,7 @@ jobs:
             export UNIT=1
             for t in everyday control 'restart plain'; do echo "== record: $t"; s test/syscalls.sh $t || { echo "FAILED: record $t"; rc=1; }; done
             for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; export SESSION_LOG=/tmp/slog; sudo rm -rf /tmp/slog; mkdir /tmp/slog; s test/local.sh $t || { echo "FAILED: $t"; rc=1; sudo sh -c "tail -n 60 /tmp/slog/* | head -200"; }; done ;;
-          xen-pattern) s timeout -k 20 1080 test/bench/run.sh || rc=1 ;;
+          xen-pattern) s timeout -k 20 900 test/bench/run.sh || rc=1 ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-own) s env GVP_MEM=1748 SESSIONS=1 test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
