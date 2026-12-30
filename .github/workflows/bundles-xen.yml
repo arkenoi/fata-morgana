@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: b99d15b42f7529ebdc7efdda1558fd254b39f2ef
+  GVPOOL: 38ec0ae6c70f102006ff17712aef693560200300
   # the bundles to test, as bundles.yml printed them
   BACKEND_SHA: 44bd038fd427f82ceedfe17c24d581e35092ecefbdac10d85983b3cd5e376211
   DOM0_SHA: cc6f6cd9b49e48d10235b96c5b5a36efc9fa61de70e9fff14d23ca3325028320
@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [xen-pattern, xen-browser, xen-tor]
+        what: [xen-pattern-4k, memory-now, memory-500-400, memory-450-300]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
@@ -120,6 +120,12 @@ jobs:
           case ${{ matrix.what }} in
           local) for t in everyday control restart 'restart plain' 'pattern 300' files; do echo "== $t"; s test/local.sh $t || { echo "FAILED: $t"; rc=1; }; done ;;
           xen-pattern) s test/bench/run.sh || rc=1 ;;
+          xen-pattern-4k) s env GVP_SCREEN=3840x2160 GVP_PROXY_MEM=128 test/bench/run.sh || rc=1 ;;
+          # what the backend needs at idle: WAITING-RESERVE, with 120 MiB for the
+          # system of a real template, which the bench does not have
+          memory-now) s env GVP_FILL=120 START_MEM=1645 GVP_GROWN=2845 test/bench/run.sh --scenario browser || rc=1 ;;
+          memory-500-400) s env GVP_FILL=120 WAITING_MIB=500 GVP_RESERVE=400 START_MEM=1000 GVP_GROWN=2240 test/bench/run.sh --scenario browser || rc=1 ;;
+          memory-450-300) s env GVP_FILL=120 WAITING_MIB=450 GVP_RESERVE=300 START_MEM=850 GVP_GROWN=2100 test/bench/run.sh --scenario browser || rc=1 ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
           esac
