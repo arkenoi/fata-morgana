@@ -5,7 +5,7 @@ click. In the menu there is one disposable qube, **`fata-morgana`**, with one
 shortcut, **Tor Browser**. Each click makes a new instance: a window, a qube
 that shows it, a browser that nobody has used, and a tor client of its own in
 the tor qube. Closing the window ends all four. The
-[front page](https://github.com/arkenoi/fata-morgana) shows how the parts fit
+[front page](../README.md) shows how the parts fit
 together.
 
 Browser and tor are in different qubes, as with Whonix, but this is built to
@@ -132,7 +132,7 @@ Tor can also run elsewhere:
 | first page | at once | after a start of tor | at once |
 | onion sites | yes, v3 | yes, v3 | yes |
 | circuit display, `NEWNYM` | yes | yes | no; New Identity still works, by new SOCKS names |
-| set up | nothing | nothing | as [`torvm/README.md`](https://github.com/arkenoi/fata-morgana/blob/main/qtb/torvm/README.md) in qtb says |
+| set up | nothing | nothing | as [`torvm/README.md`](../qtb/torvm/README.md) in qtb says |
 | browsers at once | 30, gvpool's own maximum; together they have 256 connections and 64 streams through tor | 30 | 2, until the tor qube allows more: see below |
 
 A `core-tor-u` of your own must run an image built from main of
@@ -289,7 +289,7 @@ disposable per browser.
     sudo QTB_IMAGE=/path/to/qtb-root.img TOR_KERNEL=/path/to/qubes-tor.xen ./build.sh
 
 `qtb-root.img` comes from the build of
-[qtb](https://github.com/arkenoi/fata-morgana/tree/main/qtb) and contains Tor Browser. `qubes-tor.xen`
+[qtb](../qtb/README.md) and contains Tor Browser. `qubes-tor.xen`
 is the image of qubes-mirage-tor, built from its main; it
 can be left out, and then the installer cannot make a tor qube, only use one
 that is there. The header of
@@ -314,7 +314,7 @@ that is there. The header of
 
 (1) with `PYTHONPATH` leading to R4.3's `qubes-core-admin-client` and
 `qubes-core-qrexec`, and to `xcffib` and `python-xlib`. (2) needs qtb's bench,
-looked for in `../fata-morgana/qtb` unless `QTB` says otherwise, and
+looked for in `../qtb` unless `QTB` says otherwise, and
 `test/bench/mk-image.sh`. In place of the browser it shows a still
 picture, which can be compared exactly; `--scenario browser` shows Tor Browser
 and takes a quarter of an hour. `--scenario browser2`, with two of them, has

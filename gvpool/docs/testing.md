@@ -13,7 +13,6 @@ All in one directory, because the parts look for each other there:
     mkdir -p ~/fm && cd ~/fm
     git clone https://github.com/arkenoi/fata-morgana
     git clone https://github.com/arkenoi/qubes-mirage-tor
-    git clone https://github.com/arkenoi/gvpool
 
 ## 2. qtb: the image with Tor Browser, and the Xen bench
 
@@ -42,7 +41,7 @@ then the image as "Build" in its README says. Result:
 
 ## 4. gvpool
 
-    cd ~/fm/gvpool
+    cd ~/fm/fata-morgana/gvpool
     (cd backend && cargo test --locked)
     export QTB_BUILD=$HOME/.cache/qtb-build GVP_BUILD=$HOME/.cache/gvpool-build
     export QTB_IMAGE=$QTB_BUILD/out/qtb-root.img

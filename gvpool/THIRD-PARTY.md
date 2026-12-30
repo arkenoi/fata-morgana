@@ -12,7 +12,7 @@ What `build.sh` packs contains much more, and each part keeps its own licence:
 
 - `gvpool-backend.tar.gz`: gVisor (Apache-2.0), Tor Browser and files of Debian
   packages from the image of
-  [qtb](https://github.com/arkenoi/fata-morgana/blob/main/THIRD-PARTY.md), an X
+  [qtb](../THIRD-PARTY.md), an X
   server with its libraries from the machine that built it, and the Rust crates
   in `backend/Cargo.lock`
 - `gvpool-dom0.tar.gz`: Solo5, the OCaml runtime, the libraries in

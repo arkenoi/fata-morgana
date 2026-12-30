@@ -1,9 +1,9 @@
 # shellcheck shell=bash
 # Settings of the bench. The bench itself (Xen in QEMU, dom0 with R4.3's
-# qrexec and qubes-guid) is the one of qtb, in the repository fata-morgana.
+# qrexec and qubes-guid) is the one of qtb, next to gvpool.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOP="$(cd "$HERE/../.." && pwd)"
-: "${QTB:=$TOP/../fata-morgana/qtb}"
+: "${QTB:=$TOP/../qtb}"
 QTB="$(cd "$QTB" && pwd)"
 : "${QTB_BUILD:=$HOME/.cache/qtb-build}"
 : "${HARNESS:=$(dirname "$QTB_BUILD")/harness}"

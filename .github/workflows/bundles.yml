@@ -1,15 +1,15 @@
-# Builds the two install bundles of gvpool from pinned commits, and tests them.
+# Builds the two install bundles of gvpool/ from this commit and a pinned tor image.
 # tor-image.yml has to run first. Started by a push to this branch. Intermediate results go from job to job in
 # the cache, because a private repository has little room for artifacts.
 name: bundles
 on:
+  workflow_dispatch:
   push:
     branches: [claude/project-thread-4fa2tb]
     paths: [.github/workflows/bundles.yml]
 permissions:
   contents: read
 env:
-  GVPOOL: 5665984c24bd8df0181dc85be9db2fc7525f0ef5
   TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
   DEBIAN_FRONTEND: noninteractive
 concurrency:
@@ -83,14 +83,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
-      - uses: actions/checkout@v4
-        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
       - uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
         with: { path: ~/out/tor, key: 'tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
       - name: Build
-        working-directory: gvpool
+        working-directory: fata-morgana/gvpool
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
