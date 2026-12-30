@@ -1,0 +1,86 @@
+# For this branch only, and gone before its pull request: runs the local tests
+# of gvpool/ from this commit with the browser image and gVisor of the last
+# bundles, without building those again.
+name: names-lab
+on:
+  push:
+    branches: [claude/project-thread-nuo8w6]
+    paths: [.github/workflows/names-lab.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  BUNDLES_RUN: 52794693892
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: names-lab
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [names, names control, everyday, calls]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/cache/restore@v4
+        id: bundles
+        with: { path: ~/dist, key: 'names-lab-bundles-${{ env.BUNDLES_RUN }}' }
+      - if: steps.bundles.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with: { name: bundles, path: ~/dist, run-id: '${{ env.BUNDLES_RUN }}', github-token: '${{ github.token }}' }
+      # the artifact is deleted after a day
+      - if: steps.bundles.outputs.cache-hit != 'true' && matrix.what == 'everyday'
+        uses: actions/cache/save@v4
+        with: { path: ~/dist, key: 'names-lab-bundles-${{ env.BUNDLES_RUN }}' }
+      - name: Prepare
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends musl-tools erofs-utils
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
+          rustup target add x86_64-unknown-linux-musl
+          ls -l ~/dist; cat ~/dist/SHA256SUMS || true
+          mkdir -p ~/bundle ~/out/gvp/layer/gvp/bin ~/out/gvp/gvisor ~/shots
+          sudo tar -C ~/bundle -xzf ~/dist/gvpool-backend.tar.gz
+          sudo cp -r ~/bundle/gvpool-backend/lib/runsc ~/bundle/gvpool-backend/lib/gvisor-bin ~/out/gvp/gvisor/
+          (cd fata-morgana/gvpool/backend && CARGO_TARGET_DIR=$HOME/out/gvp/cargo cargo build --locked --release --target x86_64-unknown-linux-musl)
+          install -m 0755 ~/out/gvp/cargo/x86_64-unknown-linux-musl/release/gvp-inner ~/out/gvp/layer/gvp/bin/
+          cat >> $GITHUB_ENV <<V
+          QTB=$PWD/fata-morgana/qtb
+          GVP_BUILD=$HOME/out/gvp
+          QTB_IMAGE=$HOME/bundle/gvpool-backend/lib/root.erofs
+          KEEP=UNIT,QTB,GVP_BUILD,QTB_IMAGE,HOME,PATH,RUSTUP_HOME,CARGO_HOME,SESSION_LOG,SHOTS
+          SHOTS=$HOME/shots
+          V
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          chmod o+x ~ ~/out ~/out/gvp ~/bundle
+          sudo chown -R 0:0 ~/out/gvp/layer
+          sudo chmod -R a+rX ~/out/gvp/gvisor ~/out/gvp/layer
+      - name: What the image says
+        run: |
+          sudo mkdir -p /mnt/root; sudo mount -o loop,ro $QTB_IMAGE /mnt/root
+          p=/mnt/root/gvp/private/data/Browser/profile.default
+          grep -n 'network\.proxy\|torlauncher\|onion' $p/prefs.js || true
+          head -c 300 $p/onion-aliases.json; echo
+          ls -l --time-style=full-iso $p/onion-aliases.json $p/prefs.js
+          sudo umount /mnt/root
+      - name: Test
+        working-directory: fata-morgana/gvpool
+        run: |
+          s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
+          rc=0
+          sudo mkdir -p /var/slog
+          export SESSION_LOG=/var/slog
+          case '${{ matrix.what }}' in
+          calls) s test/syscalls.sh names || rc=$? ;;
+          *) export UNIT=1; s test/local.sh ${{ matrix.what }} || rc=$? ;;
+          esac
+          echo "== what the sessions said"
+          for f in /var/slog/*; do echo "-- $f"; sudo grep -a -v '^\s*$' "$f" | grep -a -i 'gvp-inner\|qtb-socks\|gate\|mux-\|start \|onion\|alias' | head -60; done
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ strategy.job-index }}', path: ~/shots, retention-days: 2, if-no-files-found: ignore }
