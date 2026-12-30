@@ -103,13 +103,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ten tabs within 1200 MiB, by what compresses them
-          - { what: tabs, set: a, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
-          - { what: tabs, set: b, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
-          - { what: tabs, set: c, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
-          - { what: tabs, set: d, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
-          - { what: limit, set: a, options: 'zstd --compress --told-mib 1400|lz4 --compress --told-mib 1400' }
-          - { what: limit, set: b, options: 'lz4 --compress --told-mib 1400|zstd --compress --told-mib 1400' }
+          # as gvpool-start does it; several options with | between them run one after the other
+          - { what: tabs, set: new, options: '--compress --told-mib 1400' }
+          - { what: windows, set: new, options: '--compress --told-mib 1400' }
+          - { what: files, set: new, options: '--compress --told-mib 1400' }
+          - { what: start, set: new, options: '--compress --told-mib 1400' }
+          # without compression
+          - { what: files, set: plain, options: '--told-mib 1400' }
     name: measure (${{ matrix.what }}, ${{ matrix.set }})
     steps:
       - uses: actions/checkout@v4
@@ -136,7 +136,6 @@ jobs:
           export GVP_BUILD=$HOME/out/gvp QTB_IMAGE=$HOME/out/qtb/qtb-root.img SHOTS=$HOME/shots
           IFS='|' read -ra all <<< '${{ matrix.options }}'
           for OPTIONS in "${all[@]}"; do
-            case $OPTIONS in lz4*|zstd*) echo ${OPTIONS%% *} | sudo tee /sys/module/zswap/parameters/compressor; OPTIONS=${OPTIONS#* } ;; esac
             export OPTIONS; [ ${{ matrix.what }} != six ] || OPTIONS+=' --session-mib 2600'
             echo "== $OPTIONS"
             sudo --preserve-env=GVP_BUILD,QTB_IMAGE,SHOTS,OPTIONS,HOME env PATH="$PATH" gvpool/test/local.sh memory ${{ matrix.what }}
