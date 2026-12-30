@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 40d50fc46a4a43067c924c6b23717bbc3848b8b6 # the tests
-  BUILT: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # the bundles
+  GVPOOL: c788056865485979e02db572cc2d5db0a75e2829 # the tests
+  BUILT: c788056865485979e02db572cc2d5db0a75e2829 # the bundles
+  BASE: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # the proxy, which has not changed since
+  KERNEL: 17904d86a2873a14a9e40c797cca2026c2962bd5 # the kernel likewise
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -33,23 +35,24 @@ jobs:
         uses: actions/cache/restore@v4
         with: { path: ~/out/tor, key: 'audit-tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
       - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.BASE }}', fail-on-cache-miss: true }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/own, key: 'own-kernel-${{ env.KERNEL }}', fail-on-cache-miss: true }
+      - if: steps.have.outputs.cache-hit != 'true'
         name: Build
         working-directory: gvpool
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          git fetch -q --depth 1 origin $BASE $KERNEL
+          git diff --quiet $BASE HEAD -- proxy; git diff --quiet $KERNEL HEAD -- kernel backend/boot
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 \
-            zstd xvfb x11-xkb-utils xkb-data libseccomp-dev libgmp-dev erofs-utils musl-tools \
-            clang lld llvm flex bison bc lz4 libelf-dev libssl-dev
+          sudo apt-get install -yq --no-install-recommends zstd xvfb x11-xkb-utils xkb-data erofs-utils musl-tools
           sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
-          sudo curl -fsSL -o /usr/local/bin/opam https://github.com/ocaml/opam/releases/download/2.4.1/opam-2.4.1-x86_64-linux
-          sudo chmod 755 /usr/local/bin/opam
-          (cd backend && cargo test --locked)
-          export GVP_BUILD=$HOME/gvp-build QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen LINUX_TARBALL=$(ls ~/out/qtb/linux-*.tar.xz)
-          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,LINUX_TARBALL,HOME env PATH="$PATH" ./build.sh
-          mkdir -p ~/out/gvp
-          sudo mv $GVP_BUILD/{cargo,gvisor,layer,root.erofs,gvp-proxy.xen,vmlinuz,dist} ~/out/gvp/
-          sudo chown -R "$USER" ~/out
+          sudo chown -R "$USER" ~/out; cp ~/out/own/vmlinuz ~/out/gvp/vmlinuz
+          export GVP_BUILD=$HOME/out/gvp QTB_IMAGE=$HOME/out/qtb/qtb-root.img TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          sudo --preserve-env=GVP_BUILD,QTB_IMAGE,TOR_KERNEL,HOME env PATH="$PATH" ./build.sh backend gvisor root dist
+          sudo rm -rf ~/out/gvp/{gvisor-src,gvisor.tar.zstd}; sudo chown -R "$USER" ~/out
           cat ~/out/gvp/dist/{SHA256SUMS,release.txt}; ls -l ~/out/gvp/dist
       - if: steps.have.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@v4
