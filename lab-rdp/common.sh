@@ -9,6 +9,7 @@ want() { local D="$1" ; shift ; if "$@" ; then ok "$D" ; else bad "$D" ; sed 's/
 git clone -q https://github.com/arkenoi/liteqube /lq && git -C /lq checkout -q "$LITEQUBE"
 install -m 755 /lq/6.RDP/default/debian-core/etc/qubes-rpc/liteqube.RDP /etc/liteqube.RDP
 install -m 755 /lq/6.RDP/files/lq-remote /usr/local/bin/lq-remote
+F=/lq/6.RDP/default/debian-core/etc/protect/template.core-rdp/usrlocal/bin/liteqube-rdp-fingerprint ; [ -e $F ] && install -m 755 $F /usr/local/bin/
 useradd -m -s /bin/bash user ; useradd -m -s /bin/bash remote ; mkdir -p /run/user/1000 ; chown user /run/user/1000
 stub() { printf '#!/bin/bash\n%s\n' "$2" >"/usr/bin/$1" ; chmod 755 "/usr/bin/$1" ; }
 # the service in "core-rdp", as qrexec runs it

@@ -21,3 +21,19 @@ jobs:
       - run: apt-get update -q >/dev/null && apt-get install -yq --no-install-recommends git ca-certificates >/dev/null 2>&1
       - uses: actions/checkout@v4
       - run: bash lab-rdp/${{ matrix.what }}.sh
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
+          Start-Service TermService ; Start-Sleep 5
+          . { Get-Content lab-rdp/ref } | ForEach-Object { $sha = $_.Split('=')[1] }
+          Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/arkenoi/liteqube/$sha/6.RDP/default/debian-core/etc/protect/template.core-rdp/usrlocal/bin/liteqube-rdp-fingerprint" -OutFile fp.py
+          $seen = python fp.py 127.0.0.1 3389
+          $shown = Get-ChildItem 'Cert:\LocalMachine\Remote Desktop' | ForEach-Object { $_.GetCertHashString('SHA256') }
+          "script:  $seen" ; "windows: $shown"
+          if ("$seen" -ne "$shown") { exit 1 }

@@ -1,37 +1,48 @@
 #!/bin/bash
-# For now: what Debian 13's client offers
-apt-get install -yq --no-install-recommends freerdp3-x11 freerdp3-shadow-x11 winpr3-utils xvfb xauth xrdp openssl python3 procps x11-utils >/dev/null 2>&1 || echo "apt failed"
-ls /usr/bin/*shadow* /usr/bin/winpr*
-Xvfb :9 -screen 0 1024x768x24 >/dev/null 2>&1 & Xvfb :8 -screen 0 800x600x24 >/dev/null 2>&1 & export DISPLAY=:9 ; sleep 1
-xfreerdp3 /help 2>&1 | grep -A9 'args-from\|/p: \|/u: '
-echo "=== which options are unknown"
-for O in /cert-ignore /disp +disp /dynamic-resolution +dynamic-resolution /drive:Qubes,/tmp -clipboard /audio-mode:0 /sound:sys:pulse,format:1,quality:high,rate:44100,latency:50 /microphone:sys:pulse -compression /bpp:16 /from-stdin /d: /t:x ; do
-    timeout 5 xfreerdp3 "$O" /v:127.0.0.1:1 </dev/null >/tmp/o 2>&1 ; grep -q 'Keyboard Shortcuts' /tmp/o && echo "bad  $O: $(grep -i 'error\|unexpected\|warn' /tmp/o | head -2)" || echo "good $O"
-done
-echo "=== a server that checks the password (NLA)"
-H=$(winpr-hash3 -u remote -p p4ss -f sam) ; echo "$H" >/tmp/sam ; wc -l /tmp/sam
-DISPLAY=:8 freerdp-shadow-cli3 /port:3390 /sam-file:/tmp/sam /sec:nla >/tmp/shadow.log 2>&1 & sleep 3 ; tail -3 /tmp/shadow.log
-try() { echo "--- $1 | ${*:2}" ; printf "$1" | timeout 6 xfreerdp3 /v:127.0.0.1:3390 /cert:ignore "${@:2}" >/tmp/o 2>&1 ; echo "status ${PIPESTATUS[1]} (124: stayed connected)" ; grep -i 'error\|password:\|domain:\|username:' /tmp/o | head -4 | cut -c1-200 ; }
-try 'p4ss\n' /u:remote /from-stdin
-try 'p4ss\n' /u:remote /d: /from-stdin
-try 'p4ss\n' /u:remote /d:x /from-stdin
-try '\np4ss\n' /u:remote /from-stdin
-try 'p4ss\n' /u:remote /from-stdin:force
-try 'wrong\n' /u:remote /d: /from-stdin
-echo "--- args-from" ; printf '%s\n' /v:127.0.0.1:3390 /cert:ignore /u:remote /p:p4ss | timeout 6 xfreerdp3 /args-from:stdin >/tmp/o 2>&1 ; echo "status ${PIPESTATUS[1]}" ; grep -i error /tmp/o | head -3
-echo "=== the certificate, without the client"
-cat >/tmp/fp.py <<'P'
-import hashlib, socket, ssl, sys
-s = socket.create_connection((sys.argv[1], int(sys.argv[2])), 10)
-s.sendall(bytes.fromhex("030000130ee000000000000100080003000000"))
-print(s.recv(19).hex(), file=sys.stderr)
-c = ssl._create_unverified_context().wrap_socket(s)
-print(hashlib.sha256(c.getpeercert(True)).hexdigest())
-P
-python3 /tmp/fp.py 127.0.0.1 3390
-xrdp --nodaemon >/tmp/xrdp.log 2>&1 & sleep 2 ; python3 /tmp/fp.py 127.0.0.1 3389 ; openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256
-echo "=== a server without TLS: is the certificate check skipped?"
+apt-get install -yq --no-install-recommends freerdp3-x11 freerdp3-shadow-x11 winpr3-utils xvfb xauth xrdp openssl openssh-server openssh-client python3 procps >/dev/null 2>&1 || echo "apt failed"
+. lab-rdp/common.sh
+Xvfb :9 -ac -screen 0 1024x768x24 >/dev/null 2>&1 & Xvfb :8 -ac -screen 0 800x600x24 >/dev/null 2>&1 & export DISPLAY=:9 ; sleep 1
+mkdir -p /home/user/tmp ; chown user /home/user/tmp
+# the real client, stopped after 8 seconds: 124 means that it was still connected
+mv /usr/bin/xfreerdp3 /usr/bin/xfreerdp3.real
+stub xfreerdp3 'timeout 8 xfreerdp3.real "$@" >/tmp/client.log 2>&1 ; echo "client: $?" >>/tmp/messages' ; touch /tmp/client.log ; chmod 666 /tmp/client.log
+winpr-hash3 -u remote -p p4ss -f sam >/tmp/sam
+server() { # good or evil: each has a home, so a certificate, of its own
+    [ -n "${SHADOW:-}" ] && kill "$SHADOW" ; sleep 1 ; mkdir -p /srv/$1
+    HOME=/srv/$1 DISPLAY=:8 freerdp-shadow-cli3 /port:3390 /sam-file:/tmp/sam /sec:nla >/tmp/shadow.log 2>&1 & SHADOW=$! ; sleep 4
+}
+connected() { grep -q 'client: 124' /tmp/messages ; }
+noclient() { ! grep -q client: /tmp/messages ; }
+C="rdp remote@127.0.0.1:3390"
+server good
+no_ ; remote $C ; want "first connection asks" grep -q 'First connection to the RDP server 127.0.0.1:3390' /tmp/zenity ; cat /tmp/zenity
+want "a no does not connect" noclient ; want "and is not remembered" test ! -e $KNOWN
+yes_ ; remote $C ; want "a yes connects" connected ; tail -5 /tmp/client.log ; cat $KNOWN
+CRT=$(find /srv/good -name '*.crt' | head -1) ; want "the fingerprint is the certificate's" grep -qi "$(openssl x509 -in "$CRT" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d :)" $KNOWN
+remote $C ; want "the second time connects" connected ; want "without a question" test ! -s /tmp/zenity
+LAB_PASSWORD=wrong remote $C ; want "a wrong password does not connect" sh -c 'grep -q client: /tmp/messages && ! grep -q "client: 124" /tmp/messages'
+echo "=== the certificate changes between the look and the connection"
+cp /usr/local/bin/liteqube-rdp-fingerprint /tmp/fp.real ; printf '#!/bin/sh\necho %s\n' "$(printf '00%.0s' $(seq 32))" >/usr/local/bin/liteqube-rdp-fingerprint
+cp $KNOWN /tmp/k ; echo "rdp 127.0.0.1:3390 $(printf '00%.0s' $(seq 32))" >$KNOWN ; remote $C
+want "the client itself refuses" sh -c 'grep -q client: /tmp/messages && ! grep -q "client: 124" /tmp/messages' ; grep -i cert /tmp/client.log | head -4
+cp /tmp/fp.real /usr/local/bin/liteqube-rdp-fingerprint ; cp /tmp/k $KNOWN
+server evil ; remote $C ; want "another certificate is refused" noclient ; want "with a message" grep -q 'has changed' /tmp/zenity
+kill $SHADOW ; SHADOW= ; sleep 1
+remote $C ; want "server away: a message, no question" sh -c 'grep -q RDP_server_away /tmp/messages && ! test -s /tmp/zenity' ; want "and no client" noclient
+echo "=== xrdp, with TLS and without"
+rm $KNOWN ; xrdp --nodaemon >/tmp/xrdp.log 2>&1 & sleep 2
+remote rdp remote@127.0.0.1 ; want "xrdp connects after a yes" connected ; tail -5 /tmp/client.log
 pkill -x xrdp ; sleep 1 ; sed -i 's/^security_layer=.*/security_layer=rdp/' /etc/xrdp/xrdp.ini ; rm -f /run/xrdp/xrdp.pid /var/run/xrdp.pid ; xrdp --nodaemon >/tmp/xrdp.log 2>&1 & sleep 2
-python3 /tmp/fp.py 127.0.0.1 3389
-FP=$(printf '00%.0s' $(seq 32))
-for S in "" /sec:rdp:off ; do echo "--- $S" ; echo p4ss | timeout 6 xfreerdp3 /v:127.0.0.1:3389 /u:remote /p:p4ss "/cert:deny,fingerprint:sha256:$FP" $S >/tmp/o 2>&1 ; echo "status ${PIPESTATUS[1]}" ; tail -3 /tmp/o | cut -c1-200 ; done
+remote rdp remote@127.0.0.1 ; want "without TLS: a message, no client" sh -c 'grep -q without_certificate /tmp/messages && ! grep -q client: /tmp/messages'
+echo "=== through SSH"
+mkdir -p /run/sshd /srv/ssh ; ssh-keygen -q -t ed25519 -N '' -f /srv/ssh/key
+runuser -u user -- ssh-keygen -q -t ed25519 -N '' -f /home/user/.ssh/id_ed25519 ; mkdir -p /home/remote/.ssh ; cp /home/user/.ssh/id_ed25519.pub /home/remote/.ssh/authorized_keys ; chown -R remote /home/remote/.ssh
+usermod -p "*" remote
+printf 'Port 2222\nUsePAM no\nStrictModes no\nHostKey /srv/ssh/key\n' >/srv/sshd_config ; /usr/sbin/sshd -f /srv/sshd_config -E /tmp/sshd.log
+# another address than the tunnel's own end
+HOME=/srv/good DISPLAY=:8 freerdp-shadow-cli3 /bind-address:127.0.0.2 /port:3390 /sam-file:/tmp/sam /sec:nla >/tmp/shadow.log 2>&1 & sleep 4
+rm -f $KNOWN ; remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390
+want "asks about both and connects" connected ; cat $KNOWN ; want "two questions" test "$(grep -c 'First connection' /tmp/zenity)" = 2
+sleep 1 ; want "no tunnel is left" sh -c '! pgrep -u user -x ssh'
+remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390 ; want "the second time without a question" sh -c 'grep -q "client: 124" /tmp/messages && ! test -s /tmp/zenity'
+echo "failures: $FAILS" ; [ $FAILS = 0 ]
