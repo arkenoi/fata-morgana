@@ -297,7 +297,7 @@ let rec serve_gui t ~layout =
   Vchan_xen.server ~domid:0 ~port:gui_port ~read_size:4096 ~write_size:4096 () >>= fun flow ->
   Log.info (fun f -> f "GUI daemon is here");
   let lock = Lwt_mutex.create () in
-  let write s = Lwt_mutex.with_lock lock (fun () -> vchan_write flow s) in
+  let write s = Lwt.protected (Lwt_mutex.with_lock lock (fun () -> vchan_write flow s)) in
   let session () =
     write (words [ gui_protocol ]) >>= fun () ->
     let reader = vchan_reader flow in
@@ -426,9 +426,13 @@ let browse t qrexec ~layout =
   | Ok flow ->
       let reader = bridge_reader flow in
       let lock = Lwt_mutex.create () in
+      (* A long message goes out in pieces. An [Lwt.pick] may give up waiting
+         for it, but it is written to its end all the same: otherwise the
+         backend would take the next one for the rest of it. *)
       let write s =
-        Lwt_mutex.with_lock lock (fun () ->
-            Qubes.RExec.Client_flow.write flow s >>= function `Ok () -> Lwt.return_unit | `Eof -> Lwt.fail Closed)
+        Lwt.protected
+          (Lwt_mutex.with_lock lock (fun () ->
+               Qubes.RExec.Client_flow.write flow s >>= function `Ok () -> Lwt.return_unit | `Eof -> Lwt.fail Closed))
       in
       let hello () =
         Reader.message reader ~allowed:(fun ty -> if ty = hello then Some 12 else None) >|= fun (ty, body) ->
