@@ -122,7 +122,7 @@ class Memory:
     def __init__(self, app, vm, tell=notify):
         self.app, self.vm, self.tell = app, vm, tell
         self.look = asyncio.Event()
-        self.size = None        # MiB, as set last; None: not known yet
+        self.size = None        # MiB, as asked for last; None: not yet
         self.told = False
 
     def get(self, vm, name):
@@ -160,16 +160,17 @@ class Memory:
             try:
                 xid = self.get(BACKEND, "xid")
                 size = self.wanted(self.windows())
-                now = self.size
-                if not now:
-                    # It has just started, or this program has, and windows are
-                    # open or were closed meanwhile. Fails if xl is not allowed.
-                    start = int(self.get(BACKEND, "memory"))
-                    now = max(start, listed(xid))
-                    now = next((mib for mib in (start, size) if abs(now - mib) <= 2 * QMEMMAN_OFFSET), now)
-                if size < now and self.size:
+                # As it is, not as it was asked for: this program may have just
+                # started, a larger size can come slowly, and qmemman says OK to
+                # a smaller one but leaves out a step of less than a tenth.
+                # Fails if xl is not allowed.
+                start = int(self.get(BACKEND, "memory"))
+                now = max(start, listed(xid))
+                if size < now - 2 * QMEMMAN_OFFSET and self.size:
                     await asyncio.sleep(SHRINK_DELAY)
                     size = self.wanted(self.windows())
+                # xl's figure is not exact
+                now = next((mib for mib in (self.size or start, start, size) if abs(now - mib) <= 2 * QMEMMAN_OFFSET), now)
                 least = self.wanted(self.windows(), waiting=False)
                 if size != now and not await loop.run_in_executor(None, set_size, xid, size, now):
                     log.warning("no memory to make the backend larger, from %d to %d MiB", now, size)

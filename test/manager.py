@@ -38,7 +38,9 @@ class Qmemman(socketserver.UnixStreamServer):
             self.server.busy = True
             if ":" in request:
                 xid, size = map(int, request.split(":"))
-                self.server.set[xid] = size >> 20
+                # like the real one: says OK and does nothing for a tenth
+                if round(self.server.set.get(xid, 1645) / (size >> 20), 2) > 1.1:
+                    self.server.set[xid] = size >> 20
                 ok = True
             else:
                 ok = int(request) >> 20 <= self.server.free
@@ -229,6 +231,30 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         await self.size(idle)
         self.assertEqual(self.qmemman.requests, [f"{xid}:{one << 20}", f"{xid}:{idle << 20}"])
         self.assertEqual(self.told, [])
+
+    async def test_qmemman_leaves_out_a_small_step(self):
+        """The backend stays as large as it was, and that is seen."""
+        backend = self.qubesd.vms["gvp-backend"]
+        backend["props"].update(memory="1681", maxmem="5765")
+        backend["features"]["vm-config.gvp-sessions"] = "4"
+        self.start_manager()
+        await self.runs(1)
+        for n in range(1, 5):
+            self.window(f"disp{n}")
+        await self.size(5765)
+        three = self.manager.memory.wanted(3)
+        self.qubesd.stop("disp4")
+        await self.until(lambda: self.qmemman.requests[-1] == f"{backend['xid']}:{three << 20}")
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.now(), 5765)
+        self.qmemman.free = 0
+        asked = len(self.qmemman.requests)
+        self.window("disp5")                        # there is room for it already
+        await asyncio.sleep(0.5)
+        self.assertEqual(self.qmemman.requests[asked:], [])
+        self.assertEqual(self.told, [])
+        self.qubesd.stop("disp5", "disp3")          # two fewer are a larger step
+        await self.size(self.manager.memory.wanted(2))
 
     async def test_too_little_memory(self):
         self.start_manager()
