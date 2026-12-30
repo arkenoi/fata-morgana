@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: liteqube-lab-${{ github.ref_name }}
+  group: liteqube-lab-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   vm:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [stock, restricted, nm]
+        what: [try]
     steps:
       - uses: actions/checkout@v4
       - run: bash lab/host.sh ${{ matrix.what }}

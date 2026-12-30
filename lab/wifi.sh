@@ -143,6 +143,10 @@ if [ "$(cat /share/what)" = stock ] ; then
     cases ; nm_cases ; probe ; probe NetworkManager ; echo "failures: $FAILS" ; exit "$FAILS"
 fi
 
+PHASE=try
+if [ "$(cat /share/what)" = try ] ; then . /share/lab/try.sh ; fi
+PHASE=stock
+
 ### install the files as push_from_dir does, then post-install.sh, as apt and upgrade.sh do
 cd "$LQ/2.Network/default.first" || exit 1
 while IFS=$'\t' read -r MODE OWNER GROUP FILE ; do
