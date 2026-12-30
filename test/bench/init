@@ -4,7 +4,7 @@
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-mount -t devtmpfs devtmpfs /dev 2>/dev/null
+[ -c /dev/null ] || mount -t devtmpfs devtmpfs /dev
 mkdir -p /dev/pts /dev/shm
 mount -t devpts devpts /dev/pts
 mount -t tmpfs tmpfs /dev/shm
@@ -32,7 +32,7 @@ mkdir /sys/fs/cgroup/gvpool
         echo -900 > /proc/self/oom_score_adj    # OOMScoreAdjust
         # User, SupplementaryGroups and the capabilities
         rights=-all,+setuid,+setgid,+kill
-        exec setpriv --reuid=61977 --regid=61977 --groups=98 --inh-caps=$rights --ambient-caps=$rights --bounding-set=$rights --no-new-privs \
+        exec /usr/sbin/setpriv --reuid=61977 --regid=61977 --groups=98 --inh-caps=$rights --ambient-caps=$rights --bounding-set=$rights --no-new-privs \
             /usr/lib/gvpool/gvpool-start ${gvp_reserve:+--reserve-mib "$gvp_reserve"} --start-timeout 900
     )
     [ $? != 75 ] || poweroff -f
