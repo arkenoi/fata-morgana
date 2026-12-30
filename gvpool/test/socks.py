@@ -64,6 +64,37 @@ async def control(line, r, w):
         line = await r.readline()
 
 
+def note(line):
+    with open(sys.argv[2], "a") as f:
+        f.write(line + "\n")
+
+
+async def through(user, host, port, r, w):
+    """By hand only (LOG.d/HOST/through): this host is the real one, reached from here and not through tor."""
+    try:
+        ur, uw = await asyncio.wait_for(asyncio.open_connection(host, port), 30)
+    except (OSError, asyncio.TimeoutError) as e:
+        w.write(b"\5\4\0\1\0\0\0\0\0\0")
+        return note(f"{user} {host}:{port} UNREACHED {e!r}")
+    w.write(b"\5\0\0\1\0\0\0\0\0\0")
+    note(f"{user} {host}:{port} THROUGH")
+    count = [0, 0]
+
+    async def pump(a, b, i):
+        try:
+            while data := await a.read(65536):
+                count[i] += len(data)
+                b.write(data)
+                await b.drain()
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            b.close()
+
+    await asyncio.gather(pump(r, uw, 0), pump(ur, w, 1))
+    note(f"{user} {host}:{port} CLOSED {count[0]} up, {count[1]} down")
+
+
 async def client(r, w):
     try:
         ver = await r.readexactly(1)
@@ -88,6 +119,8 @@ async def client(r, w):
             with open(sys.argv[2], "a") as f:
                 f.write(f"{user.decode()} {host.decode('latin1')}:{port} OFF\n")
             return
+        if port == 443 and os.path.exists(os.path.join(own, "through")):
+            return await through(user.decode(), host.decode(), port, r, w)
         w.write(b"\5\0\0\1\0\0\0\0\0\0")
         head = b""
         if port == 80 and os.path.isdir(own):

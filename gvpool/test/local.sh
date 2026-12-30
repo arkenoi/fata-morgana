@@ -60,7 +60,7 @@ fi
 if [ "$MODE" = names ]; then
     # short onion names from a list whose key the test has, in place of SecureDrop's
     mkdir -p "$W/names/gvp/private/data/Browser/profile.default"
-    python3 "$HERE/../names.py" seed "$W/key.pem" > "$W/names/gvp/private/data/Browser/profile.default/onion-aliases.json"
+    [ "${1-}" = real ] || python3 "$HERE/../names.py" seed "$W/key.pem" > "$W/names/gvp/private/data/Browser/profile.default/onion-aliases.json"
     chmod -R a+rX "$W/names"
     layers=$W/names:$layers
 fi
@@ -76,6 +76,23 @@ if [ "${UNIT-}" = 1 ]; then
     TOR_MUXD=${TOR_MUXD:+$programs/${TOR_MUXD##*/}}
 fi
 mount -o loop,ro "$QTB_IMAGE" "$W/image"
+if [ "$MODE" = names ] && [ "${1-}" = real ]; then
+    # by hand: SecureDrop's own list as the image has it, made older, so that a browser has one to fetch
+    python3 - "$W/image/gvp/private/data/Browser/profile.default/onion-aliases.json" > "$W/names/gvp/private/data/Browser/profile.default/onion-aliases.json" << 'PY'
+import json
+import sys
+doc = json.load(open(sys.argv[1]))
+for c in doc["channels"]:
+    c["currentTimestamp"] = 1
+    c["mappings"] = [[short, "old" + "a" * 53 + ".onion"] for short, _ in c["mappings"]]
+print(json.dumps(doc, separators=(",", ":")), end="")
+PY
+    chmod -R a+rX "$W/names"
+    head -c 200 "$W/names/gvp/private/data/Browser/profile.default/onion-aliases.json"; echo
+    # and the list's own site is the real one
+    mkdir -p "$W/socks.log.d/securedrop.org"
+    touch "$W/socks.log.d/securedrop.org/through"
+fi
 mount -t overlay overlay -o "ro,lowerdir=$layers:$W/image" "$W/root"
 mkfs.erofs --quiet "$W/root.erofs" "$W/root"
 mount -t cgroup2 none "$W/cg"
@@ -92,7 +109,7 @@ if [ "$MODE" = names ]; then
     # A session has half the usual time to get ready, so its browser asks for the names earlier and the test is shorter.
     limit=(--start-timeout 30)
     # the browser as with the tor unikernel, which has a control port; socks.py answers there as well
-    if [ "${1-}" = control ]; then control=(--tor-control); fi
+    if [ "${1-}" = control ] || [ "${1-}" = real ]; then control=(--tor-control); fi
 fi
 if [ "$MODE" = restart ]; then
     if [ "${1-}" = plain ]; then control=(); fi
@@ -162,7 +179,12 @@ case $MODE in
         timeout 200 python3 "$HERE/../everyday.py" "$W/run/display.sock" "$W/grants" "$W/socks.log" "$W/shots" || rc=$? ;;
     names)
         # 35: the 30 above and the 5 that gvp-inner adds
-        timeout 600 python3 "$HERE/../names.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/socks.log" "$W/shots" "$W/key.pem" 35 || rc=$? ;;
+        if [ "${1-}" = real ]; then
+            timeout 400 python3 "$HERE/../real.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/socks.log" "$W/shots" \
+                "$W/image/gvp/private/data/Browser/profile.default/onion-aliases.json" 35 || rc=$?
+        else
+            timeout 600 python3 "$HERE/../names.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/socks.log" "$W/shots" "$W/key.pem" 35 || rc=$?
+        fi ;;
     control) timeout 200 python3 "$HERE/../control.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" || rc=$? ;;
     restart)
         timeout 200 python3 "$HERE/../restart.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/shots" "$port" "$W/tor-off" ${#control[@]} || rc=$? ;;
