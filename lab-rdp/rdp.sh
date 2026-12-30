@@ -1,7 +1,8 @@
 #!/bin/bash
-apt-get install -yq --no-install-recommends freerdp3-x11 freerdp3-shadow-x11 winpr3-utils xvfb xauth xrdp openssl openssh-server openssh-client python3 procps >/dev/null 2>&1 || echo "apt failed"
+apt-get install -yq --no-install-recommends freerdp3-x11 freerdp3-shadow-x11 winpr3-utils xvfb xauth xrdp openssl openssh-server openssh-client python3 procps pulseaudio pulseaudio-utils >/dev/null 2>&1 || echo "apt failed"
 . lab-rdp/common.sh
 Xvfb :9 -ac -screen 0 1024x768x24 >/dev/null 2>&1 & Xvfb :8 -ac -screen 0 800x600x24 >/dev/null 2>&1 & export DISPLAY=:9 ; sleep 1
+install -d -o user -m 700 /run/user/1000 ; runuser -u user -- env HOME=/home/user XDG_RUNTIME_DIR=/run/user/1000 pulseaudio -n --daemonize=yes --exit-idle-time=-1 -L module-null-sink -L module-native-protocol-unix ; sleep 1 ; runuser -u user -- env XDG_RUNTIME_DIR=/run/user/1000 pactl info | grep 'Server Name\|Default S'
 mkdir -p /home/user/tmp ; chown user /home/user/tmp
 # the real client, stopped after 8 seconds: 124 means that it was still connected
 mv /usr/bin/xfreerdp3 /usr/bin/xfreerdp3.real

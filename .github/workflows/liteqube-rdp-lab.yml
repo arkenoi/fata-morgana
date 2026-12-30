@@ -12,7 +12,9 @@ jobs:
   rdp:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    container: debian:trixie
+    container:
+      image: debian:trixie
+      options: --shm-size=1g
     strategy:
       fail-fast: false
       matrix:
