@@ -135,7 +135,7 @@ if [ "${UNIT-}" = 1 ]; then
     # reads from it, in the group $1 if there is one
     # shellcheck disable=SC2317
     look() { bash -c '[ -z "$2" ] || echo $$ > "$2/cgroup.procs"; head -c 1 "$1" 2>&1 > /dev/null' - "$disk" "$1"; }
-    until [ -d "$group/session-1" ]; do sleep 0.1; done
+    until [ -d "$group/session-1" ] || [ -e "$W/over" ]; do sleep 0.1; done
     mkdir "$group/probe"
     if look '' && ! said=$(look "$group/probe") && [[ $said == *"not permitted"* ]]; then echo "ok   nothing beside or below gvpoold opens $disk"
     else echo "FAIL $disk can be opened beside gvpoold, or by nobody: ${said-}"; rc=1; fi

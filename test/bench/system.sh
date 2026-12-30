@@ -23,13 +23,16 @@ mkdir -p "$R/usr/local/etc"
 tar -C "$R/root" --no-same-owner -xzf "$GVP_BUILD/dist/gvpool-backend.tar.gz"
 chroot "$R" sh /root/gvpool-backend/install.sh
 rm -rf "$R/root/gvpool-backend"
+# emulated, the browser takes minutes, as in the other tests here
+mkdir -p "$R/etc/systemd/system/gvpool.service.d"
+printf '[Service]\nExecStart=\nExecStart=/usr/lib/gvpool/gvpool-start --start-timeout 900\n' > "$R/etc/systemd/system/gvpool.service.d/emulated.conf"
 cat > "$R/usr/local/bin/gvp-look" <<'L'
 #!/bin/sh
 # says what holds, on the console
 say() { echo "@@ $*"; }
 check() { n=$1; shift; if "$@" > /tmp/said 2>&1; then say "ok   $n"; else say "FAIL $n: $(head -c 300 /tmp/said | tr '\n' ' ')"; fi; }
 i=0; until [ -d /sys/fs/cgroup/system.slice/gvpool.service/session-1 ] || [ $i = 300 ]; do sleep 1; i=$((i + 1)); done
-i=0; until journalctl -u gvpool.service -o cat | grep -q "session 1 ready" || [ $i = 300 ]; do sleep 2; i=$((i + 1)); done
+i=0; until journalctl -u gvpool.service -o cat | grep -qE "session 1 ready|does not get ready" || [ $i = 500 ]; do sleep 2; i=$((i + 1)); done
 check "gvpoold and a session run" sh -c 'systemctl is-active gvpool.service && journalctl -u gvpool.service -o cat | grep "session 1 ready"'
 check "the system is a snapshot over the read-only disk" grep -q '^/dev/mapper/dmroot / ext4 rw' /proc/mounts
 check "swap" grep -q xvdc1 /proc/swaps
@@ -56,10 +59,10 @@ chroot "$R" systemctl enable gvp-look.service 2> /dev/null
 printf 'GVP_VOLATILE=1\n' > "$OUT/gvp.env"
 sed -n '/^if \[ -n "\$GVP_VOLATILE"/,$p' "$HERE/pre.sh" > "$OUT/pre.sh"
 sed -i '1i . /bench/gvp.env' "$OUT/pre.sh"
-echo 'n=0; until grep -q "@@ end" /var/log/xen/console/guest-gvp-backend.log 2> /dev/null || grep -rq "@@ end" "$BLOG" || [ $n = 700 ]; do sleep 2; n=$((n + 1)); done; [ $n != 700 ]' > "$OUT/test.sh"
+echo 'n=0; until grep -q "@@ end" /var/log/xen/console/guest-gvp-backend.log 2> /dev/null || grep -rq "@@ end" "$BLOG" || [ $n = 1000 ]; do sleep 2; n=$((n + 1)); done; [ $n != 1000 ]' > "$OUT/test.sh"
 export QEMU_EXTRA="-m 4400M ${QEMU_EXTRA:-}"
 "$QTB/test/xen-harness/run.sh" guest --no-qubes --kernel "$GVP_BUILD/vmlinuz" --disk "$GVP_BUILD/system.disk" \
     --cmdline "$(sed -n 's/^ *echo "\(root=[^"]*\) ".*/\1/p' "$TOP/build.sh")" --type pvh --mem 2000 --vcpus 2 --name gvp-backend \
-    --pre "$OUT/pre.sh" --test "$OUT/test.sh" --file "$OUT/gvp.env:/bench/gvp.env" --out "$OUT" --timeout 1800 --quiet > "$OUT/host.log" 2>&1 || true
+    --pre "$OUT/pre.sh" --test "$OUT/test.sh" --file "$OUT/gvp.env:/bench/gvp.env" --out "$OUT" --timeout 2400 --quiet > "$OUT/host.log" 2>&1 || true
 sed -n 's/^.*@@ //p' "$OUT/guest-console.log" | tr -d '\r'
 grep -q '@@ end' "$OUT/guest-console.log" && ! grep -q '@@ FAIL' "$OUT/guest-console.log"
