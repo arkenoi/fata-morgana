@@ -117,8 +117,8 @@ backend does. One that was taken over could report use after all, and get up to
 
 gvpoold is told nothing. It reads `MemTotal`, which follows the balloon, and
 starts a waiting session, or lifts a used one's `memory.high`, when there is
-room for it. Between the handout and that, a session that wants more is slowed
-down by the kernel and not killed.
+room for it beside what all the others may use. Between the handout and that,
+a session that wants more is slowed down by the kernel and not killed.
 
 ## When the tor qube goes away
 
