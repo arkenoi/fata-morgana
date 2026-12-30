@@ -8,8 +8,8 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: f843f5f9a53a2b6af8199b67c12a6e40e99f9abc
-  TOR: bc0aeed93cf9b4451d8a49171e4fce3663bbf7e3
+  GVPOOL: cf8d9024e1d20ed339484e0c48df65eb009f23a7
+  TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
   QUBES_REFS: >-
