@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
+  TOR: 4250a80d482eaddfce86c54cf7f6fd4f57a2d993
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: tor-image
