@@ -1,0 +1,28 @@
+# Sets the tor repository's toolchain up from nothing, twice.
+name: hardening-toolchain
+on:
+  push:
+    branches: [claude/project-thread-fa7pgb]
+    paths: [.github/workflows/hardening-toolchain.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/qubes-mirage-tor, ref: 40b4e6f49a7feba3f758f0efeb71f889caee1fff, path: tor }
+      - run: sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends build-essential pkg-config m4 bubblewrap wget
+      - working-directory: tor
+        run: |
+          export PKG_CONFIG_PATH=$HOME/.local/lib/pkgconfig PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          scripts/build-libseccomp.sh
+          sed -i 's/^set -euxo/set -euo/' scripts/bootstrap-toolchain.sh
+          time scripts/bootstrap-toolchain.sh
+          time scripts/bootstrap-toolchain.sh
+          . scripts/env.sh
+          opam install --no-depexts -y mirage-sleep mirage-mtime mtime domain-name duration
+          scripts/vendor-tcpip.sh > /dev/null; scripts/vendor-tls.sh > /dev/null
+          dune build ./unix/torcat.exe ./unix/regress/regress.exe
+          ./_build/default/unix/regress/regress.exe guards_kept
