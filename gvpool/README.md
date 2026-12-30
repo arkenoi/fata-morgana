@@ -146,7 +146,7 @@ these questions.
 * 256 MiB may be copied into one session. Its files are in its 1200 MiB of
   memory, downloads too, and most files cannot be compressed. They may take
   400 MiB (a third of the limit): a download that is larger fails, and the
-  browser goes on.
+  browser goes on. Without compression it can still be ended by that.
 * Names must be UTF-8, and symbolic links are not taken.
 * Everything is gone when the window is closed. A download that has not been
   sent is not asked about.
@@ -459,7 +459,7 @@ stand-in for tor on the same machine:
 | | |
 |---|---|
 | preparing a browser, in the background | 4.5 to 7 s, 5 s of CPU time |
-| first picture of a waiting browser after the handout | 9 ms |
+| first picture of a waiting browser after the handout | 23 to 65 ms |
 | page title after the first key of the address | 0.7 to 1.2 s |
 | answer to a resize | 4 to 20 ms |
 | memory of a waiting browser | about 80 MiB, 340 before it is compressed |
