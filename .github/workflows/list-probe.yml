@@ -1,0 +1,46 @@
+# For reading only, and not for main: prints the part of Tor Browser that keeps the list of short
+# onion names, from the release that the image has.
+name: list-probe
+on:
+  push:
+    branches: [claude/project-thread-nuo8w6]
+    paths: [.github/workflows/list-probe.yml]
+permissions:
+  contents: read
+jobs:
+  module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The browser
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^QTB_TB_VERSION=.*:-\([0-9.]*\)}$/\1/p' qtb/guest/rootfs/lib/common.sh)
+          f=tor-browser-linux-x86_64-$v.tar.xz
+          curl -fsSL --retry 3 -o ~/$f https://dist.torproject.org/torbrowser/$v/$f ||
+            curl -fsSL --retry 3 -o ~/$f https://archive.torproject.org/tor-package-archive/torbrowser/$v/$f
+          mkdir ~/tb && tar -C ~/tb -xf ~/$f
+          mkdir ~/gre ~/app
+          unzip -q -o ~/tb/tor-browser/Browser/omni.ja -d ~/gre || true
+          unzip -q -o ~/tb/tor-browser/Browser/browser/omni.ja -d ~/app || true
+      - name: The module
+        run: |
+          set -euo pipefail
+          m=moz-src/browser/components/onionservices/OnionAliasStore.sys.mjs
+          want=$(sed -n 's/^MODULE_SHA256 = "\([0-9a-f]*\)"$/\1/p' qtb/guest/rootfs/tools/onion_aliases.py)
+          f=$(ls ~/gre/$m ~/app/$m 2>/dev/null | head -n 1)
+          echo "$want  $f" | sha256sum -c
+          cat -n "$f"
+      - name: Who uses it
+        run: |
+          cd ~
+          grep -rn --include='*.mjs' --include='*.js' --include='*.xhtml' -E 'OnionAliasStore' gre app | grep -v 'OnionAliasStore.sys.mjs:' | cut -c1-260 || true
+          echo == what else is in its folder
+          ls -la ~/gre/moz-src/browser/components/onionservices/ ~/app/moz-src/browser/components/onionservices/ 2>/dev/null || true
+      - name: Settings that matter here
+        run: |
+          cd ~
+          grep -rhn -E '"(network\.http\.request\.max-attempts|network\.http\.connection-timeout|network\.http\.connection-retry-timeout|browser\.urlbar\.onionRewrites\.enabled|general\.config\.[a-z_.]*|network\.proxy\.socks_remote_dns|network\.http\.response\.timeout)"' gre app | cut -c1-240 | sort -u || true
+          echo == the request watcher
+          cat -n ~/gre/moz-src/browser/components/onionservices/TorRequestWatch.sys.mjs 2>/dev/null || cat -n ~/app/moz-src/browser/components/onionservices/TorRequestWatch.sys.mjs 2>/dev/null || find gre app -name 'TorRequestWatch*'
