@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: cc71c8463f92156aaa232d20e83ee53e85304251 # the tests and gvpoold
+  GVPOOL: 7f4c21616e037b9586c0f05e9fbd73ce12ba6cd6 # the tests and gvpoold
   BUILT: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # the bundles
   TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
   DEBIAN_FRONTEND: noninteractive
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [own, unpatched, release]
+        what: [own, own-2, own-3]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
@@ -75,6 +75,7 @@ jobs:
           (cd backend && sudo chown -R $USER $GVP_BUILD/cargo && CARGO_TARGET_DIR=$GVP_BUILD/cargo cargo build --locked --release --target x86_64-unknown-linux-musl)
           G=$HOME/g; mkdir $G; cp -r $GVP_BUILD/gvisor $G/
           case ${{ matrix.what }} in
+          own*) GVP_BUILD=$G ./build.sh gvisor ;;
           unpatched) mv backend/gvisor/fewer-calls.patch /tmp/; : > backend/gvisor/none.patch; GVP_BUILD=$G ./build.sh gvisor ;;
           release) GVP_BUILD=$G GVISOR=release ./build.sh gvisor ;;
           esac
