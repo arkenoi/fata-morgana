@@ -8,9 +8,9 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: d69d4ed37383ceff73e3367ebf39449d400f7cb0
+  GVPOOL: 345c41ceabe89cc8304765712149e2cd08918ab7
   KERNEL: 17904d86a2873a14a9e40c797cca2026c2962bd5 # what the kernel is made from
-  BUILT: c788056865485979e02db572cc2d5db0a75e2829
+  BUILT: a078206b2ed801c502100e5d088090def5c3aa47
   DEBIAN_FRONTEND: noninteractive
 jobs:
   kernel:
