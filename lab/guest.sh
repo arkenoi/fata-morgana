@@ -50,6 +50,10 @@ OTHER=$(nmcli -t -f UUID,TYPE c show | grep -v 802-11 | head -1 | cut -d: -f1)
 want "not to a connection that is no WiFi ($OTHER)" not rpc WifiConnect "$OTHER"
 for BAD in "" "Home net" "." "11111111-2222-3333-4444-55555555555." "--help" ; do want "not to '$BAD'" not rpc WifiConnect "$BAD" ; done
 
+: >signals ; timeout 5 sh /share/liteqube/2.Network/default.first/debian-core/etc/protect/template.core-net/usrlocal/bin/liteqube-wifi-monitor-state >/dev/null 2>&1 ; cat signals
+want "the monitor service names it, too" grep -q 'SignalWifi+AP-Home net' signals ; want "as connected" grep -q 'ST-100' signals
+nmcli c down uuid 11111111-2222-3333-4444-555555555555 >/dev/null ; sleep 2 ; : >signals ; rpc WifiMonitor ; want "not connected" grep -q 'ST-0' signals ; want "no other state" not grep -q 'ST-100' signals
+
 add() { printf '%s\n%s\n%s\n' "$1" "$2" "$3" | rpc WifiAdd ; }
 want "new network, WPA3, special password" add "$(hexname "$SPECIAL")" sae 'a\b c; d=#"$x '
 nmcli -t -f NAME,TYPE,STATE c show ; list
@@ -65,7 +69,7 @@ want "name with other characters" not add '41
 psk=x' open ''
 want "name with a line break, in its title" sh -c "! printf '%s\n%s\n\n' 410a5b785d0a42 open | sudo -u user /etc/qubes-rpc/liteqube.WifiAdd"
 journalctl -u NetworkManager --no-pager -o cat | grep -i 'keyfile.*\(warn\|error\|invalid\)' | tail
-rpc WifiSetState off ; sleep 2 ; want "WiFi off" [ "$(nmcli r wifi)" = disabled ]
+rpc WifiSetState off ; sleep 2 ; nmcli r ; want "WiFi off" [ "$(nmcli r wifi)" = disabled ]
 : >signals ; rpc WifiMonitor ; want "WifiMonitor says so" grep -q 'EN-0' signals ; want "no networks then" [ -z "$(rpc WifiList)" ]
 rpc WifiSetState on ; sleep 2 ; want "WiFi on" [ "$(nmcli r wifi)" = enabled ]
 echo "failures: $FAILS" ; exit "$FAILS"
