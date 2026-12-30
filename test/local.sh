@@ -95,9 +95,11 @@ until [ -S "$W/tor.sock" ]; do sleep 0.1; done
 chmod 666 "$W/tor.sock"
 if [ "${UNIT-}" = 1 ]; then
     unit=gvp-test-${W##*.}.service
+    # a stand-in for the tor qube is no other qube, but a program below gvpoold that needs a network
+    [ ${#control[@]} = 0 ] && [ "$MODE" != restart ] && network='' || network='PrivateNetwork|RestrictAddressFamilies|'
     # What is different: the directory for all it does, which the tests look into, and what starts and ends the qube.
     {
-        sed -E '/^(ExecCondition|ExecStart|ExecStartPost|ExecStopPost|RuntimeDirectory|RuntimeDirectoryMode|Restart|RestartSec)=/d; /^\[Install\]/,$d' "$TOP/backend/qubes/gvpool.service"
+        sed -E "/^(${network}ExecCondition|ExecStart|ExecStartPost|ExecStopPost|RuntimeDirectory|RuntimeDirectoryMode|Restart|RestartSec)=/d; /^\\[Install\\]/,\$d" "$TOP/backend/qubes/gvpool.service"
         printf 'RuntimeDirectory=%s\nRuntimeDirectoryMode=0711\nStandardOutput=append:%s\nStandardError=inherit\nReadWritePaths=%s %s\n' "${W#/run/}/run" "$W/log" "$W/grants" "${SESSION_LOG-}"
         printf 'Environment=MUXD_VERBOSE=1\nExecStart='
         printf '"%s" ' "${gvpoold[@]}"
