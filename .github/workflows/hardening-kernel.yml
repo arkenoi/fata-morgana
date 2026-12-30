@@ -8,7 +8,8 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 17904d86a2873a14a9e40c797cca2026c2962bd5
+  GVPOOL: 40d50fc46a4a43067c924c6b23717bbc3848b8b6
+  KERNEL: 17904d86a2873a14a9e40c797cca2026c2962bd5 # what the kernel is made from
   BUILT: 4479c2bd862533b63889fba25164dfaa61d543d2
   DEBIAN_FRONTEND: noninteractive
 jobs:
@@ -16,18 +17,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - id: have
+        uses: actions/cache/restore@v4
+        with: { path: ~/out/own, key: 'own-kernel-${{ env.KERNEL }}', lookup-only: true }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
         with: { path: fata-morgana }
-      - uses: actions/checkout@v4
-        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
-      - uses: actions/cache/restore@v4
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.KERNEL }}', path: gvpool }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
-      - run: |
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: |
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends clang lld llvm flex bison bc lz4 libelf-dev libssl-dev musl-tools
           rustup target add x86_64-unknown-linux-musl
           clang --version | head -1
-      - name: Build
+      - if: steps.have.outputs.cache-hit != 'true'
+        name: Build
         working-directory: gvpool
         run: |
           mkdir -p ~/gvp-build
@@ -37,8 +46,9 @@ jobs:
           time ./build.sh kernel
           ls -l ~/gvp-build/vmlinuz; grep -c '=y' ~/gvp-build/kernel/.config
           mkdir -p ~/out/own; cp ~/gvp-build/vmlinuz ~/gvp-build/kernel/.config ~/out/own/
-      - uses: actions/cache/save@v4
-        with: { path: ~/out/own, key: 'own-kernel-${{ env.GVPOOL }}' }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: ~/out/own, key: 'own-kernel-${{ env.KERNEL }}' }
   start:
     needs: kernel
     runs-on: ubuntu-24.04
@@ -53,7 +63,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
       - uses: actions/cache/restore@v4
-        with: { path: ~/out/own, key: 'own-kernel-${{ env.GVPOOL }}', fail-on-cache-miss: true }
+        with: { path: ~/out/own, key: 'own-kernel-${{ env.KERNEL }}', fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
         with: { path: ~/out/gvp, key: 'gvp-${{ env.BUILT }}', fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
