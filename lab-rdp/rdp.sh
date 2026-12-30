@@ -44,6 +44,6 @@ printf 'Port 2222\nUsePAM no\nStrictModes no\nHostKey /srv/ssh/key\n' >/srv/sshd
 HOME=/srv/good DISPLAY=:8 freerdp-shadow-cli3 /bind-address:127.0.0.2 /port:3390 /sam-file:/tmp/sam /sec:nla >/tmp/shadow.log 2>&1 & sleep 4
 rm -f $KNOWN ; remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390
 want "asks about both and connects" connected ; cat $KNOWN ; want "two questions" test "$(grep -c 'First connection' /tmp/zenity)" = 2
-sleep 1 ; want "no tunnel is left" sh -c '! pgrep -u user -x ssh'
+sleep 1 ; ps -u user -o pid,stat,args | tee -a /tmp/out ; want "no tunnel is left" sh -c '! ps -u user -o stat=,comm= | grep -v ^Z | grep -q "ssh$"'  # Z: ended, but this container has no init that collects them
 remote rdp-ssh remote@localhost:2222 remote@127.0.0.2:3390 ; want "the second time without a question" sh -c 'grep -q "client: 124" /tmp/messages && ! test -s /tmp/zenity'
 echo "failures: $FAILS" ; [ $FAILS = 0 ]
