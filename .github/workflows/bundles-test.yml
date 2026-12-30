@@ -2,13 +2,13 @@
 # and both unikernels on emulated Xen.
 name: bundles-test
 on:
+  workflow_dispatch:
   push:
     branches: [claude/project-thread-4fa2tb]
     paths: [.github/workflows/bundles-test.yml]
 permissions:
   contents: read
 env:
-  GVPOOL: 0b663ce2baee6a2b24e7d73b61b584374099110e
   TOR: 250ca75207669a2d38bf78dc0fc105159481bd88
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
@@ -81,8 +81,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
-      - uses: actions/checkout@v4
-        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
       - uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
@@ -120,7 +118,7 @@ jobs:
         if: matrix.what != 'xen-tor'
         run: |
           mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
-          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+          sudo --preserve-env=$KEEP env PATH="$PATH" fata-morgana/gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
       - name: Installers and manager
         if: matrix.what == 'local'
         run: |
@@ -131,13 +129,13 @@ jobs:
           pip install -q --break-system-packages --target ~/py setuptools
           (cd ~/admin-client && PYTHONPATH=$HOME/py python3 setup.py -q egg_info)
           export PYTHONPATH=$HOME/py:$HOME/admin-client:$HOME/qrexec
-          cd gvpool; rc=0
+          cd fata-morgana/gvpool; rc=0
           sudo --preserve-env=$KEEP python3 test/install.py || rc=1
           python3 test/manager.py || rc=1
           exit $rc
       - name: Test
         if: success() || failure()
-        working-directory: gvpool
+        working-directory: fata-morgana/gvpool
         run: |
           s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
           rc=0

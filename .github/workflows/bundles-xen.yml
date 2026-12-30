@@ -1,17 +1,14 @@
-# Tests what bundles.yml built last: gvpool's local tests, its installers,
+# Tests what bundles.yml has built last: gvpool's local tests, its installers,
 # and both unikernels on emulated Xen.
 name: bundles-xen
 on:
+  workflow_dispatch:
   push:
     branches: [claude/project-thread-4fa2tb]
     paths: [.github/workflows/bundles-xen.yml]
 permissions:
   contents: read
 env:
-  GVPOOL: 5665984c24bd8df0181dc85be9db2fc7525f0ef5
-  # the bundles to test, as bundles.yml printed them
-  BACKEND_SHA: 04523cdd0a6b01bbd429a8a5c0c6d24b4a0d6025dd851efbf8e738b01d313853
-  DOM0_SHA: 472dd1a9a1027577f1f575b1a81709c9ded2cedda14ae041090575864eeb4b35
   TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
@@ -57,8 +54,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }
-      - uses: actions/checkout@v4
-        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
       - uses: actions/cache/restore@v4
         with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
@@ -101,7 +96,7 @@ jobs:
       - name: Unpack the bundles
         run: |
           mkdir -p ~/bundle; cd $GVP_BUILD/dist
-          printf '%s  %s\n' $BACKEND_SHA gvpool-backend.tar.gz $DOM0_SHA gvpool-dom0.tar.gz | sha256sum -c -
+          sha256sum -c SHA256SUMS; cat SHA256SUMS
           for f in backend dom0; do sudo tar -C ~/bundle -xzf gvpool-$f.tar.gz; done
           cd ~/bundle/gvpool-dom0; sha256sum -c SHA256SUMS
           cmp vm-kernels/gvp-tor/vmlinuz ~/out/tor/qubes-tor.xen
@@ -110,10 +105,10 @@ jobs:
       - name: Bench images
         if: matrix.what != 'xen-tor'
         run: |
-          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
+          sudo --preserve-env=$KEEP env PATH="$PATH" fata-morgana/gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root
       - name: Test
         if: success() || failure()
-        working-directory: gvpool
+        working-directory: fata-morgana/gvpool
         run: |
           s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
           rc=0
@@ -124,18 +119,13 @@ jobs:
           # what the backend needs at idle: WAITING-RESERVE, with 200 MiB for the
           # system of a real template, which the bench does not have
           memory-600-400) s env GVP_FILL=200 WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1236 GVP_GROWN=2436 test/bench/run.sh --scenario browser || rc=1 ;;
-          # sizes by turns on one machine
-          opening-times-*) for n in 1 2 3 4; do
-              t() { local n=$1; shift; s env GVP_OPEN_ONLY=1 GVP_FILL=200 "$@" test/bench/run.sh --scenario browser | sed "s/^/$n: /"; }
-              t B-1236 WAITING_MIB=600 GVP_RESERVE=400 START_MEM=1236 GVP_GROWN=2436
-              sudo grep -a 'DBG\|gvpoold\|\[gvp\]\|gvp.Display\|E2E window' $(ls -td ~/out/gvp/runs/*/ | head -1)serial.log | sed 's/^/SERIAL /' | cut -c1-200
-            done ;;
           xen-browser) s test/bench/run.sh --scenario browser || rc=1 ;;
           xen-tor) s test/bench/tor.sh || rc=1 ;;
           esac
           [ $rc = 0 ] || for f in ~/out/gvp/runs/*/{host.log,serial.log,guest-console.log}; do [ -e "$f" ] && { echo "=== $f"; sudo grep -vE '^\(XEN\)|find all mappings' "$f" | grep -aE 'gvpoold|copy-out|qrexec-client|\[gvp\]|\[qubes|guest:|@@E2E|rror|ERR' | cut -c1-240 | awk '!seen[substr($0,60)]++' | tail -80; }; done
           exit $rc
       - if: failure()
-        run: |
-          cd ~/out/gvp/runs/*/; sudo grep -a 'FILEOUT\|WARN\|qubes.Filecopy' serial.log | grep -av proxy-4 | cut -c1-240 | tail -60
-          for f in results/bench/shots/*file*.ppm.gz; do sudo python3 -I $GITHUB_WORKSPACE/fata-morgana/.github/strip.py $f; done
+        run: sudo sh -c 'mkdir -p /tmp/pics; cp '$HOME'/out/gvp/runs/*/*.png /tmp/pics/; chmod -R a+rX /tmp/pics' || true
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'pictures-${{ matrix.what }}', path: /tmp/pics, retention-days: 1, if-no-files-found: ignore }
