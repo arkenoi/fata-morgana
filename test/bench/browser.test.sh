@@ -13,10 +13,13 @@ open_site() {
 
 get_ready
 memory_now waiting
-if [ -n "${GVP_GROWN:-}" ]; then set_mib "$GVP_GROWN" & fi
+if [ -n "${GVP_GROWN:-}" ]; then { sleep "${GVP_GROW_AFTER:-0}"; set_mib "$GVP_GROWN"; } & fi
 hand_out gvp-proxy-1; check window-1 $?
 memory_now opened
-if [ -n "${GVP_OPEN_ONLY:-}" ]; then summary; return; fi
+if [ -n "${GVP_OPEN_ONLY:-}" ]; then
+    for q in "$BACKEND" gvp-proxy-1; do sed "s/^/log $q: /" "$(console "$q")" | tail -40; done > "$BLOG/open.txt"
+    summary; return
+fi
 w1=$window
 [ -n "$w1" ] || { xl dmesg | tail -20; return 1; }
 sleep 5

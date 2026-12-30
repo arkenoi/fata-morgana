@@ -2,7 +2,8 @@
 # Shows sandboxed browsers through proxy qubes, on emulated Xen.
 #   run.sh [--scenario pattern|browser|browser2] [--out DIR]     needs mk-image.sh first
 # To see what it does with less memory, for --scenario browser: START_MEM and
-# WAITING_MIB, GVP_GROWN (size once a window is open), GVP_RESERVE (gvpoold's
+# WAITING_MIB, GVP_GROWN (size once a window is open,
+# GVP_GROW_AFTER seconds later), GVP_RESERVE (gvpoold's
 # --reserve-mib) and GVP_FILL (MiB taken, as by the system of a real template).
 # GVP_OPEN_ONLY=1 ends it when the window is there, to compare how long that takes.
 set -euo pipefail
@@ -12,11 +13,11 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --scenario) SCENARIO="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
-        *) sed -n '2,7s/^# //p' "$0"; exit 2 ;;
+        *) sed -n '2,8s/^# //p' "$0"; exit 2 ;;
     esac
 done
 : "${GVP_SCREEN:=1920x1080}" "${GVP_MEM:=4000}" "${GVP_PROXY_MEM:=64}" "${GVP_READY:=1500}"
-IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-700} SESSIONS=${GVP_GROWN:+3}
+IMAGE=backend.erofs TEST=browser.test.sh SESSION_MIB=1200 WAITING_MIB=${WAITING_MIB:-600} SESSIONS=${GVP_GROWN:+3}
 if [ "$SCENARIO" = pattern ]; then
     IMAGE=pattern.erofs TEST=pattern.test.sh SESSION_MIB=500 WAITING_MIB=300 SESSIONS=2 GVP_MEM=1800 START_MEM=1100
     : "${GVP_WAIT:=600}"
@@ -28,7 +29,7 @@ done
 LAYERS="$QTB_BUILD/benchgui/img"
 mkdir -p "$OUT"
 printf '%s=%q\n' GVP_SCREEN "$GVP_SCREEN" GVP_PROXY_MEM "$GVP_PROXY_MEM" GVP_READY "$GVP_READY" GVP_WAIT "$GVP_WAIT" \
-    GVP_GROWN "${GVP_GROWN:-}" GVP_OPEN_ONLY "${GVP_OPEN_ONLY:-}" GVP_SCENARIO "$SCENARIO" > "$OUT/gvp.env"
+    GVP_GROWN "${GVP_GROWN:-}" GVP_OPEN_ONLY "${GVP_OPEN_ONLY:-}" GVP_GROW_AFTER "${GVP_GROW_AFTER:-0}" GVP_SCENARIO "$SCENARIO" > "$OUT/gvp.env"
 export QEMU_EXTRA="-m $(( GVP_MEM + 2200 ))M ${QEMU_EXTRA:-}"
 rc=0
 "$QTB/test/xen-harness/run.sh" guest --kernel "$BACKEND_KERNEL" --disk "$GVP_BUILD/$IMAGE" \
@@ -47,7 +48,7 @@ rc=0
 for f in "$OUT"/results/bench/shots/*.ppm.gz; do
     [ -e "$f" ] && python3 -I "$QTB/test/e2e/tools/shot-check.py" png "$f" "$OUT/$(basename "$f" .ppm.gz).png"
 done
-cat "$OUT/results/bench/memory.txt" 2> /dev/null || true
+cat "$OUT"/results/bench/{memory,open}.txt 2> /dev/null || true
 cat "$OUT/results/bench/e2e-results.txt" 2>/dev/null || { echo "no results; see $OUT/host.log" >&2; rc=1; }
 echo "exit $rc; logs in $OUT"
 exit $rc
