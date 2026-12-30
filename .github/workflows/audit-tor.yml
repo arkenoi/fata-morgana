@@ -9,7 +9,7 @@ permissions:
   contents: read
 env:
   GVPOOL: 0b663ce
-  TOR: 88e8bec0182f7bed008a50f24fb63f3b86b43efa
+  TOR: 75f896c497b67b0bfc30e93e9bc3d63b2c296ed1
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: audit-tor-${{ github.sha }}
