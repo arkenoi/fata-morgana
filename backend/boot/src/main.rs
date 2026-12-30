@@ -60,7 +60,7 @@ fn start() -> io::Result<()> {
     symlink(format!("../{node}"), "/dev/mapper/dmroot")?;
 
     fs::create_dir_all("/root")?;
-    mount(&format!("/dev/{node}"), "/root", "ext4", libc::MS_RDONLY)?;
+    mount("/dev/mapper/dmroot", "/root", "ext4", libc::MS_RDONLY)?;
     if !read_only {
         mount("tmpfs", "/root/run", "tmpfs", libc::MS_NOSUID | libc::MS_NODEV)?;
         fs::set_permissions("/root/run", fs::Permissions::from_mode(0o755))?;
