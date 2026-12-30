@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: 09a7eda1e8ad148afa807f2ff087512d29ce12f0
+  GVPOOL: b99d15b42f7529ebdc7efdda1558fd254b39f2ef
   # the bundles to test, as bundles.yml printed them
-  BACKEND_SHA: 63c3a132c2cfe93db93b04b617cb7dd7c75c9fbd55891c7472c2e82286b7ef21
-  DOM0_SHA: 18d74015f08bcb1bd2d3b4ed1e3c2f9fc751576f77eb08bbbaf1365a96a2c735
+  BACKEND_SHA: 44bd038fd427f82ceedfe17c24d581e35092ecefbdac10d85983b3cd5e376211
+  DOM0_SHA: cc6f6cd9b49e48d10235b96c5b5a36efc9fa61de70e9fff14d23ca3325028320
   TOR: 4e003591db418190c9b8d86feadbae3999d46436
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
