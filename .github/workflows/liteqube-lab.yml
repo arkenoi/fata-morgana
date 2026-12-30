@@ -13,6 +13,10 @@ jobs:
   vm:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [stock, restricted]
     steps:
       - uses: actions/checkout@v4
-      - run: bash lab/host.sh
+      - run: bash lab/host.sh ${{ matrix.what }}

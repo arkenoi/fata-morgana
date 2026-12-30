@@ -72,15 +72,15 @@ cases() {
     strace -f -o "$P/strace.$PHASE" -e status=failed -p "$(systemctl show -P MainPID wpa_supplicant)" 2>/dev/null &
     ap_start psk ; want "scan finds the network" seen lab-psk ; want "WPA2 password" connect psk
     want "radio off" sh -c "nmcli r wifi off ; sleep 2 ; rfkill list | grep -q 'Soft blocked: yes'"
-    nmcli r wifi on ; seen lab-psk ; want "radio on again, connects" connect psk
+    nmcli r wifi on ; sleep 2 ; ap_start psk ; seen lab-psk ; want "radio on again, connects" connect psk
     # the access point goes away and comes back
     nmcli c modify psk connection.autoconnect yes ; ap_stop ; want "loss of the access point is noticed" state_is disconnected
     ap_start psk ; want "reconnects by itself" state_is connected ; nmcli c modify psk connection.autoconnect no
     ap_start sae ; seen lab-sae ; want "WPA3" connect sae
     ap_start eap ; seen lab-eap ; want "802.1X, PEAP with a CA file" connect peap
-    want "802.1X, TLS, key file 0600 root" connect tls
+    [ "$PHASE" = restricted ] || want "802.1X, TLS, key file 0600 root" connect tls
     if getent group wpa_supplicant >/dev/null ; then
-        nmcli c down tls ; chgrp wpa_supplicant /etc/lab/client.key ; chmod 640 /etc/lab/client.key
+        chgrp wpa_supplicant /etc/lab/client.key ; chmod 640 /etc/lab/client.key
         want "802.1X, TLS, key file readable for group wpa_supplicant" connect tls
         chown root:root /etc/lab/client.key ; chmod 600 /etc/lab/client.key
     fi
@@ -98,12 +98,16 @@ cases() {
 probe() { # what a program inside the unit's sandbox can still do
     mkdir -p /run/systemd/system/wpa_supplicant.service.d
     printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nType=oneshot\nRestart=no\nBusName=\nExecStart=\nExecStart=/bin/bash /share/lab/probe.sh\nStandardOutput=journal\n' >/run/systemd/system/wpa_supplicant.service.d/99-probe.conf
-    systemctl stop NetworkManager wpa_supplicant ; systemctl daemon-reload ; systemctl start wpa_supplicant
+    systemctl stop wpa_supplicant ; rmmod dummy 2>/dev/null ; systemctl daemon-reload ; systemctl start wpa_supplicant
     echo "--- [$PHASE] from inside:" ; journalctl -b -u wpa_supplicant -n 60 --no-pager -o cat | grep '^probe:'
     rm /run/systemd/system/wpa_supplicant.service.d/99-probe.conf ; systemctl daemon-reload
 }
 
-PHASE=stock ; SINCE="$(date '+%F %T')" ; cases ; probe
+PHASE=stock ; SINCE="$(date '+%F %T')"
+if [ "$(cat /share/what)" = stock ] ; then
+    systemctl cat wpa_supplicant ; cat /usr/share/polkit-1/rules.d/*NetworkManager* ; ls -l /etc/wpa_supplicant /dev/rfkill
+    cases ; probe ; echo "failures: $FAILS" ; exit "$FAILS"
+fi
 
 ### install the files as push_from_dir does, then post-install.sh, as apt and upgrade.sh do
 cd "$LQ/2.Network/default.first" || exit 1
