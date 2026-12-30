@@ -28,6 +28,9 @@
 #   --preload N        proxy qubes that Qubes keeps started in advance [1]
 #   --session-mib M    memory limit of one browser, MiB [1200]
 #   --proxy-mib M      memory of one proxy qube [64; more than 1920x1080: 128]
+#   --small-kernel     start the backend with the kernel in this bundle instead of
+#                      dom0's: a small part of it, with stricter checks. It is as
+#                      new as the bundle; leave the option out to go back
 #   --older            go back to a release older than the installed one
 #   --yes              close browsers that are open without asking
 #
@@ -38,11 +41,12 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
-YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0 KEEP_GUARDS=0 OLDER=0 OPTIONS=()
+YES=0 TEMPLATE='' TORVM='' TOR_NET='' OWN_TOR=0 TOR_MODES=0 GUARD='' SESSIONS=3 WAITING=1 PRELOAD=1 SESSION_MIB=1200 PROXY_MIB='' TOR_CONTROL=0 KEEP_GUARDS=0 OLDER=0 SMALL=0 OPTIONS=()
 while [ $# -gt 0 ]; do
     case $1 in
         --yes) YES=1; shift; continue ;;
         --older) OLDER=1; shift; continue ;;
+        --small-kernel) SMALL=1 OPTIONS+=("$1"); shift; continue ;;
         --keep-guards) KEEP_GUARDS=1 OPTIONS+=("$1"); shift; continue ;;
         --tor-control) TOR_CONTROL=1 OPTIONS+=("$1"); shift; continue ;;
         --template) TEMPLATE=${2-} ;;
@@ -96,6 +100,7 @@ if [ -n "$MAKE_TOR" ]; then
     TOR_CONTROL=1
     [ -e "$HERE/vm-kernels/gvp-tor/vmlinuz" ] || die "this bundle was built without TOR_KERNEL and has no tor unikernel"
 fi
+if [ "$SMALL" = 1 ] && [ ! -e "$HERE/vm-kernels/$OWN_KERNEL/vmlinuz" ]; then die "this bundle was built without a kernel for the backend"; fi
 if [ "$KEEP_GUARDS" = 1 ] && [ "$TORVM" != "$SHARED" ]; then die "--keep-guards is for a $SHARED that this script has not made"; fi
 if [ -n "$GUARD" ]; then
     [ -n "$MAKE_TOR" ] || die "--tor-guard goes with --shared-tor and --own-tor"
@@ -209,6 +214,11 @@ put "$HERE/vm-kernels/gvp-proxy/vmlinuz" "$KERNELS/gvp-proxy/vmlinuz" 0644
 if [ -n "$MAKE_TOR" ]; then
     put "$HERE/vm-kernels/gvp-tor/vmlinuz" "$KERNELS/gvp-tor/vmlinuz" 0644
 fi
+if [ "$SMALL" = 1 ]; then
+    for f in vmlinuz version default-kernelopts-common.txt default-kernelopts-nopci.txt; do
+        put "$HERE/vm-kernels/$OWN_KERNEL/$f" "$KERNELS/$OWN_KERNEL/$f" 0644
+    done
+fi
 if [ "$OWN_TOR" = 1 ]; then
     TARGET=@dispvm:$TOR AGAIN=''
 else
@@ -237,6 +247,8 @@ set_pref "$BACKEND" audiovm ''
 set_pref "$BACKEND" memory "$MEMORY"
 set_pref "$BACKEND" maxmem "$MAXMEM"
 set_pref "$BACKEND" vcpus 4
+if [ "$SMALL" = 1 ]; then set_pref "$BACKEND" kernel "$OWN_KERNEL"
+elif [ "$(qvm-prefs "$BACKEND" kernel)" = "$OWN_KERNEL" ]; then run qvm-prefs --default "$BACKEND" kernel; fi
 set_pref "$BACKEND" include_in_backups False
 set_feature "$BACKEND" gui ''
 set_feature "$BACKEND" internal 1

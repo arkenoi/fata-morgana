@@ -164,6 +164,9 @@ class Qubesd:
                 raise Fault("has disposables: " + dest)
             vm["props"][arg] = text
             return ""
+        if method == "admin.vm.property.Reset":
+            vm["props"].pop(arg, None)
+            return ""
         if method in ("admin.vm.feature.Get", "admin.vm.feature.CheckWithTemplate"):
             if arg not in vm["features"]:
                 raise Fault("feature not set: " + arg)

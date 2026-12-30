@@ -219,6 +219,14 @@ replaces the fixed proxy qubes `gvp-proxy-1`... of the first version.
 `uninstall.sh` removes everything but the template, and leaves `core-tor-u` alone if it was there before or other
 qubes are connected to it.
 
+`--small-kernel` starts the backend with a kernel of its own instead of dom0's.
+It has no modules, no network devices, and only the drivers and interfaces
+that the backend uses (`kernel/config`); it is built with clang's check of
+calls through pointers, and a mistake that it notices ends the qube. The first
+program in it finds the disks as Qubes' own does (`backend/boot`). Its updates
+come with new bundles only, not with dom0's, so use it only if you build those
+in time. It has run on emulated Xen, never on real Qubes.
+
 At its end the installer names what is older in dom0 than it should be: Xen, the
 GUI daemon, the backend's kernel. Update those first.
 

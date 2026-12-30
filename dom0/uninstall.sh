@@ -29,4 +29,5 @@ for k in gvp-proxy gvp-tor; do
         run sudo rmdir "$KERNELS/$k"
     fi
 done
+if [ -e "$KERNELS/$OWN_KERNEL" ]; then run sudo rm -rf "${KERNELS:?}/$OWN_KERNEL"; fi
 echo "Removed."

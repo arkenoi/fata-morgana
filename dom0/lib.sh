@@ -6,6 +6,7 @@ GUI=fata-morgana                    # disposable template: the one the user sees
 TAG=gvp-proxy                       # its disposables have it from there
 TOR=gvp-tor                         # disposable template of --own-tor
 SHARED=core-tor-u                   # the one tor qube for all, made only if there is none
+OWN_KERNEL=gvp-backend              # of --small-kernel
 MARK=gvpool-managed                 # feature of the qubes made here
 GUARDS=gvpool-guards                # feature of a tor qube whose guards gvpool-manager keeps
 FILE_MARK=gvpool-managed-file       # in every file written here
@@ -72,6 +73,7 @@ old_versions() {
         ! below "$have" "$NEEDED_GUI" || echo "qubes-gui-daemon is $have: update dom0 to $NEEDED_GUI or later"
     else echo "the version of qubes-gui-daemon could not be read; it should be $NEEDED_GUI or later"; fi
     have=$(qvm-prefs "$BACKEND" kernel)
+    if [ "$have" = "$OWN_KERNEL" ]; then have=$(cat "$KERNELS/$OWN_KERNEL/version"); fi
     if [[ $have =~ ^[0-9]+\.[0-9] ]]; then
         ! below "${have%%-*}" "$NEEDED_KERNEL" || echo "the kernel of $BACKEND is $have: update dom0's kernel-qubes-vm to $NEEDED_KERNEL or later, and make that the default kernel of the qubes"
     else echo "$BACKEND starts a kernel that is not from dom0 (${have:-its own}); it should be $NEEDED_KERNEL or later"; fi

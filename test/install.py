@@ -289,6 +289,25 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(set(self.q.vms), before | {"fw-net"})
         self.assertEqual(self.files(), [])
 
+    def test_small_kernel(self):
+        kernels = self.root / "var/lib/qubes/vm-kernels/gvp-backend"
+        self.assertIn("without a kernel", self.script("install.sh", *ARGS, "--small-kernel", fails=True))
+        own = self.bundle / "vm-kernels/gvp-backend"
+        own.mkdir()
+        for name, text in ("vmlinuz", "small"), ("version", "6.18.71\n"), ("default-kernelopts-common.txt", "a b \n"), ("default-kernelopts-nopci.txt", "\n"):
+            (own / name).write_text(text)
+        subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=self.bundle, check=True)
+        self.assertNotIn("NOT SAFE", self.script("install.sh", *ARGS, "--small-kernel"))
+        self.assertEqual(self.value("gvp-backend", "kernel"), "gvp-backend")
+        self.assertEqual((kernels / "default-kernelopts-common.txt").read_text(), "a b \n")
+        (own / "version").write_text("6.18.1\n")
+        subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=self.bundle, check=True)
+        self.assertIn("the kernel of gvp-backend is 6.18.1", self.script("install.sh", *ARGS, "--small-kernel"))
+        self.script("install.sh", *ARGS)
+        self.assertTrue(self.q.property("gvp-backend", "kernel")[0])        # Qubes' default again
+        self.script("uninstall.sh")
+        self.assertEqual(self.files(), [])
+
     def release(self, number, browser="16.0.5", urgent=0, sign=None):
         """puts a release into the directory `dist` of the build qube"""
         t = pathlib.Path(self.tmp.name)
