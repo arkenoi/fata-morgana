@@ -1,0 +1,95 @@
+# Starts the real browser again and again in three builds of gVisor.
+name: hardening-gvisor
+on:
+  push:
+    branches: [claude/project-thread-fa7pgb]
+    paths: [.github/workflows/hardening-gvisor.yml]
+permissions:
+  contents: read
+env:
+  GVPOOL: cc71c8463f92156aaa232d20e83ee53e85304251 # the tests and gvpoold
+  BUILT: 0f2d096da8af0fff59e08c7d4799769e87ad34bd # the bundles
+  TOR: 5e9b7078235bf9b34a003bef6e150e8de4f2fcf3
+  DEBIAN_FRONTEND: noninteractive
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [own, unpatched, release]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/gvpool, ref: '${{ env.GVPOOL }}', path: gvpool }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/tor, key: 'audit-tor-image-${{ env.TOR }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: 'gvp-${{ env.BUILT }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/bench, key: "bench-${{ hashFiles('fata-morgana/qtb/test/**') }}-2", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/kernel, key: backend-kernel-2, fail-on-cache-miss: true }
+      - name: Prepare
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xen-utils-4.17 xen-hypervisor-4.17-amd64 \
+            busybox-static musl-tools xvfb xdotool x11-utils x11-xserver-utils x11-xkb-utils erofs-utils xclip libglib2.0-0t64 libpixman-1-0
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }; sudo chmod a+r /boot/xen-4.17*
+          rustup target add x86_64-unknown-linux-musl
+          # newer sources than the cached tools would be built again
+          find fata-morgana -exec touch -h -d 2020-01-01 {} +
+          cat ~/out/gvp/dist/SHA256SUMS
+          cat >> $GITHUB_ENV <<V
+          QTB=$PWD/fata-morgana/qtb
+          QTB_BUILD=$HOME/out/bench/qtb
+          HARNESS=$HOME/out/bench/harness
+          GVP_BUILD=$HOME/out/gvp
+          BACKEND_KERNEL=$HOME/out/kernel/vmlinux
+          QEMU_BIN=$HOME/out/bench/harness/qemu/bin/qemu-system-x86_64
+          QTB_IMAGE=$HOME/out/qtb/qtb-root.img
+          TOR_KERNEL=$HOME/out/tor/qubes-tor.xen
+          TOR_MUXD=$HOME/out/tor/muxd.exe
+          KEEP=QTB,QTB_BUILD,HARNESS,GVP_BUILD,BACKEND_KERNEL,QEMU_BIN,QTB_IMAGE,TOR_KERNEL,TOR_MUXD,HOME,PATH,RUSTUP_HOME,CARGO_HOME,UNIT,SESSION_LOG,SHOTS,PYTHONPATH
+          SHOTS=$HOME/shots
+          V
+          mkdir -p ~/shots
+      - name: What Ubuntu's runners forbid
+        run: |
+          chmod o+x ~ ~/out ~/out/gvp ~/out/tor ~/out/qtb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Bench images
+        if: matrix.what != 'xen-tor'
+        run: |
+          mkdir -p ~/bundle; sudo tar -C ~/bundle -xzf $GVP_BUILD/dist/gvpool-backend.tar.gz
+          sudo --preserve-env=$KEEP env PATH="$PATH" gvpool/test/bench/mk-image.sh ~/bundle/gvpool-backend/lib/root.erofs
+      - name: Other builds
+        working-directory: gvpool
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          (cd backend && sudo chown -R $USER $GVP_BUILD/cargo && CARGO_TARGET_DIR=$GVP_BUILD/cargo cargo build --locked --release --target x86_64-unknown-linux-musl)
+          G=$HOME/g; mkdir $G; cp -r $GVP_BUILD/gvisor $G/
+          case ${{ matrix.what }} in
+          unpatched) mv backend/gvisor/fewer-calls.patch /tmp/; : > backend/gvisor/none.patch; GVP_BUILD=$G ./build.sh gvisor ;;
+          release) GVP_BUILD=$G GVISOR=release ./build.sh gvisor ;;
+          esac
+          chmod -R o+rX $G; echo "RUNSC_DIR=$G/gvisor" >> $GITHUB_ENV; $G/gvisor/runsc --version
+      - name: Test
+        working-directory: gvpool
+        run: |
+          export SESSION_LOG=/var/slog KEEP=$KEEP,RUNSC_DIR
+          s() { sudo --preserve-env=$KEEP env PATH="$PATH" "$@"; }
+          rc=0
+          for i in 1 2 3 4; do for t in control everyday 'restart plain'; do
+            echo "== $i $t"; sudo mkdir -p /var/slog
+            s test/local.sh $t > /tmp/out 2>&1 || { rc=1; echo "FAILED: $t"; }
+            grep -vE '^ok|muxd|tor call|refused|asks for tor' /tmp/out | cut -c1-250
+            if grep -qE 'ended|relay [0-9]+:|ALARM' /tmp/out; then sudo sh -c 'for f in /var/slog/*; do echo "--- $f"; grep -vE "xkbcomp|keysym" "$f" | cut -c1-300 | (head -60; echo ...; tail -60); done'; fi
+            sudo find /var/slog -type f -delete
+          done; done
+          exit $rc
