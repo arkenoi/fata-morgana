@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   GVPOOL: 0b663ce
-  TOR: bc0aeed93cf9b4451d8a49171e4fce3663bbf7e3
+  TOR: c6cc0d33f3fcdfd9d11377b12a80dab9adead32a
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: tor-image
