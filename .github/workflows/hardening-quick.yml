@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  GVPOOL: d4243402fea83c1205a5ccdb978bd92c05296cce
+  GVPOOL: 261b2c56687614f3e1dc5f3f10e1984c66d89d6a
 jobs:
   test:
     runs-on: ubuntu-24.04
