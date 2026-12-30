@@ -14,11 +14,11 @@ jobs:
     timeout-minutes: 15
     container:
       image: debian:trixie
-      options: --shm-size=1g
+      options: --shm-size=1g --privileged
     strategy:
       fail-fast: false
       matrix:
-        what: [ssh, rdp]
+        what: [ssh, rdp, vpn]
     steps:
       - run: apt-get update -q >/dev/null && apt-get install -yq --no-install-recommends git ca-certificates >/dev/null 2>&1
       - uses: actions/checkout@v4
