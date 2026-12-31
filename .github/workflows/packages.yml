@@ -29,7 +29,7 @@ jobs:
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends erofs-utils zstd libx11-dev rpm createrepo-c tinyproxy gpg gpg-agent > /dev/null
+          sudo apt-get install -yq --no-install-recommends erofs-utils zstd libx11-dev rpm tinyproxy gpg gpg-agent > /dev/null
           sudo systemctl stop tinyproxy || true
           find ~/bundles -type f | xargs ls -l
           mkdir ~/qubes
@@ -44,40 +44,20 @@ jobs:
           sed -n 's/^let bridge_protocol = //p' gvpool/proxy/unikernel.ml > ~/w/gvpool-dom0/PROTOCOL
           (cd ~/w/gvpool-dom0 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > ../s && mv ../s SHA256SUMS)
           tar -C ~/w --owner=0 --group=0 -czf ~/w/gvpool-dom0.tar.gz gvpool-dom0
+          time sudo gvpool/pkg/packages.sh $B/gvpool-backend.tar.gz ~/w/gvpool-dom0.tar.gz ~/packages
+          sudo chown -R $USER ~/packages; (cd ~/packages && sha256sum *)
+          dpkg-deb -c ~/packages/fata*.deb | awk '{print $3, $6}'
+      # for a run on real Qubes with test/packages-qubes.sh; not signed
+      - uses: actions/upload-artifact@v4
+        with: { name: packages, path: ~/packages, retention-days: 1, compression-level: 0 }
+      - name: dom0's part
+        run: |
           printf '%%no-protection\nKey-Type: eddsa\nKey-Curve: ed25519\nKey-Usage: sign\nName-Real: thrown away after this test\nExpire-Date: 1d\n%%commit\n' | gpg --batch --gen-key
           K=$(gpg --list-secret-keys --with-colons | sed -n 's/^fpr:*\([0-9A-F]*\):$/\1/p' | head -1)
-          gpg --armor --export $K > ~/key.asc
-          time sudo REPO_URL=https://example.invalid/fata-morgana REPO_KEY=$HOME/key.asc gvpool/pkg/packages.sh $B/gvpool-backend.tar.gz ~/w/gvpool-dom0.tar.gz ~/packages
-          sudo chown -R $USER ~/packages
-          gvpool/pkg/sign.sh $K ~/packages ~/site
-          gvpool/test/key-qube.sh ~/packages
-          # later: the site as it is, and packages of another project, four versions of them
-          mkdir -p ~/other/DEBIAN ~/more
-          for v in 9 10 11 12; do
-            printf "Package: other\nVersion: 1.$v\nArchitecture: all\nMaintainer: x\nDescription: x\n" > ~/other/DEBIAN/control
-            dpkg-deb --root-owner-group -b ~/other ~/more/other_1.${v}_all.deb > /dev/null
-          done
-          printf 'Name: other\nVersion: 1.9\nRelease: 1\nSummary: x\nLicense: x\nBuildArch: noarch\n%%description\nx\n%%files\n' > ~/other.spec
-          rpmbuild -bb --quiet --define "_topdir $HOME/rb" ~/other.spec; cp ~/rb/RPMS/noarch/*.rpm ~/more/
-          cp -r ~/site ~/bad; cp -r ~/site ~/bad2
-          gvpool/pkg/sign.sh $K ~/more ~/site
-          [ "$(ls ~/site/deb/other_* | xargs -n1 basename | sort -V | paste -sd ' ')" = "other_1.10_all.deb other_1.11_all.deb other_1.12_all.deb" ]
-          printf x >> ~/bad/deb/fata-morgana-backend_*.deb
-          if gvpool/pkg/sign.sh $K ~/more ~/bad; then echo "signed a changed deb"; exit 1; fi
-          cp ~/packages/*.rpm ~/bad2/rpm/
-          if gvpool/pkg/sign.sh $K ~/more ~/bad2; then echo "took an rpm without a signature"; exit 1; fi
-          find ~/site -type f | xargs ls -l
-          dpkg-deb -c ~/site/deb/fata*.deb | awk '{print $3, $6}'
-      # for a run on real Qubes with test/packages-qubes.sh; without a signature, and without a repository
-      - name: The same without a repository
-        run: |
-          B=$(dirname "$(find ~/bundles -name gvpool-dom0.tar.gz)")
-          sudo gvpool/pkg/packages.sh $B/gvpool-backend.tar.gz ~/w/gvpool-dom0.tar.gz ~/plain
-          sudo chown -R $USER ~/plain; (cd ~/plain && sha256sum *)
-      - uses: actions/upload-artifact@v4
-        with: { name: packages, path: ~/plain, retention-days: 1, compression-level: 0 }
-      - name: dom0's part
-        run: docker run --rm -v ~/site:/site:ro -v $PWD/gvpool/test:/test:ro fedora:41 bash /test/packages-dom0.sh
+          cp -r ~/packages ~/signed
+          rpmsign --define "_gpg_name $K" --addsign ~/signed/*.rpm > /dev/null
+          gpg --armor --export $K > ~/signed/key.asc
+          docker run --rm -v ~/signed:/packages:ro -v $PWD/gvpool/test:/test:ro fedora:41 bash /test/packages-dom0.sh
       - name: The template's part
         run: |
-          sudo gvpool/test/packages.sh ~/site ~/qubes
+          sudo gvpool/test/packages.sh ~/packages ~/qubes

@@ -103,10 +103,9 @@ the Tor Project's servers and Qubes' own updater, in containers
 (`.github/workflows/packages.yml` does all of it):
 
     sudo pkg/packages.sh dist/gvpool-backend.tar.gz dist/gvpool-dom0.tar.gz OUT
-    pkg/sign.sh THROWAWAY-KEY OUT SITE
-    test/key-qube.sh OUT
-    docker run --rm -v SITE:/site:ro -v $PWD/test:/test:ro fedora:41 bash /test/packages-dom0.sh
-    sudo test/packages.sh SITE QUBES-SOURCES
+    rpmsign --define "_gpg_name THROWAWAY-KEY" --addsign OUT/*.rpm; gpg --armor --export THROWAWAY-KEY > OUT/key.asc
+    docker run --rm -v OUT:/packages:ro -v $PWD/test:/test:ro fedora:41 bash /test/packages-dom0.sh
+    sudo test/packages.sh OUT QUBES-SOURCES
 
 ## 7. On a real Qubes system
 

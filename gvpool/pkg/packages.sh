@@ -10,9 +10,8 @@
 #   fata-morgana-dom0     .rpm for dom0: the bundle for dom0 as it is, which
 #                         gvpool-manager takes into use when no browser is open
 #
-# The packages are not signed; see sign.sh. To make them find newer ones:
-#   REPO_URL   where sign.sh's directory will be (https)
-#   REPO_KEY   file with the public key it is signed with (gpg --armor --export)
+# The packages are not signed. How they get to users, and what makes a machine
+# find newer ones, is in https://github.com/arkenoi/qubes-packages
 #
 # Needs root, erofs-utils, zstd, gcc, libx11-dev, dpkg-deb, rpmbuild.
 set -euo pipefail
@@ -29,9 +28,6 @@ tar -C "$W/in" --numeric-owner -xzf "$dom0"
 b=$W/in/gvpool-backend d=$W/in/gvpool-dom0
 number=$(sed -n 's/^number //p' "$d/RELEASE") protocol=$(cat "$d/PROTOCOL")
 [[ $number =~ ^20[0-9]{8}$ && $protocol =~ ^[0-9]{1,3}$ ]] || { echo "packages.sh: these bundles do not tell their number and protocol" >&2; exit 1; }
-if [ -n "${REPO_URL:-}" ]; then
-    [[ $REPO_URL == https://* ]] && [ -s "${REPO_KEY:?}" ] || { echo "packages.sh: REPO_URL has to be https, with a key" >&2; exit 1; }
-fi
 
 echo "== the kit"
 # What the bundle's image is made of: the part of Debian that the browser
@@ -75,11 +71,6 @@ Suites: ./
 Trusted: yes
 C
 conffiles="/etc/apt/apt.conf.d/50fata-morgana /etc/apt/sources.list.d/fata-morgana-browser.sources"
-if [ -n "${REPO_URL:-}" ]; then
-    install -D -m 0644 "$REPO_KEY" "$W/deb/usr/share/keyrings/fata-morgana.asc"
-    printf 'Types: deb\nURIs: %s/deb\nSuites: ./\nSigned-By: /usr/share/keyrings/fata-morgana.asc\n' "$REPO_URL" > "$W/deb/etc/apt/sources.list.d/fata-morgana.sources"
-    conffiles+=" /etc/apt/sources.list.d/fata-morgana.sources"
-fi
 printf '%s\n' $conffiles > "$W/deb/DEBIAN/conffiles"
 cat > "$W/deb/DEBIAN/control" <<C
 Package: fata-morgana-backend
@@ -116,11 +107,6 @@ r=$W/rpm/root
 mkdir -p "$r/usr/share/fata-morgana" "$r/usr/bin"
 mv "$d" "$r/usr/share/fata-morgana/dom0"
 touch "$r/usr/share/fata-morgana/dom0/PACKAGED"
-if [ -n "${REPO_URL:-}" ]; then
-    # install.sh puts them in place: never the repository before rpm knows the key
-    install -m 0644 "$REPO_KEY" "$r/usr/share/fata-morgana/dom0/RPM-GPG-KEY-fata-morgana"
-    printf '# gvpool-managed-file\n[fata-morgana]\nname = Fata Morgana\nbaseurl = %s/rpm\nenabled = 1\ngpgcheck = 1\ngpgkey = file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fata-morgana\nmetadata_expire = 6h\nskip_if_unavailable = 1\n' "$REPO_URL" > "$r/usr/share/fata-morgana/dom0/fata-morgana.repo"
-fi
 (cd "$r/usr/share/fata-morgana/dom0" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > "$W/sums" && mv "$W/sums" SHA256SUMS && chmod 0644 SHA256SUMS)
 for x in setup:install.sh remove:uninstall.sh; do
     printf '#!/bin/sh\nexec /usr/share/fata-morgana/dom0/%s "$@"\n' "${x#*:}" > "$r/usr/bin/fata-morgana-${x%%:*}"
@@ -152,7 +138,6 @@ cp -a $r/. %{buildroot}/
 if [ "\$1" = 0 ] && [ -e /usr/local/bin/gvpool-manager ]; then
     echo "Fata Morgana's qubes are still there. fata-morgana-remove, before this, removes them." >&2
 fi
-if [ "\$1" = 0 ]; then rm -f /etc/yum.repos.d/fata-morgana.repo; fi
 
 %files
 /usr/share/fata-morgana

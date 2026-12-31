@@ -1,7 +1,7 @@
 #!/bin/bash
 # The part of packages.sh that runs in the template.
 set -euo pipefail
-S=/var/lib/fata-morgana F=/usr/bin/fata-morgana-browser number=$(ls /packages/deb/fata-morgana-backend_*.deb | grep -o '_20[0-9]*' | tr -d _)
+S=/var/lib/fata-morgana F=/usr/bin/fata-morgana-browser number=$(ls /packages/fata-morgana-backend_*.deb | grep -o '_20[0-9]*' | tr -d _)
 export DEBIAN_FRONTEND=noninteractive
 n=0
 check() { local what=$1; shift; if "$@"; then n=$((n + 1)); echo "ok   $what"; else echo "FAIL $what"; echo "status: $($F status)"; cat "$S/failed" 2> /dev/null || true; exit 1; fi; }
@@ -12,16 +12,13 @@ notify() { /usr/lib/qubes/upgrades-status-notify > /tmp/notify 2>&1; }
 mkdir -p /run/qubes /qubesdb/vm-config
 touch /run/qubes/persistent-full
 install -m 0755 /qubes/qubes-core-agent-linux/package-managers/upgrades-{status-notify,installed-check} /usr/lib/qubes/
-proto=$(dpkg-deb --fsys-tarfile /packages/deb/fata-morgana-backend_*.deb | tar -xO ./usr/lib/fata-morgana/protocol)
+proto=$(dpkg-deb --fsys-tarfile /packages/fata-morgana-backend_*.deb | tar -xO ./usr/lib/fata-morgana/protocol)
 echo "$proto" > /qubesdb/vm-config/gvp-protocol
 today=$(date +%F)
 
-echo "== our package, from a signed repository"
-printf 'Types: deb\nURIs: file:/packages/deb\nSuites: ./\nSigned-By: /packages/key.asc\n' > /etc/apt/sources.list.d/kit.sources
+echo "== our package"
 apt-get -q update > /tmp/apt 2>&1
-apt-get -yq install --no-install-recommends fata-morgana-backend >> /tmp/apt 2>&1 || { tail -n 30 /tmp/apt; exit 1; }
-rm /etc/apt/sources.list.d/kit.sources
-sed -i 's,^URIs: .*,URIs: file:/packages/deb,' /etc/apt/sources.list.d/fata-morgana.sources     # where it will be is not decided
+apt-get -yq install --no-install-recommends /packages/fata-morgana-backend_*.deb >> /tmp/apt 2>&1 || { tail -n 30 /tmp/apt; exit 1; }
 check "installed, without a browser" status "fata-morgana-browser 1 installed none newest none checked never now current protocol 0"
 
 echo "== the version before the current one, as if it were that time"

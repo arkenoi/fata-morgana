@@ -2,7 +2,7 @@
 # Tests the packages of pkg/packages.sh with the real Tor Browser, the Tor
 # Project's servers and the updater of Qubes itself, without Qubes:
 #
-#   packages.sh PACKAGES-DIR QUBES-SOURCES
+#   packages.sh PACKAGES-DIR QUBES-SOURCES        what pkg/packages.sh has made
 #
 # QUBES-SOURCES has qubes-core-admin-linux and qubes-core-agent-linux. The
 # template is a container with Debian and systemd that has no network but, as a

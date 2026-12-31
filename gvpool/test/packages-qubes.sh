@@ -4,7 +4,6 @@
 # template. Run in dom0, as the normal user, with gvpool-manager running:
 #
 #   packages-qubes.sh QUBE DIR    QUBE:DIR has the .deb and the .rpm, made
-#                                 without REPO_URL
 #   packages-qubes.sh back QUBE DIR
 #                                 QUBE:DIR has the two bundles to go back to
 #

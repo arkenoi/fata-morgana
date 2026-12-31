@@ -301,7 +301,8 @@ in the backend `journalctl -u gvpool`.
 **Updates.** Installed from packages, Fata Morgana is updated by Qubes Update;
 from bundles, by `gvpool-update`.
 
-*Packages* (`pkg/`; none are published yet). `fata-morgana-backend`, for the
+*Packages* (`pkg/`; to be published by
+[qubes-packages](https://github.com/arkenoi/qubes-packages), none are yet). `fata-morgana-backend`, for the
 template, has everything but Tor Browser. It gets that from the Tor Project:
 each time apt refreshes its lists, `fata-morgana-browser` asks for the current
 version, fetches it, checks its signature, builds the image, opens a browser
@@ -312,9 +313,7 @@ that fails, the installed browser stays and Debian's updates go on.
 install them in place of the bundles:
 
     sudo pkg/packages.sh dist/gvpool-backend.tar.gz dist/gvpool-dom0.tar.gz OUT
-    pkg/key-qube.sh make TEMPLATE                    # in dom0, once: a qube without a network that has the key
-    pkg/key-qube.sh sign QUBE OUT SITE               # in dom0; sign.sh does it in that qube
-    apt-get install fata-morgana-backend             # in the template, then:
+    apt-get install ./fata-morgana-backend_*.deb     # in the template, then:
     fata-morgana-browser install
     fata-morgana-setup --template gvp-template ...   # in dom0, with the rpm there
 

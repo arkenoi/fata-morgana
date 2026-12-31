@@ -17,9 +17,6 @@ POLICY=$DESTDIR/etc/qubes/policy.d/30-gvpool.policy
 POLICY_LATE=$DESTDIR/etc/qubes/policy.d/31-gvpool.policy
 BIN=$DESTDIR/usr/local/bin
 AUTOSTART=$DESTDIR/etc/xdg/autostart/gvpool-manager.desktop
-# where Qubes Update finds newer packages for dom0; only with packages
-REPO=$DESTDIR/etc/yum.repos.d/fata-morgana.repo
-REPO_KEY=$DESTDIR/etc/pki/rpm-gpg/RPM-GPG-KEY-fata-morgana
 # of versions that had fixed proxy qubes and a menu entry of their own
 OLD_FILES=("$BIN/gvpool-launch" "$DESTDIR/usr/local/share/applications/gvpool-tor-browser.desktop")
 
