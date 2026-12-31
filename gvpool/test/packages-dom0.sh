@@ -17,6 +17,9 @@ check "  and it is signed well" rpmkeys -K "${strict[@]}" "$f"
 cp "$f" /tmp/x.rpm; printf x | dd of=/tmp/x.rpm bs=1 seek=300000 conv=notrunc 2> /dev/null
 check "a changed one is refused" not rpmkeys -K "${strict[@]}" /tmp/x.rpm
 rpm -qlp "$f"; rpm -qp --requires "$f"
+while read -r need; do
+    check "dom0 has $need" sh -c 'dnf -q --enablerepo=qubes repoquery --whatprovides "$1" | grep -q .' - "$need"
+done < <(rpm -qp --requires "$f" | grep -v '^rpmlib(')
 rpm -i --nodeps "$f"
 check "its files are whole" sh -c 'cd /usr/share/fata-morgana/dom0 && sha256sum --quiet -c SHA256SUMS'
 check "its command answers" sh -c 'fata-morgana-setup --help | grep -q -- --template'

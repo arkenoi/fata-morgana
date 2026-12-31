@@ -22,10 +22,12 @@ T=''
 for ((i = 0; i < ${#options[@]}; i++)); do [ "${options[i]}" != --template ] || T=${options[i + 1]}; done
 [ -n "$T" ] || { echo "Fata Morgana is not installed here" >&2; exit 1; }
 W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
 f() { qvm-features $B "$1" 2> /dev/null || true; }
 in_t() { qvm-run --pass-io --no-gui -u root "$T" "$1"; }
 from() { if [ "$q" = dom0 ]; then bash -c "$1"; else qvm-run --pass-io --no-gui "$q" "$1" < /dev/null; fi; }
-get() { from "cat $dir/$1" > "$W/$2"; [ -s "$W/$2" ]; }
+# dom0's disk can be small: what is there already is not copied
+get() { if [ "$q" = dom0 ]; then ln -sf "$dir/$1" "$W/$2"; else from "cat $dir/$1" > "$W/$2"; fi; [ -s "$W/$2" ]; }
 n=0
 check() { local what=$1; shift; if "$@"; then n=$((n + 1)); echo "ok   $what"; else echo "FAIL $what"; qvm-features $B | grep gvpool || true; exit 1; fi; }
 # until SECONDS COMMAND...
@@ -58,7 +60,13 @@ names=$(from "cd $dir && ls" | grep -E '^fata-morgana-(backend_[0-9]+_amd64\.deb
 [ "$(wc -l <<< "$names")" = 2 ] || { echo "$q:$dir does not have one of each" >&2; exit 1; }
 get "$(grep deb <<< "$names")" p.deb
 get "$(grep rpm <<< "$names")" p.rpm
-now=$(in_t 'curl -sf -x http://127.0.0.1:8082 https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json' | grep -oE '"version" *: *"[0-9.]+"' | grep -oE '[0-9.]+') || true
+# With what each Debian template has; curl only comes with our package. The first
+# try can fail when it is what starts the Tor qube.
+now=''
+for _ in 1 2 3 4 5; do
+    now=$(in_t '/usr/lib/apt/apt-helper download-file https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json /var/tmp/now.json > /dev/null 2>&1 && cat /var/tmp/now.json; rm -f /var/tmp/now.json' < /dev/null | grep -oE '"version" *: *"[0-9.]+"' | grep -oE '[0-9.]+') && break
+    sleep 20
+done
 [[ $now =~ ^[0-9.]+$ ]] || { echo "$T does not reach the Tor Project through Qubes' updates proxy" >&2; exit 1; }
 room=$(in_t 'df -m --output=avail /' | tail -n 1)
 [ "$room" -gt 6000 ] || { echo "$T has only $room MiB free, and 6000 are needed" >&2; exit 1; }

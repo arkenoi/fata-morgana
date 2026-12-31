@@ -14,10 +14,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 P=$(realpath "$1") Q=$(realpath "$2") W=$(mktemp -d)
 cat > "$W/Dockerfile" <<'D'
 FROM debian:trixie
-RUN apt-get update -q && apt-get install -yq --no-install-recommends systemd systemd-sysv dbus python3-apt python3-pip socat curl ca-certificates procps python3-requests >/dev/null
+RUN apt-get update -q && apt-get install -yq --no-install-recommends systemd systemd-sysv dbus python3-apt python3-pip socat ca-certificates python3-requests >/dev/null
 # what a template has from Qubes, as far as it matters here
 RUN mkdir -p /s/DEBIAN /s/usr/bin /s/usr/lib/qubes /s/etc/apt/apt.conf.d \
- && printf 'Package: qubes-core-agent-qrexec\nVersion: 4.3.15\nArchitecture: all\nMaintainer: x\nDescription: stand-in\n' > /s/DEBIAN/control \
+ && printf 'Package: qubes-core-qrexec\nVersion: 4.3.15\nArchitecture: all\nMaintainer: x\nDescription: stand-in\n' > /s/DEBIAN/control \
  && printf '#!/bin/sh\n[ "$2" != qubes.NotifyUpdates ] || "/bin/sh" -c "$5" >> /var/log/told-dom0\n' > /s/usr/lib/qubes/qrexec-client-vm \
  && printf '#!/bin/sh\ncat "/qubesdb$1" 2>/dev/null\n' > /s/usr/bin/qubesdb-read \
  && printf 'Acquire::http::Proxy "http://127.0.0.1:8082/";\nAcquire::https::Proxy "http://127.0.0.1:8082/";\n' > /s/etc/apt/apt.conf.d/01qubes-proxy \
@@ -25,6 +25,17 @@ RUN mkdir -p /s/DEBIAN /s/usr/bin /s/usr/lib/qubes /s/etc/apt/apt.conf.d \
  && sed -i 's,http://deb.debian.org,https://deb.debian.org,' /etc/apt/sources.list.d/debian.sources
 CMD ["/sbin/init"]
 D
+# the names of what our packages need, against Debian's and Qubes' own repositories
+docker run --rm -v "$P:/packages:ro" debian:trixie sh -c 'set -e
+    apt-get update -q > /dev/null; apt-get install -yq --no-install-recommends ca-certificates > /dev/null 2>&1
+    printf "Types: deb\nURIs: https://deb.qubes-os.org/r4.3/vm\nSuites: trixie\nComponents: main\nTrusted: yes\n" > /etc/apt/sources.list.d/qubes.sources
+    apt-get update -q > /dev/null
+    apt-get install -s --no-install-recommends /packages/fata-morgana-backend_*.deb > /tmp/s 2>&1 || { cat /tmp/s; exit 1; }
+    grep "^Inst \(qubes\|fata\)" /tmp/s
+    dpkg-deb -x /packages/fata-morgana-backend_*.deb /tmp/x
+    apt-get satisfy -s --no-install-recommends "$(sed -n "s/^Depends: \(.*\), fata-morgana-backend\$/\1/p" /tmp/x/usr/lib/fata-morgana/fata-morgana-browser)" > /tmp/s 2>&1 || { cat /tmp/s; exit 1; }
+    grep "^Inst qubes" /tmp/s
+    echo "ok   Debian and Qubes have all that our packages need"'
 # Ubuntu's rule against sandboxes that programs make for themselves; neither Debian nor Qubes' kernels have it
 sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 2> /dev/null || true
 docker build -q -t fm-template "$W" > /dev/null

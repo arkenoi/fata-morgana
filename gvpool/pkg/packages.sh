@@ -80,7 +80,7 @@ Maintainer: Fata Morgana <https://github.com/arkenoi/fata-morgana>
 Section: web
 Priority: optional
 Installed-Size: $(du -sk "$W/deb" | cut -f1)
-Depends: qubes-core-agent-qrexec, apt, bash, ca-certificates, curl, erofs-utils (>= 1.5), gpg, gpgv, libx11-6, mount, openssl, python3 (>= 3.11), systemd, util-linux, xvfb, xz-utils, zstd
+Depends: qubes-core-qrexec, apt, bash, ca-certificates, curl, erofs-utils (>= 1.5), gpg, gpgv, libx11-6, mount, openssl, python3 (>= 3.11), systemd, util-linux, xvfb, xz-utils, zstd
 Homepage: https://github.com/arkenoi/fata-morgana
 Description: Tor Browser in gVisor sandboxes for Qubes OS, for the backend's template
  Gets Tor Browser from the Tor Project each time apt refreshes its lists,

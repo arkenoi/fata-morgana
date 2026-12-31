@@ -27,7 +27,7 @@ if [ "${1:-}" = --remove ]; then
 fi
 [ -e "$HERE/lib/root.erofs" ] || { echo "install.sh: $HERE is not the unpacked bundle" >&2; exit 1; }
 grep -q '^qubes:' "$DESTDIR/etc/group" || { echo "install.sh: this qube has no group qubes" >&2; exit 1; }
-[ -x "$DESTDIR/usr/bin/qrexec-client-vm" ] || { echo "install.sh: this qube has no qrexec agent (package qubes-core-agent-qrexec)" >&2; exit 1; }
+[ -x "$DESTDIR/usr/bin/qrexec-client-vm" ] || { echo "install.sh: this qube has no qrexec agent (Debian: qubes-core-qrexec, Fedora: qubes-core-agent-qrexec)" >&2; exit 1; }
 mkdir -p "$(dirname "$UNIT")" "$(dirname "$CALL")" "$(dirname "$CONF")" "$(dirname "$WANT")" "$(dirname "$MENU")" "$(dirname "$ICON")" "$(dirname "$QUIET")" "$DESTDIR/usr/lib"
 cp -a "$HERE/lib" "$LIB.new"
 chown -R 0:0 "$LIB.new"

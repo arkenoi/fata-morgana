@@ -171,7 +171,7 @@ Maintainer: made in this template
 Section: web
 Priority: optional
 Installed-Size: $(du -sk "$p" | cut -f1)
-Depends: qubes-core-agent-qrexec, fata-morgana-backend
+Depends: qubes-core-qrexec, fata-morgana-backend
 Description: Tor Browser $version for the backend of Fata Morgana
  Fetched from the Tor Project and built in this template by
  fata-morgana-browser, with the sandbox of release $KIT.
@@ -207,7 +207,9 @@ refresh() {
 
     have=$(installed)
     if [ -n "$have" ]; then have_browser=${have%+*}; fi
-    if get "$CURRENT" "$WORK/current" 10000 120; then
+    # This is often the first thing that goes through a Tor qube that has only
+    # just started, so once more after a while.
+    if get "$CURRENT" "$WORK/current" 10000 120 || { [ "${FMB_PROTO:-=https}" = "=https" ] && sleep 20 && get "$CURRENT" "$WORK/current" 10000 120; }; then
         newest=$(python3 -I -c 'import json, re, sys
 v = json.load(open(sys.argv[1]))["version"]
 print(v if re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}", v) else "")' "$WORK/current" 2> /dev/null) || newest=''
