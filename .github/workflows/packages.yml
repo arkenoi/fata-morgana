@@ -12,7 +12,7 @@ permissions:
   contents: read
   actions: read
 env:
-  RUN: ${{ inputs.run || '52835962822' }}
+  RUN: ${{ inputs.run || '52866737870' }}
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: packages-${{ github.ref_name }}
@@ -67,6 +67,14 @@ jobs:
           if gvpool/pkg/sign.sh $K ~/more ~/bad2; then echo "took an rpm without a signature"; exit 1; fi
           find ~/site -type f | xargs ls -l
           dpkg-deb -c ~/site/deb/fata*.deb | awk '{print $3, $6}'
+      # for a run on real Qubes with test/packages-qubes.sh; without a signature, and without a repository
+      - name: The same without a repository
+        run: |
+          B=$(dirname "$(find ~/bundles -name gvpool-dom0.tar.gz)")
+          sudo gvpool/pkg/packages.sh $B/gvpool-backend.tar.gz ~/w/gvpool-dom0.tar.gz ~/plain
+          sudo chown -R $USER ~/plain; (cd ~/plain && sha256sum *)
+      - uses: actions/upload-artifact@v4
+        with: { name: packages, path: ~/plain, retention-days: 1, compression-level: 0 }
       - name: dom0's part
         run: docker run --rm -v ~/site:/site:ro -v $PWD/gvpool/test:/test:ro fedora:41 bash /test/packages-dom0.sh
       - name: The template's part

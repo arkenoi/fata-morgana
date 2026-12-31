@@ -109,6 +109,9 @@ the Tor Project's servers and Qubes' own updater, in containers
 
 ## 7. On a real Qubes system
 
+The packages: `test/packages-qubes.sh` in dom0 of a machine for tests does it all,
+and goes back.
+
 Install as the README says ("Installing"), without an option for tor. Before that,
 make sure nothing in use has the names `fata-morgana`, `gvp-backend`,
 `gvp-dvm` or `gvp-template`; `install.sh` refuses qubes that it did
