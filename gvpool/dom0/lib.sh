@@ -20,6 +20,8 @@ AUTOSTART=$DESTDIR/etc/xdg/autostart/gvpool-manager.desktop
 # of versions that had fixed proxy qubes and a menu entry of their own
 OLD_FILES=("$BIN/gvpool-launch" "$DESTDIR/usr/local/share/applications/gvpool-tor-browser.desktop")
 
+FROM_MANAGER=''                     # is it gvpool-manager that has started this?
+
 die() { echo "${0##*/}: $*" >&2; exit 1; }
 run() { printf '  %s\n' "$*"; "$@"; }
 exists() { qvm-check --quiet "$1" > /dev/null 2>&1; }
@@ -39,7 +41,7 @@ stop_all() {
         read -r -p "This closes all browsers of Fata Morgana. Go on? [y/N] " name || true
         [ "$name" = y ] || die "nothing changed"
     fi
-    pkill -u "$(id -u)" -f '^/usr/bin/python3 /usr/local/bin/gvpool-manager' || true
+    [ -n "$FROM_MANAGER" ] || pkill -u "$(id -u)" -f '^/usr/bin/python3 /usr/local/bin/gvpool-manager' || true
     # otherwise Qubes puts a new one in the place of each that is killed
     if exists "$GUI" && managed "$GUI" && [ -n "$(qvm-features "$GUI" preload-dispvm-max 2> /dev/null)" ]; then
         run qvm-features --unset "$GUI" preload-dispvm-max

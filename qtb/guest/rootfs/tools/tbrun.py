@@ -112,7 +112,11 @@ def mount(*args):
 
 
 def build_helpers():
-    """Compile the X helpers of the tb-probe tools (they are reused, not copied)."""
+    """Compile the X helpers of the tb-probe tools (they are reused, not copied).
+    QTB_X_HELPERS: a directory that has them already, for a machine without gcc."""
+    ready = os.environ.get("QTB_X_HELPERS")
+    if ready:
+        return os.path.join(ready, "xwatch"), os.path.join(ready, "xclose")
     os.makedirs(BIN, exist_ok=True)
     for name in ("xwatch", "xclose"):
         src = os.path.join(TBPROBE_TOOLS, name + ".c")

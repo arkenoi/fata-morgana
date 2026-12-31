@@ -98,7 +98,19 @@ If a branch `release4.3` does not exist, take the newest tag `v4.3.*`. Of the
 files, the bench covers copying in and sending out, with small programs in
 place of `qvm-copy` and of the other qube; the real ones are part of step 7.
 
+The packages for Qubes Update need the network, docker and the bundles. With
+the Tor Project's servers and Qubes' own updater, in containers
+(`.github/workflows/packages.yml` does all of it):
+
+    sudo pkg/packages.sh dist/gvpool-backend.tar.gz dist/gvpool-dom0.tar.gz OUT
+    rpmsign --define "_gpg_name THROWAWAY-KEY" --addsign OUT/*.rpm; gpg --armor --export THROWAWAY-KEY > OUT/key.asc
+    docker run --rm -v OUT:/packages:ro -v $PWD/test:/test:ro fedora:41 bash /test/packages-dom0.sh
+    sudo test/packages.sh OUT QUBES-SOURCES
+
 ## 7. On a real Qubes system
+
+The packages: `test/packages-qubes.sh` in dom0 of a machine for tests does it all,
+and goes back.
 
 Install as the README says ("Installing"), without an option for tor. Before that,
 make sure nothing in use has the names `fata-morgana`, `gvp-backend`,

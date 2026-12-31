@@ -51,6 +51,10 @@ case ${1-} in
     *) sed -n '3,/^set /s/^# \{0,1\}//p' "$0"; [ "$1" = --help ] && exit 0; exit 2 ;;
 esac
 
+if [ -n "$(feature gvpool-packages)" ]; then
+    [ "$CHECK" = 0 ] || exit 0
+    die "Fata Morgana was installed from packages: new versions come with Qubes Update"
+fi
 read -r QUBE DIR < <(feature gvpool-from) || true
 if [ -z "${DIR-}" ]; then
     [ "$CHECK" = 0 ] || exit 0

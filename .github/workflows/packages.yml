@@ -1,0 +1,63 @@
+# The packages for Qubes Update (gvpool/pkg), made from the bundles of a run of bundles.yml and tested with the
+# Tor Project's servers and Qubes' own updater, in 20 minutes. Nothing is published: the key is made here and thrown away.
+name: packages
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "a run of bundles.yml that is less than a day old", required: true }
+  push:
+    branches: [claude/project-thread-xmsxmq]
+    paths: [.github/workflows/packages.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN: ${{ inputs.run || '52866737870' }}
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: packages-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bundles, path: /home/runner/bundles, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: Tools
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends erofs-utils zstd libx11-dev rpm tinyproxy gpg gpg-agent > /dev/null
+          sudo systemctl stop tinyproxy || true
+          find ~/bundles -type f | xargs ls -l
+          mkdir ~/qubes
+          git clone -q --depth 1 -b v4.3.26 https://github.com/QubesOS/qubes-core-admin-linux ~/qubes/qubes-core-admin-linux
+          git clone -q --depth 1 -b v4.3.48 https://github.com/QubesOS/qubes-core-agent-linux ~/qubes/qubes-core-agent-linux
+      # the bundles can be older than this commit; only dom0's scripts are taken from here
+      - name: Packages
+        run: |
+          B=$(dirname "$(find ~/bundles -name gvpool-dom0.tar.gz)")
+          mkdir ~/w; tar -C ~/w -xzf $B/gvpool-dom0.tar.gz
+          cp gvpool/dom0/* ~/w/gvpool-dom0/
+          sed -n 's/^let bridge_protocol = //p' gvpool/proxy/unikernel.ml > ~/w/gvpool-dom0/PROTOCOL
+          (cd ~/w/gvpool-dom0 && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > ../s && mv ../s SHA256SUMS)
+          tar -C ~/w --owner=0 --group=0 -czf ~/w/gvpool-dom0.tar.gz gvpool-dom0
+          time sudo gvpool/pkg/packages.sh $B/gvpool-backend.tar.gz ~/w/gvpool-dom0.tar.gz ~/packages
+          sudo chown -R $USER ~/packages; (cd ~/packages && sha256sum *)
+          dpkg-deb -c ~/packages/fata*.deb | awk '{print $3, $6}'
+      # for a run on real Qubes with test/packages-qubes.sh; not signed
+      - uses: actions/upload-artifact@v4
+        with: { name: packages, path: ~/packages, retention-days: 1, compression-level: 0 }
+      - name: dom0's part
+        run: |
+          printf '%%no-protection\nKey-Type: eddsa\nKey-Curve: ed25519\nKey-Usage: sign\nName-Real: thrown away after this test\nExpire-Date: 1d\n%%commit\n' | gpg --batch --gen-key
+          K=$(gpg --list-secret-keys --with-colons | sed -n 's/^fpr:*\([0-9A-F]*\):$/\1/p' | head -1)
+          cp -r ~/packages ~/signed
+          rpmsign --define "_gpg_name $K" --addsign ~/signed/*.rpm > /dev/null
+          gpg --armor --export $K > ~/signed/key.asc
+          docker run --rm -v ~/signed:/packages:ro -v $PWD/gvpool/test:/test:ro fedora:41 bash /test/packages-dom0.sh
+      - name: The template's part
+        run: |
+          sudo gvpool/test/packages.sh ~/packages ~/qubes

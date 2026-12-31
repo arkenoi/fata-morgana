@@ -10,6 +10,7 @@ import datetime
 import importlib.machinery
 import importlib.util
 import os
+import pathlib
 import socketserver
 import sys
 import tempfile
@@ -411,6 +412,133 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: self.state() == "Halted")
         await asyncio.sleep(0.5)
         self.assertEqual(self.starts(), ["gvp-backend"])
+
+    async def test_updates(self):
+        """An installation from packages: what Qubes Update brings comes into use when no window is open."""
+        d, features = pathlib.Path(self.dir.name), self.qubesd.vms["gvp-backend"]["features"]
+        self.qubesd.add("gvp-template", klass="TemplateVM")
+        self.qubesd.add("fata-morgana", klass="AppVM")
+        template = self.qubesd.vms["gvp-template"]
+        package, day = d / "package", datetime.date.today().isoformat()
+        package.mkdir()
+
+        def ship(number, protocol, code=0):
+            (package / "RELEASE").write_text(f"fata-morgana 1\nnumber {number}\nbrowser 16.0.4\nbuilt {day}\nurgent 0\n")
+            (package / "PROTOCOL").write_text(f"{protocol}\n")
+            (package / "install.sh").write_text(f"#!/bin/sh\necho \"$@\" >> {d}/installed\necho 'x * b c deny' > {d}/policy\nexit {code}\n")
+            (package / "install.sh").chmod(0o755)
+
+        self.addCleanup(setattr, gm, "POLICY", gm.POLICY)
+        gm.POLICY = (str(d / "policy"), str(d / "none"))
+        (d / "policy").write_text("# old\nx * b  c allow\n")
+        ship("2026123021", 3)
+        features.update({"gvpool-options": "--template gvp-template --keep-guards", "gvpool-packages": "2026123021", "gvpool-release": f"2026123021 16.0.4 {day}"})
+        answer, asked, busy, told = [f"fata-morgana-browser 1 installed 16.0.4+2026123021 newest 16.0.4 checked {day} now current protocol 3\n"], [], [False], []
+        clock = [1_800_000_000.0]
+
+        def run(name):
+            asked.append(name)
+            self.qubesd.run(self.qubesd.start(name))
+            return answer[0]
+
+        def start():
+            self.start_manager()
+            u = self.manager.updates
+            u.package, u.run, u.updater, u.clock, u.tell = str(package), run, lambda: busy[0], lambda: clock[0], told.append
+            return u
+
+        async def looked(times):
+            self.manager.updates.look.set()
+            await self.until(lambda: len(asked) == times and features.get("gvpool-looked", "0") > "0" and template["state"] == "Halted")
+            await asyncio.sleep(0.3)
+
+        # once a day it starts the template, asks, and shuts it down again
+        start()
+        await self.runs(1)
+        await looked(1)
+        self.assertEqual((features["gvpool-release"], features["gvpool-state"], features["gvpool-protocol"]), (f"2026123021 16.0.4 {day}", "current 16.0.4", "3"))
+        self.assertEqual(template["features"]["vm-config.gvp-protocol"], "3")
+        clock[0] += 3600
+        await looked(1)
+        self.assertEqual(self.starts(), ["gvp-backend"])
+        # there is a new one: told, by the part that looks at the age
+        answer[0] = f"fata-morgana-browser 1 installed 16.0.4+2026123021 newest 16.0.5 checked {day} now ready protocol 3\n"
+        clock[0] += 86400
+        await looked(2)
+        age = gm.Age(self.manager.vm, lambda: 0, tell=told.append, newer=lambda: self.fail("asks for a bundle"))
+        self.assertTrue(await asyncio.get_running_loop().run_in_executor(None, age.update))
+        self.assertIn("16.0.5 is ready. Install it with Qubes Update", told.pop())
+        # Qubes Update is at work: the template is not shut down under it
+        busy[0] = True
+        self.qubesd.run(self.qubesd.start("gvp-template"))
+        clock[0] += 86400
+        self.manager.updates.look.set()
+        await asyncio.sleep(0.5)
+        self.assertEqual((len(asked), template["state"]), (2, "Running"))
+        self.qubesd.stop("gvp-template")
+        busy[0] = False
+        # installed there, while a window is open: nothing happens to it
+        self.window("disp7")
+        self.qubesd.vms["gvp-backend"]["outdated"] = True
+        await looked(3)
+        self.assertEqual(self.starts().count("gvp-backend"), 1)
+        self.qubesd.stop("disp7")
+        await self.until(lambda: self.starts().count("gvp-backend") == 2 and self.state() == "Running")
+        await asyncio.sleep(0.5)
+        self.assertEqual(self.starts().count("gvp-backend"), 2)
+        self.assertFalse((d / "installed").exists())
+
+        # dom0's package speaks something newer: it waits for the template's part
+        ship("2027010112", 4)
+        self.manager.updates.look.set()
+        await self.until(lambda: template["features"]["vm-config.gvp-protocol"] == "4")
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.starts().count("gvp-backend"), 2)
+        answer[0] = f"fata-morgana-browser 1 installed 16.0.5+2027010112 newest 16.0.5 checked {day} now current protocol 4\n"
+        clock[0] += 86400
+        self.manager.updates.look.set()
+        with self.assertRaises(gm.Restart):
+            await asyncio.wait_for(self.manager_task, 5)
+        self.manager_task = None
+        self.assertEqual((d / "installed").read_text(), "--template gvp-template --keep-guards --yes --from-manager\n")
+        self.assertEqual(self.starts().count("gvp-backend"), 2)         # not before the new one is there
+        self.assertTrue(told.pop().endswith("\nnew: x * b c deny\ngone: x * b c allow"))
+        # one that cannot be installed is told of once, and the browser goes on
+        ship("2027010113", 4, code=1)
+        start()
+        await self.until(lambda: self.starts().count("gvp-backend") == 3 and self.state() == "Running")
+        self.assertIn("could not be installed", told.pop())
+        self.manager.updates.look.set()
+        await asyncio.sleep(0.5)
+        self.assertEqual((self.starts().count("gvp-backend"), told), (3, []))
+        # an answer that is no answer changes nothing, and is asked for again soon
+        was = features["gvpool-release"]
+        answer[0], clock[0] = f"fata-morgana-browser 1 installed 99+1 newest x checked {day} now current protocol 4\n", clock[0] + 86400
+        await looked(5)
+        self.assertEqual(features["gvpool-release"], was)
+        clock[0] += gm.CHECK_AGAIN + 60
+        await looked(6)
+
+    async def test_age_of_packages(self):
+        features = self.qubesd.vms["gvp-backend"]["features"]
+        features.update({"gvpool-packages": "2026123021", "gvpool-release": "2026123021 16.0.4 2026-01-01", "gvpool-state": "failed 16.0.5"})
+        app, said, today = qubesadmin.app.QubesLocal(), [], [datetime.date(2026, 1, 3).toordinal()]
+        age = gm.Age(app.domains["gvp-backend"], lambda: 0, tell=said.append, newer=lambda: self.fail("asks for a bundle"), today=lambda: today[0])
+        update = lambda: asyncio.get_running_loop().run_in_executor(None, age.update)
+        self.assertTrue(await update())
+        self.assertTrue(await update())
+        self.assertEqual(len(said), 1)
+        self.assertIn("could not be made ready", said[0])
+        features["gvpool-state"] = "current 16.0.4"
+        today[0] += 1
+        self.assertTrue(await update())
+        self.assertEqual(len(said), 1)
+        today[0] += 40
+        self.assertTrue(await update())
+        self.assertIn("last known to be the newest 43 days ago", said[1])
+        today[0] += 40
+        self.assertFalse(await update())
+        self.assertIn("Use Qubes Update", features["prohibit-start"])
 
     def test_screen_size(self):
         self.assertEqual(gm.screen_size(["1920 1080 0 0 1 1", "1080 1920 1920 0 1 1"]), (3000, 1920))

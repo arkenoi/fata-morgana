@@ -1,0 +1,309 @@
+#!/bin/bash
+# Keeps Tor Browser new in the template of Fata Morgana's backend, straight from
+# the Tor Project, as a Debian package that the template makes for itself. So
+# Qubes Update shows and installs it like any other update.
+#
+#   fata-morgana-browser refresh   asks the Tor Project for the current version.
+#                                  If that, or our kit, is newer than what is
+#                                  installed: fetches it, checks its signature,
+#                                  builds the image, tries it in a sandbox, and
+#                                  only then offers the package to apt. apt runs
+#                                  this each time before it refreshes its lists
+#                 --again          the same, also when it has just failed
+#   fata-morgana-browser install   for the first time: all of that, and installs it
+#   fata-morgana-browser status    one line, for gvpool-manager in dom0
+#
+# "refresh" always ends well: apt would stop otherwise, and the template would
+# get no other updates either. What went wrong is printed and is in "status".
+# The installed browser stays until a tried one takes its place.
+#
+# What decides is the signature by the Tor Project's key below. Which version
+# is the current one is only said by their server over https: who controls
+# that can hide a new version, but not bring in an old or a foreign one. After
+# 35 days without a confirmed version dom0 begins to complain (gvpool-manager).
+set -euo pipefail
+HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+STATE=${FMB_STATE:-/var/lib/fata-morgana}
+WORK=$STATE/work
+CURRENT=${FMB_CURRENT:-https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json}
+DIST=${FMB_DIST:-https://dist.torproject.org/torbrowser}
+KEY_URL=${FMB_KEY_URL:-https://openpgpkey.torproject.org/.well-known/openpgpkey/torproject.org/hu/kounek7zrdx745qydx6p59t9mqjpuhdf?l=torbrowser}
+# "Tor Browser Developers (signing key)"; releases are signed by its subkeys
+KEY_FPR=${FMB_KEY_FPR:-EF6E286DDA85EA2A4BA7DE684E2C6E8793298290}
+PACKAGE=fata-morgana-browser
+ROOM_MIB=5000
+RETRY_HOURS=20
+KIT=$(cat "$HERE/number") PROTOCOL=$(cat "$HERE/protocol")
+export LC_ALL=C.UTF-8 TZ=UTC
+
+say() { echo "Fata Morgana: $*"; }
+die() { echo "Fata Morgana: $*" >&2; exit 1; }
+newer() { dpkg --compare-versions "$1" gt "$2"; }
+installed() { dpkg-query -W -f '${db:Status-Status} ${Version}' "$PACKAGE" 2> /dev/null | sed -n 's/^installed //p'; }
+# state NAME [VALUE]: read or write one line of what is remembered
+state() {
+    if [ $# = 1 ]; then cat "$STATE/$1" 2> /dev/null || true; return; fi
+    echo "$2" > "$STATE/.$1" && mv "$STATE/.$1" "$STATE/$1"
+}
+# the version that waits for apt
+offered() { sed -n 's/^Version: //p' "$STATE/repo/Packages" 2> /dev/null || true; }
+
+# index: apt's lists for what is in repo/
+index() {
+    local deb
+    (
+        cd "$STATE/repo"
+        : > .Packages
+        for deb in *.deb; do
+            [ -e "$deb" ] || continue
+            dpkg-deb -f "$deb"
+            printf 'Filename: ./%s\nSize: %s\nSHA256: %s\n\n' "$deb" "$(stat -c %s "$deb")" "$(sha256sum < "$deb" | cut -d' ' -f1)"
+        done >> .Packages
+        mv .Packages Packages
+        printf 'Origin: fata-morgana-browser\nLabel: made in this template\nSuite: local\nDate: %s\nSHA256:\n %s %s Packages\n' \
+            "$(date -R)" "$(sha256sum < Packages | cut -d' ' -f1)" "$(stat -c %s Packages)" > .Release
+        mv .Release Release
+        chmod a+r ./*
+    )
+}
+
+# get URL FILE BYTES SECONDS
+# Over Tor a download often breaks off. curl does not count that as something to
+# try again, so this does, and goes on where it broke off: until SECONDS are over,
+# or until four tries in a row have brought nothing.
+get() {
+    local end=$((SECONDS + $4)) idle=0 size=0 now rc code
+    rm -f "$2"
+    while :; do
+        rc=0
+        code=$(curl --silent --show-error --fail --location --proto "${FMB_PROTO:-=https}" --proto-redir "${FMB_PROTO:-=https}" --connect-timeout 60 --max-filesize "$3" \
+            --max-time $((end - SECONDS)) --continue-at - --write-out '%{http_code}' --output "$2" "$1") || rc=$?
+        case $rc in
+            0) return 0 ;;
+            22) [[ $code == 5?? || $code == 408 || $code == 429 ]] || return 1 ;;   # the server does not have it
+            33 | 36) rm -f "$2" ;;                                                  # the server can only send all of it
+            5 | 6 | 7 | 16 | 18 | 28 | 35 | 52 | 55 | 56 | 92 | 95 | 96 | 97) ;;      # the network
+            *) return 1 ;;
+        esac
+        now=$(stat -c %s "$2" 2> /dev/null || echo 0)
+        if [ "$now" -gt "$size" ]; then idle=0; else idle=$((idle + 1)); fi
+        size=$now
+        [ $idle -lt 4 ] && [ $((end - SECONDS)) -gt $((idle * 5 + 5)) ] || return 1
+        sleep $((idle * 5 + 1))
+    done
+}
+
+# signed FILE: is FILE.asc a good signature by a key of the Tor Project that is still valid?
+signed() {
+    local said
+    said=$(gpgv --homedir "$WORK" --keyring "$STATE/dl/gnupg/pubring.kbx" --status-fd 1 "$1.asc" "$1" 2> /dev/null) || return 1
+    # gpgv is content with a key that has been revoked, and says so only here
+    ! grep -Eq '^\[GNUPG:\] (EXPSIG|EXPKEYSIG|REVKEYSIG|BADSIG|ERRSIG) ' <<< "$said" &&
+        [ "$(grep -c '^\[GNUPG:\] GOODSIG ' <<< "$said")" = 1 ] &&
+        grep -q "^\[GNUPG:\] VALIDSIG .* $KEY_FPR\$" <<< "$said"
+}
+
+# The key as it is today, since new versions can be signed by new subkeys. Of
+# what the server has, only this one key is taken, and gpg takes only subkeys
+# that it has signed.
+key() {
+    local all=$WORK/gnupg.all own=$WORK/gnupg
+    rm -rf "$all" "$own"
+    mkdir -m 0700 "$all" "$own"
+    get "$KEY_URL" "$WORK/key" 1000000 120 || return 1
+    gpg --homedir "$all" --batch --quiet --no-autostart --import "$WORK/key" 2> /dev/null || return 1
+    gpg --homedir "$all" --batch --quiet --no-autostart --export "$KEY_FPR" > "$WORK/key.one" 2> /dev/null && [ -s "$WORK/key.one" ] || return 1
+    gpg --homedir "$own" --batch --quiet --no-autostart --import "$WORK/key.one" 2> /dev/null || return 1
+    rm -rf "$STATE/dl/gnupg"
+    mkdir -p "$STATE/dl/gnupg"
+    cp "$own/pubring.kbx" "$STATE/dl/gnupg/"
+}
+
+# fetch VERSION: into dl/, unless it is there
+fetch() {
+    local name=tor-browser-linux-x86_64-$1.tar.xz f
+    f=$STATE/dl/$name
+    if [ -e "$f" ] && signed "$f"; then return 0; fi
+    key || { why="the Tor Project's key could not be fetched"; return 1; }
+    if [ ! -e "$f" ] || ! signed "$f"; then
+        say "fetching Tor Browser $1"
+        rm -f "$f" "$f.asc"
+        get "$DIST/$1/$name.asc" "$f.asc" 20000 120 && get "$DIST/$1/$name" "$f" 1000000000 7200 || { rm -f "$f" "$f.asc"; why="Tor Browser $1 could not be fetched"; return 1; }
+        signed "$f" || { rm -f "$f" "$f.asc"; why="THE SIGNATURE OF TOR BROWSER $1 IS NOT GOOD"; return 1; }
+    fi
+}
+
+# build VERSION: the package, tried, in repo/
+build() {
+    local version=$1 full=$1+$KIT f=$STATE/dl/tor-browser-linux-x86_64-$1.tar.xz names said b p
+    export QTB_BUILD=$WORK/qtb QTB_DL=$STATE/dl QTB_TB_VERSION=$version QTB_TB_KEYBOX=$STATE/dl/gnupg/pubring.kbx QTB_LEAN=''
+    export QTB_CGROUP2=/sys/fs/cgroup QTB_X_HELPERS=$HERE/qtb/bin QTB_RUNBASE=$WORK/run
+    local steps=$HERE/qtb/guest/rootfs/steps rb=$QTB_BUILD/rootfs
+    # the time that all its files have, for the caches in the profile
+    said=$(tar -tvJf "$f" --full-time --occurrence=1 tor-browser/Browser/application.ini) && QTB_EPOCH=$(date -d "$(awk '{ print $4, $5 }' <<< "$said")" +%s) ||
+        { why="Tor Browser $version is packed in another way than this kit knows"; return 1; }
+    export QTB_EPOCH
+
+    say "building the image with Tor Browser $version, this takes some minutes"
+    mkdir -p "$rb"
+    tar -C "$WORK" --numeric-owner -xpf "$HERE/kit.tar.zst" || { why="there is something wrong with the kit"; return 1; }
+    mkdir -p "$rb/default"
+    mv "$WORK/kit/base" "$rb/default/10-base"
+    "$steps/20-tb-install.sh" > "$WORK/log" 2>&1 || { why="Tor Browser $version could not be unpacked"; return 1; }
+    # signed, but is it what was asked for? An old one is signed as well.
+    said=$(sed -n 's/^.*"version" *: *"\([0-9][0-9a-z.]*\)".*$/\1/p' "$rb/tb-root/opt/tor-browser/Browser/tbb_version.json")
+    [ "$said" = "$version" ] || { why="what the server has as Tor Browser $version is $said"; return 1; }
+    # The short onion names are worth no old browser.
+    for names in 1 cached 0; do
+        if QTB_ONION_ALIASES=$names "$steps/50-seed.sh" >> "$WORK/log" 2>&1; then break; fi
+        [ "$names" != 0 ] || { why="Tor Browser $version does not start here"; return 1; }
+    done
+    [ "$names" = 1 ] || say "the list of short onion names is ${names/0/missing}"
+
+    b=$WORK/kit/bundle p=$WORK/package
+    local tb=$rb/default/seed-scrubbed base=$rb/default/10-base
+    # what the browser needs of Debian has to be in the kit
+    { mkdir "$WORK/root" &&
+        mount -t overlay overlay -o "ro,lowerdir=$tb:$base" "$WORK/root" &&
+        python3 "$HERE/qtb/guest/rootfs/tools/elfdeps.py" check "$WORK/root"; } >> "$WORK/log" 2>&1 ||
+        { why="Tor Browser $version needs a library that this kit lacks"; return 1; }
+    { umount "$WORK/root" &&
+        "$HERE/assemble.sh" "$WORK/kit/layer" "$tb" > /dev/null &&
+        mount -t overlay overlay -o "ro,lowerdir=$WORK/kit/layer:$tb:$base" "$WORK/root"; } >> "$WORK/log" 2>&1 ||
+        { why="no image could be made of Tor Browser $version"; return 1; }
+    mkfs.erofs --quiet "$b/lib/root.erofs" "$WORK/root" >> "$WORK/log" 2>&1 || { why="mkfs.erofs failed"; return 1; }
+    umount "$WORK/root"
+    rm -rf "${rb:?}" "$WORK/kit/layer"
+
+    say "trying it in a sandbox"
+    "$HERE/try.sh" "$b" >> "$WORK/log" 2>&1 || { why="Tor Browser $version does not work here yet"; return 1; }
+
+    echo "$full protocol $PROTOCOL" > "$b/lib/release"
+    # bundle's install.sh looks whether this is a template
+    mkdir -p "$p"/{DEBIAN,etc,usr/bin}
+    echo qubes: > "$p/etc/group"
+    install -m 0755 /dev/null "$p/usr/bin/qrexec-client-vm"
+    DESTDIR=$p sh "$b/install.sh" >> "$WORK/log" 2>&1 || { why="the package could not be made"; return 1; }
+    rm "$p/etc/group" "$p/usr/bin/qrexec-client-vm"
+    rmdir "$p/usr/bin"
+    cat > "$p/DEBIAN/control" <<C
+Package: $PACKAGE
+Version: $full
+Architecture: amd64
+Maintainer: made in this template
+Section: web
+Priority: optional
+Installed-Size: $(du -sk "$p" | cut -f1)
+Depends: qubes-core-qrexec, fata-morgana-backend
+Description: Tor Browser $version for the backend of Fata Morgana
+ Fetched from the Tor Project and built in this template by
+ fata-morgana-browser, with the sandbox of release $KIT.
+C
+    # dpkg has read all of it when this runs
+    printf '#!/bin/sh\nrm -f %s/repo/*.deb\n' "$STATE" > "$p/DEBIAN/postinst"
+    chmod 0755 "$p/DEBIAN/postinst"
+    rm -f "$STATE"/repo/*.deb
+    dpkg-deb --root-owner-group -Zzstd -z1 -b "$p" "$STATE/repo/${PACKAGE}_${full}_amd64.deb" >> "$WORK/log" 2>&1 || { rm -f "$STATE"/repo/*.deb; why="the package could not be made"; return 1; }
+    index
+}
+
+clean() {
+    if mountpoint -q "$WORK/root"; then umount "$WORK/root"; fi
+    if grep -q " $WORK/" /proc/mounts; then say "something is still mounted below $WORK"; else rm -rf "${WORK:?}"; fi
+}
+
+refresh() {
+    local have have_browser='' newest='' target waits known P='' H='' why='' free
+    # not in a qube that is based on the template: there it would be gone at the next start
+    [ -e "${FMB_PERSISTENT:-/run/qubes/persistent-full}" ] || return 0
+    mkdir -p "$STATE"/{repo,dl}
+    exec 9> "$STATE/lock"
+    flock -n 9 || { say "is being updated already"; return 0; }
+    trap clean EXIT
+    clean
+    mkdir -m 0711 "$WORK"       # the sandbox runs as other users
+    [ -e "$STATE/repo/Release" ] || index
+    # the way to the network that apt has here: Qubes' proxy for updates
+    eval "$(apt-config shell P Acquire::https::Proxy H Acquire::http::Proxy)"
+    P=${P:-$H}
+    if [ -n "$P" ] && [ "$P" != DIRECT ]; then export https_proxy=$P http_proxy=$P; fi
+
+    have=$(installed)
+    if [ -n "$have" ]; then have_browser=${have%+*}; fi
+    if get "$CURRENT" "$WORK/current" 10000 120; then
+        newest=$(python3 -I -c 'import json, re, sys
+v = json.load(open(sys.argv[1]))["version"]
+print(v if re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}", v) else "")' "$WORK/current" 2> /dev/null) || newest=''
+    fi
+    # Only what had a good signature counts against what the server says now:
+    # what it has only said once must not keep out what it says later.
+    if [ -z "$newest" ]; then say "the Tor Project's server could not be asked for the current version of Tor Browser"
+    elif [ -n "$have_browser" ] && newer "$have_browser" "$newest"; then
+        say "the Tor Project's server says $newest is the current version, but $have_browser is installed already"
+        newest=''
+    else state newest "$newest"; fi
+    [ -z "$newest" ] || [ "$newest" != "$have_browser" ] || state checked "$(date +%F)"
+    target=${newest:-$have_browser}
+    if [ -z "$target" ]; then return 0; fi
+    waits=$(offered)
+    if [ -n "$waits" ] && { [ -z "$have" ] || newer "$waits" "$have"; } && [ -n "$(ls "$STATE"/repo/*.deb 2> /dev/null)" ]; then
+        # what waits to be installed was tried, and stays until there is something newer
+        if ! newer "$target+$KIT" "$waits"; then return 0; fi
+    elif [ -n "$waits" ]; then
+        rm -f "$STATE"/repo/*.deb
+        index
+    fi
+    if [ -n "$have" ] && ! newer "$target+$KIT" "$have"; then
+        # without an answer it is not known whether what has failed still counts
+        [ -z "$newest" ] || rm -f "$STATE/failed"
+        return 0
+    fi
+    # dom0's part has to know what this kit speaks
+    known=$(qubesdb-read /vm-config/gvp-protocol 2> /dev/null || true)
+    if [[ $known =~ ^[0-9]+$ ]] && [ "$known" -lt "$PROTOCOL" ]; then
+        state failed "$target+$KIT 0 it waits for the update of dom0"
+        say "Tor Browser $target waits for the update of dom0: update dom0 first"
+        return 0
+    fi
+    read -r known P _ < <(state failed; echo) || true
+    if [ "$AGAIN" = 0 ] && [ "$known" = "$target+$KIT" ] && [ $(($(date +%s) - P)) -lt $((RETRY_HOURS * 3600)) ]; then
+        say "Tor Browser $target failed here less than $RETRY_HOURS hours ago: $(cut -d' ' -f3- "$STATE/failed"). To try again: fata-morgana-browser refresh --again"
+        return 0
+    fi
+    free=$(df -m --output=avail "$STATE" | tail -n 1)
+    if [ "$free" -lt $ROOM_MIB ]; then why="there are only $free MiB free here, and it needs $ROOM_MIB"
+    elif fetch "$target" && build "$target"; then
+        # the one before was needed until now: a new kit is built with it, too
+        find "$STATE/dl" -maxdepth 1 -name 'tor-browser-*' ! -name "*-$target.tar.xz*" -delete
+        rm -f "$STATE/failed" "$STATE/log"
+        say "Tor Browser $target is ready to be installed"
+        return 0
+    fi
+    if [ -e "$WORK/log" ]; then cp "$WORK/log" "$STATE/log"; else rm -f "$STATE/log"; fi
+    state failed "$target+$KIT $(date +%s) $why"
+    say "$why.${have_browser:+ Tor Browser $have_browser stays.}$([ ! -e "$STATE/log" ] || echo " More is in $STATE/log")"
+}
+
+AGAIN=0
+case ${1-} in
+    refresh)
+        if [ "${2-}" = --again ]; then AGAIN=1; fi
+        [ "$(id -u)" = 0 ] || die "run as root"
+        # what fails without a word of its own ends up here
+        (refresh) || say "Tor Browser could not be brought up to date (status $?)" ;;
+    install)
+        [ "$(id -u)" = 0 ] || die "run as root"
+        apt-get -q update
+        apt-get -y install "$PACKAGE" ;;
+    prepare)    # for the package's installation: apt needs the lists of an empty repository
+        mkdir -p "$STATE"/{repo,dl}
+        [ -e "$STATE/repo/Release" ] || index ;;
+    status)
+        have=$(installed) newest=$(state newest) ready=$(offered)
+        if [ -n "$ready" ] && { [ -z "$have" ] || newer "$ready" "$have"; }; then now=ready
+        elif [ -e "$STATE/failed" ]; then now=failed
+        else now=current; fi
+        speaks=$(sed -n 's/^.* protocol //p' /usr/lib/gvpool/release 2> /dev/null || true)
+        echo "fata-morgana-browser 1 installed ${have:-none} newest ${newest:-none} checked $(state checked | grep . || echo never) now $now protocol ${speaks:-0}" ;;
+    *) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; [ "${1-}" = --help ] || exit 2 ;;
+esac

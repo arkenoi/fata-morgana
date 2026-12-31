@@ -21,6 +21,10 @@ they are written down here and given to it at its next start (class Guards).
 And it looks at the age of what is installed. A browser that is not updated is
 the easiest way in, so an old one is not started any more (class Age).
 
+Where Fata Morgana was installed from packages, Qubes Update brings the new
+ones. This looks for them once a day, and takes them into use when no browser
+is open (class Updates).
+
 Nothing depends on this program: without it the first browser that is wanted
 starts the backend (by dom0's qrexec policy) and takes longer to come, and the
 backend stays as small as it was started.
@@ -74,6 +78,18 @@ AGE_WARN, AGE_STOP, AGE_URGENT = 35, 70, 3
 AGE_EVERY = 6 * 3600
 UPDATE = "/usr/local/bin/gvpool-update"
 PROHIBIT = "prohibit-start"     # a feature that Qubes itself obeys
+# What the package for dom0 brings; nothing of it is in use before install.sh
+# there has run.
+PACKAGE = "/usr/share/fata-morgana/dom0"
+# Qubes' own check, which tells dom0 whether there is something to install. No
+# qube that is based on this template has a network, so no qube makes it.
+CHECK = "/usr/lib/qubes/upgrades-status-notify > /dev/null 2>&1; /usr/lib/fata-morgana/fata-morgana-browser status"
+CHECK_EVERY = 20 * 3600
+CHECK_AGAIN = 2 * 3600      # when it did not work
+CHECK_TIME = 3 * 3600       # over tor, a new browser can take long
+LOOK_EVERY = 300
+# A new package may change what qubes may ask of each other. Never silently.
+POLICY = "/etc/qubes/policy.d/30-gvpool.policy", "/etc/qubes/policy.d/31-gvpool.policy"
 # What the backend's kernel sees is this much less than what qmemman sets.
 QMEMMAN_OFFSET = 16
 
@@ -360,16 +376,20 @@ class Age:
         if len(release) != 3:
             return True             # a bundle without a date
         today, browser = self.today(), release[1]
+        # from packages: the day on which this browser was last the newest one
         built = datetime.date.fromisoformat(release[2]).toordinal()
-        new = self.newer().split()
+        packages = self.vm.features.get("gvpool-packages")
+        new = [] if packages else self.newer().split()
         if len(new) == 3 and new[2] == "1" and not self.vm.features.get("gvpool-urgent"):
             self.vm.features["gvpool-urgent"] = datetime.date.fromordinal(today).isoformat()
         usable, left = verdict(today, built, self.day("gvpool-urgent"), self.day("gvpool-anyway"))
         if not usable:
-            self.vm.features[PROHIBIT] = f"This Tor Browser ({browser}) is too old to be safe. In dom0: gvpool-update"
+            self.vm.features[PROHIBIT] = f"This Tor Browser ({browser}) is too old to be safe. " + ("Use Qubes Update" if packages else "In dom0: gvpool-update")
         elif "Tor Browser" in (self.vm.features.get(PROHIBIT) or ""):
             del self.vm.features[PROHIBIT]
-        if (left is not None or len(new) == 3) and self.told != today:
+        if packages:
+            self.tell_packages(today, built, browser, usable, left)
+        elif (left is not None or len(new) == 3) and self.told != today:
             what = f"Tor Browser {new[1]} is ready. To install it, run in dom0: gvpool-update" if len(new) == 3 else "Build a new release, then run in dom0: gvpool-update"
             if not usable:
                 what += f"\nTor Browser {browser} is too old and does not start any more. To use it all the same for a week: gvpool-update --anyway 7"
@@ -378,6 +398,20 @@ class Age:
             self.tell(what)
             self.told = today
         return usable
+
+    def tell_packages(self, today, built, browser, usable, left):
+        state, _, version = (self.vm.features.get("gvpool-state") or "").partition(" ")
+        if self.told == today or (left is None and state not in ("ready", "failed")):
+            return
+        what = {"ready": f"Tor Browser {version} is ready. Install it with Qubes Update.",
+                "failed": f"Tor Browser {version} is out, but could not be made ready. The reason is in the backend's template: /var/lib/fata-morgana/failed",
+                }.get(state, "Look for updates of the backend's template with Qubes Update.")
+        if not usable:
+            what += f"\nTor Browser {browser} is too old and does not start any more. To use it all the same for a week: gvpool-update --anyway 7"
+        elif left is not None:
+            what += f"\nTor Browser {browser} was last known to be the newest {today - built} days ago. It stops working in {left} days."
+        self.tell(what)
+        self.told = today
 
     async def follow(self):
         while True:
@@ -396,6 +430,154 @@ class Age:
             await asyncio.sleep(AGE_EVERY)
 
 
+class Restart(Exception):
+    """this program was replaced by another version"""
+
+
+class Updates:
+    """For an installation from packages: feature gvpool-packages, with the
+    number of the package for dom0 that is in use.
+
+    Qubes Update changes the template and what lies in PACKAGE. Both do
+    nothing to browsers that are open. What is new comes into use here, when
+    there is no window: the backend is started again, and before that
+    install.sh of the new package runs, if there is one. The template says
+    which protocol its backend speaks with the proxies; as long as that is not
+    the one of the new package, the old one stays in use. The template in turn
+    learns from dom0 what the package here speaks, and does not go ahead."""
+
+    STATUS = re.compile(r"^fata-morgana-browser 1 installed ([0-9][0-9.]{0,15})\+([0-9]{10}) newest (none|[0-9][0-9.]{0,15}) "
+                        r"checked (never|20[0-9]{2}-[01][0-9]-[0-3][0-9]) now (ready|failed|current) protocol ([0-9]{1,3})$", re.M)
+
+    def __init__(self, app, vm, windows, tell=notify, package=PACKAGE, run=None, updater=None, clock=time.time):
+        self.app, self.vm, self.windows, self.tell, self.package, self.clock = app, vm, windows, tell, package, clock
+        self.run, self.updater = run or self.in_template, updater or self.updater_runs
+        self.look = asyncio.Event()
+        self.started = False        # the template, by this
+        self.failed = None
+
+    @staticmethod
+    def in_template(name):
+        return subprocess.run(["qvm-run", "--pass-io", "--no-gui", "-u", "root", name, CHECK], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=CHECK_TIME, check=False).stdout[-4096:].decode("ascii", "replace")
+
+    @staticmethod
+    def updater_runs():
+        return subprocess.run(["pgrep", "-f", r"(^|/)qubes-(vm-update|update-gui)( |$)"], stdout=subprocess.DEVNULL, check=False).returncode == 0
+
+    def options(self):
+        return (self.vm.features.get("gvpool-options") or "").split()
+
+    def template(self):
+        words = self.options()
+        return self.app.domains[words[words.index("--template") + 1]]
+
+    def of_package(self, name):
+        try:
+            with open(os.path.join(self.package, name), encoding="ascii") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def pending(self):
+        """the number of a package that waits to be taken into use"""
+        used = self.vm.features.get("gvpool-packages")
+        m = re.search(r"^number ([0-9]{10})$", self.of_package("RELEASE"), re.M)
+        if not used or not m or m[1] in (used, self.failed):
+            return None
+        speaks = self.vm.features.get("gvpool-protocol")
+        return m[1] if speaks in (None, self.of_package("PROTOCOL").strip()) else None
+
+    def check(self, template):
+        """Asks in the template for new packages. That starts it if need be."""
+        self.started = template.get_power_state() == "Halted"
+        m = None
+        try:
+            m = self.STATUS.search(self.run(template.name))
+        except subprocess.SubprocessError as e:
+            log.warning("looking for updates: %s", e)
+        self.vm.features["gvpool-looked"] = str(int(self.clock()) - (0 if m else CHECK_EVERY - CHECK_AGAIN))
+        if not m:
+            log.warning("%s does not say what it has", template.name)
+            return
+        browser, kit, newest, checked, now, speaks = m.groups()
+        old = (self.vm.features.get("gvpool-release") or "").split()
+        if checked == "never":
+            checked = old[2] if len(old) == 3 else datetime.date.today().isoformat()
+        checked = min(checked, datetime.date.today().isoformat())
+        for name, value in (("gvpool-release", f"{kit} {browser} {checked}"), ("gvpool-state", f"{now} {newest}"), ("gvpool-protocol", speaks)):
+            if self.vm.features.get(name) != value:
+                self.vm.features[name] = value
+        log.info("Tor Browser %s, newest %s: %s", browser, newest, now)
+
+    @staticmethod
+    def rules():
+        found = []
+        for name in POLICY:
+            try:
+                with open(name, encoding="utf-8") as f:
+                    found += [" ".join(line.split()) for line in f if line.strip() and not line.startswith("#")]
+            except OSError:
+                pass
+        return found
+
+    def update(self):
+        """May the backend be stopped for something new?"""
+        if not self.vm.features.get("gvpool-packages"):
+            return False
+        template = self.template()
+        speaks = self.of_package("PROTOCOL").strip()
+        if speaks and template.features.get("vm-config.gvp-protocol") != speaks:
+            template.features["vm-config.gvp-protocol"] = speaks
+        busy = self.updater()
+        if not busy and self.clock() - int(self.vm.features.get("gvpool-looked") or 0) > CHECK_EVERY:
+            self.check(template)
+            busy = self.updater()
+        if self.started and not busy:
+            # what is new in it can be used when it is off
+            if template.get_power_state() == "Running":
+                template.shutdown()
+            self.started = False
+        return self.vm.get_power_state() == "Running" and not self.windows() and bool(self.pending() or self.vm.volumes["root"].is_outdated())
+
+    def apply(self):
+        """Before the backend is started: a new package for dom0."""
+        number = self.pending()
+        if not number or self.windows():
+            return
+        log.info("taking release %s into use", number)
+        rules = self.rules()
+        done = subprocess.run([os.path.join(self.package, "install.sh"), *self.options(), "--yes", "--from-manager"], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        for line in done.stdout.splitlines():
+            log.info("install.sh: %s", line)
+        if done.returncode:
+            self.failed = number
+            self.tell(f"The new part of Fata Morgana for dom0 could not be installed. To see why: {self.package}/install.sh " + " ".join(self.options()))
+            return
+        now = self.rules()
+        changed = ["new: " + r for r in now if r not in rules] + ["gone: " + r for r in rules if r not in now]
+        if changed:
+            log.warning("the update changed Qubes' policy: %s", "; ".join(changed))
+            self.tell("The update of Fata Morgana changed what its qubes may do (/etc/qubes/policy.d):\n" + "\n".join(changed))
+        raise Restart
+
+    async def follow(self):
+        while True:
+            try:
+                if await asyncio.get_running_loop().run_in_executor(None, self.update):
+                    log.info("there is something new, and no window is open: starting the backend again")
+                    await asyncio.get_running_loop().run_in_executor(None, self.vm.kill)
+            except (qubesadmin.exc.QubesException, subprocess.SubprocessError, OSError, KeyError, ValueError, IndexError) as e:
+                log.warning("updates: %r", e)
+            try:
+                await asyncio.wait_for(self.look.wait(), LOOK_EVERY)
+            except asyncio.TimeoutError:
+                pass
+            await asyncio.sleep(SHRINK_DELAY)
+            self.look.clear()
+
+
 class Manager:
     """qubesadmin keeps the power state it learned from qubesd's events, so
     this waits for the same events: the state is right when a handler runs,
@@ -410,6 +592,7 @@ class Manager:
         self.guards = Guards(app, self.memory.get)
         self.guards.look.set()
         self.age = Age(self.vm, self.memory.windows)
+        self.updates = Updates(app, self.vm, self.memory.windows)
 
     def on_event(self, vm, _event, **_kwargs):
         """`vm`: None after a (re)connection to qubesd, when it may differ"""
@@ -419,6 +602,7 @@ class Manager:
     def on_window(self, _vm, _event, **_kwargs):
         self.memory.look.set()
         self.guards.look.set()
+        self.updates.look.set()
 
     def tell_screen(self):
         size = screen_size(self.monitors())
@@ -436,6 +620,7 @@ class Manager:
             try:
                 self.stopped.clear()
                 if self.vm.get_power_state() == "Halted":
+                    await asyncio.get_running_loop().run_in_executor(None, self.updates.apply)
                     self.tell_screen()
                     # returns when the qube's qrexec agent has answered
                     await asyncio.get_running_loop().run_in_executor(None, self.vm.start)
@@ -460,7 +645,7 @@ class Manager:
         for name in ("domain-spawn", "domain-start", "property-reset:is_preload", "domain-shutdown", "domain-delete", "connection-established"):
             events.add_handler(name, self.on_window)
         tasks = [asyncio.ensure_future(events.listen_for_events()), asyncio.ensure_future(self.keep_running()),
-                 asyncio.ensure_future(self.guards.follow()), asyncio.ensure_future(self.age.follow())]
+                 asyncio.ensure_future(self.guards.follow()), asyncio.ensure_future(self.age.follow()), asyncio.ensure_future(self.updates.follow())]
         stop = asyncio.Event()
         for s in (signal.SIGINT, signal.SIGTERM):
             asyncio.get_running_loop().add_signal_handler(s, stop.set)
@@ -484,7 +669,11 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         sys.exit("gvpool-manager: another gvpool-manager is running")
-    asyncio.run(Manager(qubesadmin.Qubes()).run())
+    try:
+        asyncio.run(Manager(qubesadmin.Qubes()).run())
+    except Restart:
+        log.info("starting again, as the new version")
+        os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0])])     # gives the lock back
 
 
 if __name__ == "__main__":

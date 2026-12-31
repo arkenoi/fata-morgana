@@ -298,8 +298,36 @@ GUI daemon, the backend's kernel. Update those first.
 dom0, `/var/log/xen/console/guest-disp1234.log` for a proxy or a tor qube, and
 in the backend `journalctl -u gvpool`.
 
-**Updates.** Tor Browser does not update itself here. Build new bundles, then
-in dom0:
+**Updates.** Installed from packages, Fata Morgana is updated by Qubes Update;
+from bundles, by `gvpool-update`.
+
+*Packages* (`pkg/`; to be published by
+[qubes-packages](https://github.com/arkenoi/qubes-packages), none are yet). `fata-morgana-backend`, for the
+template, has everything but Tor Browser. It gets that from the Tor Project:
+each time apt refreshes its lists, `fata-morgana-browser` asks for the current
+version, fetches it, checks its signature, builds the image, opens a browser
+from it in its sandbox and tries it, and only then offers it to apt as the
+package `fata-morgana-browser`, which exists in this template only. If any of
+that fails, the installed browser stays and Debian's updates go on.
+`fata-morgana-dom0` is the bundle for dom0 as an rpm. To make them, and to
+install them in place of the bundles:
+
+    sudo pkg/packages.sh dist/gvpool-backend.tar.gz dist/gvpool-dom0.tar.gz OUT
+    apt-get install ./fata-morgana-backend_*.deb     # in the template, then:
+    fata-morgana-browser install
+    fata-morgana-setup --template gvp-template ...   # in dom0, with the rpm there
+
+Qubes does not look for updates by itself in a template that no qube with a
+network is based on, so `gvpool-manager` starts it once a day and looks. New
+versions are taken into use when no browser is open; until both parts speak the
+same protocol, the old ones stay. The 35 and 70 days below count from the last
+day on which the installed version was the Tor Project's newest. To go back to
+the template of before an update: `qvm-volume revert gvp-template:root`.
+`qubes-vm-update --apply-to-all` restarts the backend and closes its browsers;
+Qubes Update itself leaves it alone.
+
+*Bundles.* Tor Browser does not update itself then. Build new ones, and in
+dom0:
 
     gvpool-update --from BUILD DIR    # once: DIR in the qube BUILD has the bundles
     gvpool-update                     # installs both parts, with the options of the last time
@@ -377,8 +405,7 @@ What is weaker:
 * The browsers' clock is dom0's, which the backend asks for every ten minutes:
   all your browsers show websites the same small error. Whonix sets a clock of
   its own, over Tor.
-* No Tor Browser updates by themselves: an old browser stays old until you
-  build new bundles.
+* Installed from bundles, an old browser stays old until you build new ones.
 
 This project is not connected with Whonix or the Tor Project.
 

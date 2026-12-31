@@ -115,7 +115,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(backend["features"], {
             "gvpool-managed": "1", "gui": "", "internal": "1", "vm-config.gvp-screen": "1920x1080", "vm-config.gvp-pool": "1",
             "vm-config.gvp-session-mib": "1200", "vm-config.gvp-sessions": "3", "vm-config.gvp-waiting-mib": "400", "vm-config.gvp-tor-control": "0",
-            "gvpool-options": " ".join(ARGS)})
+            "gvpool-options": " ".join(ARGS), "restart-after-update": ""})
 
         # the one qube that is in the menu
         self.assertEqual(self.settings("fata-morgana", "template", "template_for_dispvms", "kernel", "kernelopts", "virt_mode", "memory", "maxmem", "vcpus"),
@@ -393,6 +393,50 @@ class InstallTest(unittest.TestCase):
         self.script(update, "--anyway", "7")
         self.assertNotIn("prohibit-start", features)
         self.assertRegex(features["gvpool-anyway"], r"^20\d\d-\d\d-\d\d$")
+
+    def test_packages(self):
+        """over an installation of a bundle, with the package for dom0, and back"""
+        t = pathlib.Path(self.tmp.name)
+        self.q.add("core-tor-u", state="Running")
+        args = ["--template", "gvp-template", "--shared-tor", "sys-whonix", "--keep-guards"]
+        self.release("2026123012")
+        self.script(t / "new/gvpool-dom0/install.sh", *args)
+        package = t / "package"
+
+        def ship(number):
+            self.release(number)
+            shutil.rmtree(package, ignore_errors=True)
+            shutil.copytree(t / "new/gvpool-dom0", package)
+            (package / "PROTOCOL").write_text("3\n")
+            (package / "PACKAGED").touch()
+            subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=package, check=True)
+
+        ship("2026123011")
+        self.assertIn("newer release is installed", self.script(package / "install.sh", *args, fails=True))
+        ship("2026123021")
+        self.assertIn("come with Qubes Update", self.script(package / "install.sh", *args))
+        backend, template = self.q.vms["gvp-backend"]["features"], self.q.vms["gvp-template"]["features"]
+        self.assertEqual((backend["gvpool-packages"], backend["gvpool-release"]), ("2026123021", "2026123012 16.0.5 2026-12-30"))
+        self.assertEqual((backend["restart-after-update"], template["vm-config.gvp-protocol"], backend["gvpool-options"]), ("", "3", " ".join(args)))
+        update = self.root / "usr/local/bin/gvpool-update"
+        self.assertIn("Qubes Update", self.script(update, fails=True))
+        self.assertEqual(self.script(update, "--check"), "")
+        # as gvpool-manager does it: the manager lives on, and what it has learned stays
+        backend["gvpool-release"] = "2026123021 16.0.6 2027-01-02"
+        ship("2027010312")
+        (t / "pkill").unlink(missing_ok=True)
+        said = self.script(package / "install.sh", *backend["gvpool-options"].split(), "--yes", "--from-manager")
+        self.assertNotIn("next login", said)
+        self.assertFalse((t / "pkill").exists())
+        self.assertEqual((backend["gvpool-packages"], backend["gvpool-release"]), ("2027010312", "2026123021 16.0.6 2027-01-02"))
+        self.assertNotIn("--from-manager", backend["gvpool-options"])
+        # back to a bundle
+        self.release("2027010313")
+        self.script(t / "new/gvpool-dom0/install.sh", *args)
+        self.assertEqual((backend.get("gvpool-packages"), backend["gvpool-release"], template), (None, "2027010313 16.0.5 2026-12-30", {}))
+        self.script(package / "install.sh", *args, "--older")
+        self.script("uninstall.sh")
+        self.assertEqual((self.files(), template), ([], {}))
 
     def test_replaces_the_first_version(self):
         self.q.add("gvp-proxy-1", state="Running", gvpool_managed="1")

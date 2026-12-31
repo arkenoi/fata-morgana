@@ -154,32 +154,16 @@ step_gvisor() {
     )
 }
 
-# redirector LAYER: the add-on for links to other qubes, and the program
-# it calls. The browser's policy file installs it in each session: only so may
-# it work in private windows, and all of Tor Browser's are. It is not signed by
-# Mozilla, so signatures are not required; in return add-ons come from
-# Mozilla's site only, and what is there is signed.
+# redirector LAYER: the add-on for links to other qubes, and the program it
+# calls. backend/browser/assemble.sh tells the browser of them.
 redirector() {
-    local r=$B/redirector id=qubes-url-redirector@arkenoi hosts=$1/gvp/private/data/Browser/.mozilla/native-messaging-hosts
+    local r=$B/redirector
     [ -d "$r/.git" ] || git init -q "$r"
     git -C "$r" cat-file -e "$REDIRECTOR_COMMIT^{commit}" 2> /dev/null || git -C "$r" fetch -q --depth 1 "$REDIRECTOR" "$REDIRECTOR_COMMIT"
     git -C "$r" checkout -q -f "$REDIRECTOR_COMMIT"
     make -s -C "$r" xpi-dom0-asks
     install -m 0644 "$r/packages/firefox-dom0-asks.xpi" "$1/gvp/redirector.xpi"
     ln -s gvp-inner "$1/gvp/bin/gvp-open-link"
-    mkdir -p "$hosts" "$1/opt/tor-browser/Browser/distribution"
-    printf '{"name": "qvm_open_in_vm", "description": "Links to other qubes", "type": "stdio", "path": "/gvp/bin/gvp-open-link", "allowed_extensions": ["%s"]}\n' \
-        "$id" > "$hosts/qvm_open_in_vm.json"
-    python3 -I - "$id" "$B/policies.json" > "$1/opt/tor-browser/Browser/distribution/policies.json" <<'P'
-import json, sys
-file = json.load(open(sys.argv[2]))
-file["policies"]["ExtensionSettings"] = {
-    "*": {"install_sources": ["https://addons.mozilla.org/*"]},
-    sys.argv[1]: {"installation_mode": "normal_installed", "install_url": "file:///gvp/redirector.xpi", "private_browsing": True, "updates_disabled": True},
-}
-print(json.dumps(file, indent=2))
-P
-    printf 'user_pref("xpinstall.signatures.required", false);\n' >> "$1/gvp/private/data/Browser/profile.default/prefs.js"
 }
 
 # What a session has besides the browser: an X server with its libraries, in
@@ -195,34 +179,13 @@ step_root() {
     done
     cp -rL /usr/share/X11/xkb "$l/gvp/xkb"
     install -m 0755 "$B/cargo/x86_64-unknown-linux-musl/release/gvp-inner" "$l/gvp/bin/"
-    mkdir -p "$m" "$l/gvp/private"
+    redirector "$l"
+    mkdir -p "$m"
     mount -o loop,ro "$QTB_IMAGE" "$m"
     trap 'umount "$B/image"' EXIT
-    cp -a "$m/home/user" "$l/gvp/private/home"
-    cp -a "$m/opt/tor-browser/Browser/TorBrowser/Data" "$l/gvp/private/data"
-    sed -n 's/^.*"version" *: *"\([0-9][0-9a-z.]*\)".*$/\1/p' "$m/opt/tor-browser/Browser/tbb_version.json" > "$B/browser-version"
-    cp "$m/opt/tor-browser/Browser/distribution/policies.json" "$B/policies.json"
+    "$HERE/backend/browser/assemble.sh" "$l" "$m" > "$B/browser-version"
     umount "$m"
     trap - EXIT
-    [ -s "$B/browser-version" ] || { echo "$QTB_IMAGE: the browser does not tell its version" >&2; return 1; }
-    # The home page searches through the search engine's .onion site, which
-    # its button Onionize changes; and no compiler for scripts in the process
-    # that has the browser's own rights.
-    f=$l/gvp/private/data/Browser/profile.default/prefs.js
-    [ -s "$f" ] || { echo "$QTB_IMAGE: the browser has no profile at the place for its settings" >&2; return 1; }
-    printf 'user_pref("%s", true);\n' torbrowser.homepage.search.onionize javascript.options.main_process_disable_jit >> "$f"
-    # gvp-inner sets, at the beginning of this file, when a browser asks for a
-    # newer list of the short onion names: names_due in backend/inner/src/main.rs
-    f=$l/gvp/private/data/Browser/profile.default/onion-aliases.json
-    if [ ! -e "$f" ]; then
-        echo "$QTB_IMAGE has no list of short onion names (QTB_ONION_ALIASES=0): NAME.securedrop.tor.onion will not work" >&2
-    elif ! head -c 40 "$f" | grep -Eq '^\{"lastCheck":[0-9]+[,}]'; then
-        echo "$QTB_IMAGE: its list of short onion names does not begin with the time of the last look, as gvp-inner needs it" >&2
-        return 1
-    fi
-    redirector "$l"
-    chown -R 0:0 "$l/gvp/private"
-    chmod -R u=rwX,go=rX "$l/gvp/private"
     # one file, which gVisor reads itself; it cannot read a compressed one
     mkdir -p "$B/root"
     mount -o loop,ro "$QTB_IMAGE" "$m"
@@ -263,6 +226,8 @@ step_dist() {
         echo > "$w/dom0/vm-kernels/gvp-backend/default-kernelopts-nopci.txt"
     fi
     cp "$HERE"/dom0/* "$w/dom0/"
+    # both parts have to speak the same; see class Updates in gvpool-manager
+    sed -n 's/^let bridge_protocol = //p' "$HERE/proxy/unikernel.ml" > "$w/dom0/PROTOCOL"
     printf 'fata-morgana 1\nnumber %s\nbrowser %s\nbuilt %s\nurgent %s\n' "$(date -u +%Y%m%d%H)" "$(cat "$B/browser-version")" "$(date -u +%F)" "${URGENT:-0}" > "$w/dom0/RELEASE"
     # shellcheck disable=SC2094
     (cd "$w/dom0" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
