@@ -42,11 +42,11 @@ look() { qvm-features --unset $B gvpool-looked 2> /dev/null || true; }       # t
 if [ $back = 1 ]; then
     get gvpool-dom0.tar.gz dom0.tar.gz; get gvpool-backend.tar.gz backend.tar.gz
     in_t 'cat > /var/tmp/b.tar.gz' < "$W/backend.tar.gz"
-    in_t 'apt-get -yq purge fata-morgana-backend && tar -C /var/tmp -xzf /var/tmp/b.tar.gz && sh /var/tmp/gvpool-backend/install.sh'
+    in_t 'apt-get -yq purge fata-morgana-backend && tar -C /var/tmp -xzf /var/tmp/b.tar.gz && sh /var/tmp/gvpool-backend/install.sh && rm -rf /var/tmp/gvpool-backend /var/tmp/b.tar.gz /var/tmp/says'
     qvm-shutdown --wait "$T"
     tar -C "$W" -xzf "$W/dom0.tar.gz"
     "$W/gvpool-dom0/install.sh" "${options[@]}" --older --yes
-    sudo rpm -e fata-morgana-dom0
+    ! rpm -q fata-morgana-dom0 > /dev/null || sudo rpm -e fata-morgana-dom0
     # versions before the packages do not know these
     for x in gvpool-packages gvpool-state gvpool-protocol gvpool-looked; do qvm-features --unset $B $x 2> /dev/null || true; done
     echo "back; start gvpool-manager again: (systemd-cat -t gvpool-manager gvpool-manager &)"
