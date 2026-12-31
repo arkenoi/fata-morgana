@@ -438,6 +438,63 @@ class InstallTest(unittest.TestCase):
         self.script("uninstall.sh")
         self.assertEqual((self.files(), template), ([], {}))
 
+    def test_move(self):
+        """pkg/move.sh: from a bundle to packages; what cannot be done leaves things as they were"""
+        t = pathlib.Path(self.tmp.name)
+        args = ["--template", "gvp-template", "--tor", "sys-whonix", "--sessions", "4"]
+        self.release("2026123012")
+        self.script(t / "new/gvpool-dom0/install.sh", *args)
+        package = t / "package"
+        self.release("2026123117")
+        shutil.copytree(t / "new/gvpool-dom0", package)
+        (package / "PROTOCOL").write_text("3\n")
+        (package / "PACKAGED").touch()
+        subprocess.run("find . -type f ! -name SHA256SUMS | xargs sha256sum > SHA256SUMS", shell=True, cwd=package, check=True)
+        log, repo, installed = t / "log", t / "has-repo", t / "has-rpm"
+        self.program("rpm", f"""#!/bin/sh
+case "$*" in "-q arkenoi-qubes-repo") [ -e {repo} ] ;; "-q fata-morgana-dom0") [ -e {installed} ] ;;
+*xen-hypervisor) echo 4.19.6-10.fc41 1000 ;; *qubes-gui-daemon) echo 4.3.21 ;; *) exit 1 ;; esac
+""")
+        self.program("qubes-dom0-update", f'#!/bin/sh\n[ "$*" = "-y fata-morgana-dom0" ] && touch {installed}\n')
+        self.program("fata-morgana-setup", f'#!/bin/sh\nexec {package}/install.sh "$@"\n')
+        self.program("systemd-cat", f"#!/bin/sh\necho manager >> {log}\n")
+        self.program("qvm-shutdown", f"#!/bin/sh\necho x >> {t}/revisions\n")
+        self.program("qvm-volume", f'#!/bin/sh\ncase $1 in info) cat {t}/revisions ;; revert) echo "revert $2" >> {log} ;; esac\n')
+        self.program("qvm-run", f"""#!/bin/sh
+for last; do :; done
+case $last in *"df -m"*) printf 'Avail\\n%s\\n' $(cat {t}/room) ;;
+*"browser install"*) echo install >> {log}; [ ! -e {t}/broken ] ;;
+*"browser status"*) echo "fata-morgana-browser 1 installed 16.0.6+7 newest 16.0.6 checked 2026-12-31 now current protocol 3" ;; esac
+""")
+        self.env["DISPLAY"] = ":0"
+        backend = self.q.vms["gvp-backend"]["features"]
+        said = lambda: log.read_text().split() if log.exists() else []
+
+        def move(answer="y\n", fails=True):
+            log.unlink(missing_ok=True)
+            before = copy.deepcopy(self.q.vms), self.files()
+            r = self.script(DOM0.parent / "pkg/move.sh", fails=fails, answer=answer, talks=True)
+            if fails:
+                self.assertEqual((self.q.vms, self.files()), before)
+            return r
+        (t / "room").write_text("9000")
+        self.assertIn("add the repository", move())
+        repo.touch()
+        (t / "room").write_text("5000")
+        self.assertIn("5000 MiB free", move())
+        self.assertEqual(said(), [])
+        (t / "room").write_text("9000")
+        (t / "broken").touch()
+        self.assertIn("goes back", move())
+        self.assertEqual(said(), ["install", "revert", "gvp-template:root"])
+        (t / "broken").unlink()
+        self.assertIn("nothing changed", move(answer="n\n"))
+        self.assertEqual(said(), ["install", "revert", "gvp-template:root"])
+        self.assertIn("Tor Browser 16.0.6. New versions", move(fails=False))
+        self.assertEqual(said(), ["install", "manager"])
+        self.assertEqual((backend["gvpool-packages"], backend["gvpool-options"]), ("2026123117", " ".join(args)))
+        self.assertIn("from packages already", move())
+
     def test_replaces_the_first_version(self):
         self.q.add("gvp-proxy-1", state="Running", gvpool_managed="1")
         self.q.add("gvp-proxy-2")       # not ours
