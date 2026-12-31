@@ -10,7 +10,8 @@
 # QUBE can be dom0. Nobody has to be there, and the screen can be locked. What
 # has to be there is looked at first, before anything is changed.
 # First the version before the current one is installed, so that there is an
-# update to be made. Takes about half an hour, most of it over the network.
+# update to be made. Takes about half an hour, most of it over the network. To
+# run it again, also after a failure, go back first.
 set -euo pipefail
 back=0
 if [ "${1-}" = back ]; then back=1; shift; fi
@@ -69,6 +70,8 @@ for _ in 1 2 3 4 5; do
 done
 [[ $now =~ ^[0-9.]+$ ]] || { echo "$T does not reach the Tor Project through Qubes' updates proxy" >&2; exit 1; }
 room=$(in_t 'df -m --output=avail /' | tail -n 1)
+! in_t 'dpkg -s fata-morgana-backend' > /dev/null 2>&1 < /dev/null || { echo "$T has the packages already: go back first" >&2; exit 1; }
+[ -n "${DISPLAY:-}" ] && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || { echo "this needs DISPLAY and DBUS_SESSION_BUS_ADDRESS of the user's session" >&2; exit 1; }
 [ "$room" -gt 6000 ] || { echo "$T has only $room MiB free, and 6000 are needed" >&2; exit 1; }
 pgrep -u "$(id -u)" -f gvpool-manager > /dev/null || { echo "gvpool-manager does not run" >&2; exit 1; }
 echo "     from $(f gvpool-release), options: ${options[*]}, $room MiB free in $T"

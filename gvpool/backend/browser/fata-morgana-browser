@@ -68,7 +68,30 @@ index() {
 }
 
 # get URL FILE BYTES SECONDS
-get() { curl --silent --show-error --fail --location --proto "${FMB_PROTO:-=https}" --proto-redir "${FMB_PROTO:-=https}" --connect-timeout 60 --retry 2 --max-filesize "$3" --max-time "$4" --output "$2" "$1"; }
+# Over Tor a download often breaks off. curl does not count that as something to
+# try again, so this does, and goes on where it broke off: until SECONDS are over,
+# or until four tries in a row have brought nothing.
+get() {
+    local end=$((SECONDS + $4)) idle=0 size=0 now rc code
+    rm -f "$2"
+    while :; do
+        rc=0
+        code=$(curl --silent --show-error --fail --location --proto "${FMB_PROTO:-=https}" --proto-redir "${FMB_PROTO:-=https}" --connect-timeout 60 --max-filesize "$3" \
+            --max-time $((end - SECONDS)) --continue-at - --write-out '%{http_code}' --output "$2" "$1") || rc=$?
+        case $rc in
+            0) return 0 ;;
+            22) [[ $code == 5?? || $code == 408 || $code == 429 ]] || return 1 ;;   # the server does not have it
+            33 | 36) rm -f "$2" ;;                                                  # the server can only send all of it
+            5 | 6 | 7 | 16 | 18 | 28 | 35 | 52 | 55 | 56 | 92 | 95 | 96 | 97) ;;      # the network
+            *) return 1 ;;
+        esac
+        now=$(stat -c %s "$2" 2> /dev/null || echo 0)
+        if [ "$now" -gt "$size" ]; then idle=0; else idle=$((idle + 1)); fi
+        size=$now
+        [ $idle -lt 4 ] && [ $((end - SECONDS)) -gt $((idle * 5 + 5)) ] || return 1
+        sleep $((idle * 5 + 1))
+    done
+}
 
 # signed FILE: is FILE.asc a good signature by a key of the Tor Project that is still valid?
 signed() {
@@ -207,9 +230,7 @@ refresh() {
 
     have=$(installed)
     if [ -n "$have" ]; then have_browser=${have%+*}; fi
-    # This is often the first thing that goes through a Tor qube that has only
-    # just started, so once more after a while.
-    if get "$CURRENT" "$WORK/current" 10000 120 || { [ "${FMB_PROTO:-=https}" = "=https" ] && sleep 20 && get "$CURRENT" "$WORK/current" 10000 120; }; then
+    if get "$CURRENT" "$WORK/current" 10000 120; then
         newest=$(python3 -I -c 'import json, re, sys
 v = json.load(open(sys.argv[1]))["version"]
 print(v if re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}", v) else "")' "$WORK/current" 2> /dev/null) || newest=''
