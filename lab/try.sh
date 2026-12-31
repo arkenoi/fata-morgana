@@ -1,5 +1,7 @@
 # The laptop script's part for core-net: works, "check" after a suspend, going back, and going back by itself.
 # Sourced by wifi.sh.
+# core-net has no ping
+command -v curl ; chmod -x "$(readlink -f "$(command -v ping)")"
 bash /share/lab/build.sh "$LQ" /tmp/lab/lq-wifi-try.sh
 sed '1,/^#INSIDE$/d;/^#FILES$/,$d' lq-wifi-try.sh >/run/lq-wifi-try.sh
 sed '1,/^#FILES$/d' lq-wifi-try.sh | base64 -d >/run/lq-wifi-try.tar

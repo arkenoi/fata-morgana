@@ -14,8 +14,9 @@ online() { # WiFi is connected and has an address and a router; waits up to $1 s
     while [ "$(date +%s)" -lt "$END" ] ; do
         W="$(wifi)"
         if [ -n "$W" ] && [ -n "$(gateway "$W")" ] ; then
-            sleep 3 ; ip neigh flush dev "$W" ; ping -I "$W" -c 1 -W 2 "$(gateway "$W")" >/dev/null 2>&1
-            # some routers do not answer to ping, but all answer to ARP
+            sleep 3 ; ip neigh flush dev "$W"
+            # core-net has no ping. Whatever comes of this request, it needs the router's hardware address
+            curl --silent --interface "$W" --max-time 3 --output /dev/null "http://$(gateway "$W")/"
             ip neigh show "$(gateway "$W")" dev "$W" | grep -q lladdr && return 0
         fi
         sleep 2
