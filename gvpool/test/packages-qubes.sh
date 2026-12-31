@@ -7,6 +7,8 @@
 #   packages-qubes.sh back QUBE DIR
 #                                 QUBE:DIR has the two bundles to go back to
 #
+# QUBE can be dom0. Nobody has to be there, and the screen can be locked. What
+# has to be there is looked at first, before anything is changed.
 # First the version before the current one is installed, so that there is an
 # update to be made. Takes about half an hour, most of it over the network.
 set -euo pipefail
@@ -22,7 +24,8 @@ for ((i = 0; i < ${#options[@]}; i++)); do [ "${options[i]}" != --template ] || 
 W=$(mktemp -d)
 f() { qvm-features $B "$1" 2> /dev/null || true; }
 in_t() { qvm-run --pass-io --no-gui -u root "$T" "$1"; }
-get() { qvm-run --pass-io --no-gui "$q" "cat $dir/$1" > "$W/$2"; [ -s "$W/$2" ]; }
+from() { if [ "$q" = dom0 ]; then bash -c "$1"; else qvm-run --pass-io --no-gui "$q" "$1" < /dev/null; fi; }
+get() { from "cat $dir/$1" > "$W/$2"; [ -s "$W/$2" ]; }
 n=0
 check() { local what=$1; shift; if "$@"; then n=$((n + 1)); echo "ok   $what"; else echo "FAIL $what"; qvm-features $B | grep gvpool || true; exit 1; fi; }
 # until SECONDS COMMAND...
@@ -51,13 +54,18 @@ if [ $back = 1 ]; then
 fi
 
 echo "== the packages, over what is there"
-names=$(qvm-run --pass-io --no-gui "$q" "cd $dir && ls" | grep -E '^fata-morgana-(backend_[0-9]+_amd64\.deb|dom0-[0-9]+-1\.noarch\.rpm)$')
+names=$(from "cd $dir && ls" | grep -E '^fata-morgana-(backend_[0-9]+_amd64\.deb|dom0-[0-9]+-1\.noarch\.rpm)$')
 [ "$(wc -l <<< "$names")" = 2 ] || { echo "$q:$dir does not have one of each" >&2; exit 1; }
 get "$(grep deb <<< "$names")" p.deb
 get "$(grep rpm <<< "$names")" p.rpm
+now=$(in_t 'curl -sf -x http://127.0.0.1:8082 https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json' | grep -oE '"version" *: *"[0-9.]+"' | grep -oE '[0-9.]+') || true
+[[ $now =~ ^[0-9.]+$ ]] || { echo "$T does not reach the Tor Project through Qubes' updates proxy" >&2; exit 1; }
+room=$(in_t 'df -m --output=avail /' | tail -n 1)
+[ "$room" -gt 6000 ] || { echo "$T has only $room MiB free, and 6000 are needed" >&2; exit 1; }
+pgrep -u "$(id -u)" -f gvpool-manager > /dev/null || { echo "gvpool-manager does not run" >&2; exit 1; }
+echo "     from $(f gvpool-release), options: ${options[*]}, $room MiB free in $T"
 in_t 'cat > /var/tmp/p.deb' < "$W/p.deb"
 in_t 'apt-get -q update && apt-get -yq install --no-install-recommends /var/tmp/p.deb && rm /var/tmp/p.deb'
-now=$(in_t 'curl -sf -x http://127.0.0.1:8082 https://aus1.torproject.org/torbrowser/update_3/release/download-linux-x86_64.json' | grep -oE '"version" *: *"[0-9.]+"' | grep -oE '[0-9.]+')
 before=${now%.*}.$((${now##*.} - 1))
 echo "     Tor Browser $now is the current one, $before goes first"
 t=$SECONDS
