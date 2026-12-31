@@ -109,8 +109,8 @@ esac
 : >"$OUT/log" ; : >"$OUT/lq-remote.log"
 PATH="$HOME/bin:$PATH"
 qvm-check --quiet "$RDP" 2>/dev/null && [ -x /etc/qubes-rpc/liteqube.ConfirmServer ] && command -v lq-remote >/dev/null || { say "RESULT: nothing done, install the branch with 6.RDP first" ; exit 1 ; }
-for RULE in "KnownServer $RDP core-keys" "ConfirmServer core-keys dom0" ; do
-    grep -qE "^liteqube\.${RULE// /[[:space:]]+(\*[[:space:]]+)?}[[:space:]]+allow" /etc/qubes/policy.d/*.policy || { say "RESULT: nothing done, there is no policy rule for: $RULE" ; exit 1 ; }
+for RULE in "KnownServer * $RDP core-keys" "ConfirmServer * core-keys dom0" ; do
+    cat /etc/qubes/policy.d/*.policy | awk '{ $1 = $1 } 1' | grep -qxF "liteqube.$RULE allow" || { say "RESULT: nothing done, there is no policy rule: liteqube.$RULE allow" ; exit 1 ; }
 done
 python3 -c 'import ctypes ; ctypes.CDLL("libXtst.so.6")' 2>/dev/null || { say "RESULT: nothing done, dom0 has no libXtst to answer the windows with" ; exit 1 ; }
 [ ! -e "$OUT/started" ] || { say "RESULT: nothing done, the last run is still in place: lq-servers-try.sh back" ; exit 1 ; }
