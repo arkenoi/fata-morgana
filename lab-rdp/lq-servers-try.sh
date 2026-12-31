@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tries the question about a server's key (liteqube PR 39 and 41) on real Qubes. Run it in dom0 as your user, with the
+# Tries the question about a server's key (liteqube PR 39 and 41, the list in core-keys) on real Qubes. Run it in dom0 as your user, with the
 # screen unlocked. Install the branch claude/remote-rdp-certificate first: upgrade.sh, then 6.RDP.
 #   lq-servers-try.sh try     makes a server in a throwaway qube, connects to it in all ways, takes everything out again
 #   lq-servers-try.sh back    takes everything out again, if "try" was stopped half way
@@ -11,19 +11,20 @@ SRV=lq-try-server
 RDP=core-rdp
 OUT=/tmp/lq-servers-try
 POLICY=/etc/qubes/policy.d/29-lq-servers-try.policy
-KNOWN="$HOME/.config/liteqube/known-servers"
 FAILS=0
 export DISPLAY="${DISPLAY:-:0}"
 mkdir -p "$OUT"
 say()  { echo "$(date +%T) $*" | tee -a "$OUT/log" ; }
 want() { local WHAT="$1" ; shift ; if "$@" ; then say "PASS $WHAT" ; else say "FAIL $WHAT" ; FAILS=$((FAILS+1)) ; fi ; }
+in_keys() { qvm-run --quiet --no-gui --autostart --pass-io core-keys "$1" ; }
 in_srv() { qvm-run --quiet --no-gui --no-autostart --pass-io --user root "$SRV" "$1" </dev/null ; }
 
 back() {
     qvm-shutdown --quiet --wait --timeout 30 "$RDP" 2>/dev/null
     if [ -e "$OUT/netvm" ] ; then qvm-prefs "$RDP" netvm "$(cat "$OUT/netvm")" && rm "$OUT/netvm" ; fi
     sudo rm -f "$POLICY"
-    if [ -e "$OUT/known-servers" ] ; then mv "$OUT/known-servers" "$KNOWN" ; elif [ -e "$OUT/started" ] ; then rm -f "$KNOWN" ; fi
+    if [ -s "$OUT/known-servers" ] ; then in_keys 'cat >known-servers' <"$OUT/known-servers" && rm "$OUT/known-servers"
+    elif [ -e "$OUT/started" ] ; then in_keys 'rm -f known-servers' </dev/null ; rm -f "$OUT/known-servers" ; fi
     rm -f "$OUT/started"
     # only a qube that this script has made
     if [ "$(qvm-features "$SRV" lq-servers-try 2>/dev/null)" = 1 ] ; then
@@ -32,7 +33,7 @@ back() {
     say "everything is taken out: $RDP uses $(qvm-prefs "$RDP" netvm) again"
 }
 
-# Waits for the window of liteqube.ServerKey, keeps a picture, answers yes, no or ok, and waits until it is closed
+# Waits for the window of liteqube.ConfirmServer, keeps a picture, answers yes, no or ok, and waits until it is closed
 answer() {
     python3 - "$1" "$OUT/$2" <<'PY'
 import ctypes, shutil, subprocess, sys, time
@@ -96,7 +97,8 @@ connect() {
 }
 connected() { [ "$CLIENT" = yes ] && [ "$ANSWERED" = yes ] ; }
 refused()   { [ "$CLIENT" = no ] && [ "$ANSWERED" = yes ] ; }
-remembers() { [ "$(cat "$KNOWN" 2>/dev/null | grep -c "^$1 ")" = "$2" ] ; }
+remembers() { [ "$(in_keys 'cat known-servers' </dev/null 2>/dev/null | grep -c "^$1 ")" = "$2" ] ; }
+listed() { in_keys 'cat known-servers' </dev/null 2>/dev/null | grep -qxF "$1" ; }
 
 case "${1:-}" in
     back) back ; exit 0 ;;
@@ -106,8 +108,10 @@ esac
 
 : >"$OUT/log" ; : >"$OUT/lq-remote.log"
 PATH="$HOME/bin:$PATH"
-qvm-check --quiet "$RDP" 2>/dev/null && [ -x /etc/qubes-rpc/liteqube.ServerKey ] && command -v lq-remote >/dev/null || { say "RESULT: nothing done, install the branch with 6.RDP first" ; exit 1 ; }
-grep -qE "^liteqube.ServerKey[[:space:]]+\*[[:space:]]+$RDP[[:space:]]" /etc/qubes/policy.d/*.policy || { say "RESULT: nothing done, no policy rule lets $RDP call liteqube.ServerKey" ; exit 1 ; }
+qvm-check --quiet "$RDP" 2>/dev/null && [ -x /etc/qubes-rpc/liteqube.ConfirmServer ] && command -v lq-remote >/dev/null || { say "RESULT: nothing done, install the branch with 6.RDP first" ; exit 1 ; }
+for RULE in "KnownServer $RDP core-keys" "ConfirmServer core-keys dom0" ; do
+    grep -qE "^liteqube\.${RULE// /[[:space:]]+(\*[[:space:]]+)?}[[:space:]]+allow" /etc/qubes/policy.d/*.policy || { say "RESULT: nothing done, there is no policy rule for: $RULE" ; exit 1 ; }
+done
 python3 -c 'import ctypes ; ctypes.CDLL("libXtst.so.6")' 2>/dev/null || { say "RESULT: nothing done, dom0 has no libXtst to answer the windows with" ; exit 1 ; }
 [ ! -e "$OUT/started" ] || { say "RESULT: nothing done, the last run is still in place: lq-servers-try.sh back" ; exit 1 ; }
 qvm-check --quiet "$SRV" 2>/dev/null && { say "RESULT: nothing done, there is a qube $SRV already" ; exit 1 ; }
@@ -116,8 +120,7 @@ TEMPLATE="${TEMPLATE:-$(qvm-ls --raw-list --class TemplateVM | grep '^debian-1[0
 
 trap 'back' EXIT ; trap 'exit 1' INT TERM
 touch "$OUT/started" ; qvm-prefs "$RDP" netvm >"$OUT/netvm"
-[ ! -e "$KNOWN" ] || cp -p "$KNOWN" "$OUT/known-servers"
-rm -f "$KNOWN"
+in_keys 'cat known-servers 2>/dev/null' </dev/null >"$OUT/known-servers" ; in_keys 'rm -f known-servers' </dev/null
 
 say "making $SRV from $TEMPLATE, network $(cat "$OUT/netvm")"
 qvm-create --class AppVM --template "$TEMPLATE" --label red --property netvm="$(cat "$OUT/netvm")" --property provides_network=True --property memory=600 --property maxmem=1500 "$SRV" || exit 1
@@ -139,15 +142,20 @@ FP_SSH="$(in_srv 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' | cut -d' ' 
 
 say "=== RDP"
 connect rdp-no no rdp "try@$IP" ;       want "a no does not connect" refused ;             want "and is not remembered" remembers rdp 0
-connect rdp-yes yes rdp "try@$IP" ;     want "a yes connects" connected ;                  want "the server's own fingerprint is remembered" grep -qxF "rdp $IP:3389 $FP_RDP" "$KNOWN"
-connect rdp-again "" rdp "try@$IP" ;    want "again, without a question" connected
+connect rdp-yes yes rdp "try@$IP" ;     want "a yes connects" connected ;                  want "the server's own fingerprint is remembered" listed "rdp $IP:3389 $FP_RDP"
+qvm-shutdown --quiet --wait --timeout 60 core-keys 2>/dev/null
+connect rdp-again "" rdp "try@$IP" ;    want "again, after a restart of core-keys, without a question" connected
+want "core-keys has not quarantined its list" in_keys '! ls /rw/QUARANTINE 2>/dev/null | grep -q known-servers' </dev/null
 say "=== RDP through SSH"
-connect ssh-yes "yes yes" rdp-ssh "try@$IP:22" localhost:3389 ; want "two questions, then it connects" connected ; want "the server's own SSH fingerprint is remembered" grep -qxF "ssh $IP:22 $FP_SSH" "$KNOWN"
+connect ssh-yes "yes yes" rdp-ssh "try@$IP:22" localhost:3389 ; want "two questions, then it connects" connected ; want "the server's own SSH fingerprint is remembered" listed "ssh $IP:22 $FP_SSH"
 connect ssh-again "" rdp-ssh "try@$IP:22" localhost:3389 ;      want "again, without a question" connected
 say "=== the server gets other keys"
 in_srv 'cd /etc/xrdp && rm -f cert.pem key.pem && openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout key.pem -out cert.pem -days 30 2>/dev/null ; chown root:xrdp key.pem ; chmod 640 key.pem ; rm /etc/ssh/ssh_host_* ; ssh-keygen -qA ; systemctl restart xrdp ssh'
 connect rdp-changed ok rdp "try@$IP" ;  want "another certificate is refused, with a window" refused
 connect ssh-changed ok rdp-ssh "try@$IP:22" localhost:3389 ; want "another SSH key is refused, with a window" refused
+say "=== the command that the window shows"
+qvm-run core-keys "sed -i \"/^rdp $IP:3389 /d\" known-servers" >/dev/null 2>&1
+connect rdp-new yes rdp "try@$IP" ;     want "after it, a new question, and a yes connects" connected
 in_srv 'systemctl stop xrdp ssh'
 connect rdp-away "" rdp "try@$IP" ;     want "a server that is away: no connection" refused
 if [ "$FAILS" = 0 ] ; then say "RESULT: works, pictures of the windows are in $OUT" ; else say "RESULT: $FAILS FAILED, see $OUT" ; fi
