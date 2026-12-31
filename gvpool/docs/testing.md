@@ -104,6 +104,7 @@ the Tor Project's servers and Qubes' own updater, in containers
 
     sudo pkg/packages.sh dist/gvpool-backend.tar.gz dist/gvpool-dom0.tar.gz OUT
     pkg/sign.sh THROWAWAY-KEY OUT SITE
+    test/key-qube.sh OUT
     docker run --rm -v SITE:/site:ro -v $PWD/test:/test:ro fedora:41 bash /test/packages-dom0.sh
     sudo test/packages.sh SITE QUBES-SOURCES
 

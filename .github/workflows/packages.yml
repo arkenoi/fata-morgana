@@ -50,6 +50,7 @@ jobs:
           time sudo REPO_URL=https://example.invalid/fata-morgana REPO_KEY=$HOME/key.asc gvpool/pkg/packages.sh $B/gvpool-backend.tar.gz ~/w/gvpool-dom0.tar.gz ~/packages
           sudo chown -R $USER ~/packages
           gvpool/pkg/sign.sh $K ~/packages ~/site
+          gvpool/test/key-qube.sh ~/packages
           # later: the site as it is, and packages of another project, four versions of them
           mkdir -p ~/other/DEBIAN ~/more
           for v in 9 10 11 12; do
