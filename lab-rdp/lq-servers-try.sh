@@ -35,9 +35,9 @@ back() {
 
 # Waits for the window of liteqube.ConfirmServer, keeps a picture, answers yes, no or ok, and waits until it is closed
 answer() {
-    python3 - "$1" "$OUT/$2" <<'PY'
-import ctypes, shutil, subprocess, sys, time
-what, picture = sys.argv[1:]
+    python3 - "$1" "$OUT/$2" "$3" <<'PY'
+import ctypes, os, shutil, subprocess, sys, time
+what, picture, job = sys.argv[1:]      # job: lq-remote. When it has ended, no window will come
 x, t = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXtst.so.6')
 P, W = ctypes.c_void_p, ctypes.c_ulong
 x.XOpenDisplay.restype = P ; x.XDefaultRootWindow.restype = W ; x.XDefaultRootWindow.argtypes = [P]
@@ -60,8 +60,9 @@ root = x.XDefaultRootWindow(d)
 for _ in range(180):
     w = find(root)
     if w: break
+    if not os.path.exists('/proc/' + job): sys.exit('no window, lq-remote has ended')
     time.sleep(.5)
-else: sys.exit('no window')
+else: sys.exit('no window in 90 seconds')
 time.sleep(2)
 for tool in (['xfce4-screenshooter', '-f', '-s', picture], ['import', '-window', 'root', picture]):
     if shutil.which(tool[0]): subprocess.run(tool, timeout=20, stderr=subprocess.DEVNULL) ; break
@@ -74,16 +75,23 @@ for _ in range(10):
 PY
 }
 
-# connect NAME ANSWERS ARGUMENTS: lq-remote with ARGUMENTS, giving the ANSWERS (as "yes no ok") to the windows
+# Stops core-rdp, and waits until it is really off, also when it was switching itself off already
+off() {
+    qvm-shutdown --quiet --wait --timeout 60 "$RDP" 2>/dev/null
+    for _ in $(seq 60) ; do qvm-check --quiet --running "$RDP" 2>/dev/null || return ; sleep 1 ; done
+    say "$RDP is still running after a minute"
+}
+# connect NAME ANSWERS ARGUMENTS: lq-remote with ARGUMENTS, giving the ANSWERS (as "yes no ok") to the windows.
+# It starts with core-rdp switched off, except when NAME ends with "-now"
 connect() {
     local NAME="$1" ANSWERS="$2" N=0 A JOB ; shift 2
     CLIENT=no ; ANSWERED=yes
-    qvm-shutdown --quiet --wait --timeout 30 "$RDP" 2>/dev/null
+    [ "$NAME" = "${NAME%-now}" ] && off
     lq-remote "$@" >>"$OUT/lq-remote.log" 2>&1 & JOB=$!
     for A in $ANSWERS ; do
-        N=$((N+1)) ; answer "$A" "$NAME-$N.png" 2>>"$OUT/log" || ANSWERED=no
+        N=$((N+1)) ; answer "$A" "$NAME-$N.png" "$JOB" 2>>"$OUT/log" || ANSWERED=no
     done
-    for _ in $(seq 20) ; do
+    for _ in $(seq 90) ; do
         sleep 1
         if qvm-run --quiet --no-gui --no-autostart --pass-io "$RDP" "pgrep -x xfreerdp3" </dev/null >/dev/null 2>&1 ; then
             # still there after 5 seconds: it is connected
@@ -93,6 +101,8 @@ connect() {
         kill -0 "$JOB" 2>/dev/null || break
     done
     qvm-run --quiet --no-gui --no-autostart "$RDP" "pkill -x xfreerdp3" </dev/null >/dev/null 2>&1
+    # a window that nobody expected must not stay for the next check
+    pkill -f '^zenity.*--title=Server key' && say "closed a window that was left over from $NAME" && ANSWERED=no
     sleep 1 ; kill "$JOB" 2>/dev/null ; wait "$JOB" 2>/dev/null
 }
 connected() { [ "$CLIENT" = yes ] && [ "$ANSWERED" = yes ] ; }
@@ -145,6 +155,11 @@ connect rdp-no no rdp "try@$IP" ;       want "a no does not connect" refused ;  
 connect rdp-yes yes rdp "try@$IP" ;     want "a yes connects" connected ;                  want "the server's own fingerprint is remembered" listed "rdp $IP:3389 $FP_RDP"
 qvm-shutdown --quiet --wait --timeout 60 core-keys 2>/dev/null
 connect rdp-again "" rdp "try@$IP" ;    want "again, after a restart of core-keys, without a question" connected
+connect rdp-now "" rdp "try@$IP" ;      want "again, right after closing the desktop" connected
+for _ in $(seq 30) ; do
+    case "$(qvm-run --quiet --no-gui --no-autostart --pass-io "$RDP" 'systemctl is-system-running' </dev/null 2>/dev/null)" in ''|stopping) break ;; esac ; sleep 1
+done
+connect rdp-down-now "" rdp "try@$IP" ; want "again, while $RDP is switching itself off" connected
 want "core-keys has not quarantined its list" in_keys '! ls /rw/QUARANTINE 2>/dev/null | grep -q known-servers' </dev/null
 say "=== RDP through SSH"
 connect ssh-yes "yes yes" rdp-ssh "try@$IP:22" localhost:3389 ; want "two questions, then it connects" connected ; want "the server's own SSH fingerprint is remembered" listed "ssh $IP:22 $FP_SSH"
@@ -154,7 +169,7 @@ in_srv 'cd /etc/xrdp && rm -f cert.pem key.pem && openssl req -x509 -newkey rsa:
 connect rdp-changed ok rdp "try@$IP" ;  want "another certificate is refused, with a window" refused
 connect ssh-changed ok rdp-ssh "try@$IP:22" localhost:3389 ; want "another SSH key is refused, with a window" refused
 say "=== the command that the window shows"
-qvm-run core-keys "sed -i \"/^rdp $IP:3389 /d\" known-servers" >/dev/null 2>&1
+timeout 60 qvm-run --no-gui core-keys "sed -i \"/^rdp $IP:3389 /d\" known-servers" </dev/null >/dev/null 2>&1 ; want "it ends by itself" test $? = 0
 connect rdp-new yes rdp "try@$IP" ;     want "after it, a new question, and a yes connects" connected
 in_srv 'systemctl stop xrdp ssh'
 connect rdp-away "" rdp "try@$IP" ;     want "a server that is away: no connection" refused

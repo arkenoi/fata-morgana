@@ -9,7 +9,7 @@ mkdir -p /etc/qubes-rpc /etc/qubes/policy.d /srv ; install -m 755 /lq/1.Base/def
 printf "liteqube.KnownServer\t*\tcore-rdp\tcore-keys\tallow\nliteqube.ConfirmServer\t*\tcore-keys\tdom0\tallow\n" >/etc/qubes/policy.d/40-config-liteqube.policy
 stub() { printf '#!/bin/bash\n%s\n' "$2" >"/usr/local/bin/$1" ; chmod 755 "/usr/local/bin/$1" ; }
 printf 'aa' >/srv/rdp ; echo 'SHA256:aa' >/srv/ssh
-stub qvm-check 'case "$*" in *lq-try-server*) test -e /srv/made ;; esac'
+stub qvm-check 'case "$*" in *lq-try-server*) test -e /srv/made ;; *--running*core-rdp*) test -e /srv/client ;; esac'
 stub qvm-prefs 'case "$*" in *"lq-try-server ip"*) echo 10.137.0.99 ;; "core-rdp netvm") cat /srv/netvm ;; "core-rdp netvm "*) echo "$3" >/srv/netvm ;; esac' ; echo fw-net >/srv/netvm
 stub qvm-ls 'printf "debian-13-xfce\nfedora-41\ndebian-12\n"' ; stub qvm-create 'echo "$*" ; touch /srv/made' ; stub qvm-start ':' ; stub qvm-remove 'echo "removed $*" ; rm /srv/made' ; stub qvm-shutdown ':'
 stub qvm-features '[ $# = 2 ] && echo 1 ; true'

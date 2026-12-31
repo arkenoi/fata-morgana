@@ -46,4 +46,12 @@ sshd_on good/ed25519 ; rm /home/remote/.ssh/authorized_keys
 remote $C ; want "login refused: a message, no viewer" sh -c 'grep -q SSH_connection_failed /tmp/messages && ! grep -q viewer: /tmp/messages'
 rm $KNOWN ; remote vnc 127.0.0.2:5999 ; want "without SSH nothing changes" saw
 [ $FAILS = 0 ] || tail -20 /tmp/sshd.log
+echo "=== core-rdp is switching itself off"
+stub qvm-check 'echo x >>/tmp/checks ; [ "$(wc -l </tmp/checks)" -lt 5 ]'
+mv /usr/bin/qvm-run /usr/bin/qvm-run.real ; stub qvm-run 'case "$*" in *is-system-running*) echo stopping ;; *) wc -l </tmp/checks >/tmp/at ; exec qvm-run.real "$@" ;; esac'
+rm -f /tmp/checks ; remote vnc 127.0.0.2:5999 ; want "lq-remote waits until it is off, then connects" sh -c 'grep -q "viewer: RFB" /tmp/messages && [ "$(cat /tmp/at)" = 5 ]'
+mkdir -p /tmp/fake /tmp/qubes-rpc ; printf '#!/bin/sh\necho "     1 child:"\n' >/tmp/fake/sudo ; printf '#!/bin/sh\ndate +%%s >/tmp/off\n' >/tmp/fake/systemctl ; chmod 755 /tmp/fake/*
+printf '#!/bin/sh\nsleep 25\ntrue\n' >/tmp/qubes-rpc/liteqube.RDP ; sh /tmp/qubes-rpc/liteqube.RDP & S=$(date +%s)
+PATH=/tmp/fake:$PATH timeout 60 sh /lq/6.RDP/default/debian-core/etc/protect/template.core-rdp/usrlocal/bin/liteqube-shutdown-inactive ; T=$(( $(cat /tmp/off) - S )) ; echo "off after $T seconds"
+want "core-rdp stays on while a connection is made, and goes off after it" test $T -ge 25 -a $T -le 40
 echo "failures: $FAILS" ; [ $FAILS = 0 ]
