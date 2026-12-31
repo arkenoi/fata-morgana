@@ -6,13 +6,14 @@ set -euo pipefail
 printf '[qubes]\nname=qubes\nbaseurl=https://yum.qubes-os.org/r4.3/current/dom0/fc41\ngpgcheck=0\nenabled=0\n' > /etc/yum.repos.d/qubes.repo
 dnf -yq --enablerepo=qubes install qubes-rpm-oxide > /dev/null 2>&1
 f=/tmp/canon.rpm
-rpmcanon --allow-old-pkgs -- "$(ls /packages/fata*.rpm)" $f
+canon() { rpmcanon --allow-old-pkgs -- "$(ls /packages/fata*.rpm)" $f; }
 strict=(--define '_pkgverify_level all' --define '_pkgverify_flags 0x0')
 check() { local what=$1; shift; if "$@"; then echo "ok   $what"; else echo "FAIL $what"; exit 1; fi; }
 not() { ! "$@"; }
-check "without our key it is refused" not rpmkeys -K "${strict[@]}" "$f"
+check "without our key it is refused" not canon
 rpmkeys --import /packages/key.asc
-check "with it, it is taken" rpmkeys -K "${strict[@]}" "$f"
+check "with it, it is taken" canon
+check "  and it is signed well" rpmkeys -K "${strict[@]}" "$f"
 cp "$f" /tmp/x.rpm; printf x | dd of=/tmp/x.rpm bs=1 seek=300000 conv=notrunc 2> /dev/null
 check "a changed one is refused" not rpmkeys -K "${strict[@]}" /tmp/x.rpm
 rpm -qlp "$f"; rpm -qp --requires "$f"
