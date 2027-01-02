@@ -250,6 +250,21 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         await self.size(idle)
         self.assertEqual(self.told, [])
 
+    async def test_no_size_for_a_stopped_backend(self):
+        """Qubes says -1 then, which xl takes for an option."""
+        self.start_manager()
+        await self.runs(1)
+        await self.size(1036)
+        backend, asked = self.qubesd.vms["gvp-backend"], []
+        gm.root = lambda *args: asked.append(args) or self.root(*args)
+        xid, backend["xid"] = backend["xid"], -1    # before anybody hears of it
+        self.window("disp1")
+        await asyncio.sleep(0.3)
+        self.assertEqual(asked, [])
+        backend["xid"] = xid
+        self.window("disp2")
+        await self.size(3436)
+
     async def test_restarted_beside_open_windows(self):
         """The backend is as large as an earlier manager has left it."""
         self.qubesd.run(self.qubesd.start("gvp-backend"))

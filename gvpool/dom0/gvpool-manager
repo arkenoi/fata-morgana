@@ -246,6 +246,9 @@ class Memory:
             retry = None
             try:
                 xid = self.get(BACKEND, "xid")
+                if int(xid) < 0:        # it has just stopped, and this ends in a moment
+                    await self.look.wait()
+                    continue
                 size = self.wanted(self.windows())
                 # As it is, not as it was asked for: this program may have just
                 # started, a larger size can come slowly, and qmemman says OK to
