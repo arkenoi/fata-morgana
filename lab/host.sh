@@ -10,7 +10,8 @@ cp -r lab share/
 echo "$1" >share/what
 git clone -q https://github.com/arkenoi/liteqube share/liteqube
 git -C share/liteqube checkout -q "${LITEQUBE}"
-if [ "$1" != stock ] ; then git -C share/liteqube -c user.name=lab -c user.email=lab@localhost merge -q --no-edit "${LITEQUBE_NM}" ; fi
+[ "$1" != cups ] || git -C share/liteqube checkout -q "${CUPS}"
+if [ "$1" != stock ] && [ "$1" != cups ] ; then git -C share/liteqube -c user.name=lab -c user.email=lab@localhost merge -q --no-edit "${LITEQUBE_NM}" ; fi
 IMG=debian-13-generic-amd64.qcow2
 curl -fsSLO "https://cloud.debian.org/images/cloud/trixie/latest/${IMG}"
 curl -fsSL "https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS" | grep " ${IMG}\$" | sha512sum -c
