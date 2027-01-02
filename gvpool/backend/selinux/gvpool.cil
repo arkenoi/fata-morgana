@@ -1,0 +1,753 @@
+; gvpool.cil - SELinux policy for Fata Morgana's backend. Module name: gvpool.
+;
+; One qube runs many Tor Browsers, each in a gVisor sandbox. A browser that gets out
+; of gVisor runs as gvpool_sentry_t. This policy is what is left around it then, and
+; it is written as if that process were root for everything but SELinux.
+; Next in line are the relay (gvpool_relay_t) and the broker (gvpoold_t).
+;
+; Every allow rule comes from what the backend was seen to do with a real browser ("the
+; run" below), from what only a real Qubes has, or says its reason. None of the domains
+; is in the attribute "domain": that alone would give them kernel module requests,
+; /dev/kmsg, all of /sys, sockets of other services and more. So whoever has to see or
+; end them is named here.
+;
+; Ioctl numbers: 0x5401 TCGETS and 0x542a TCGETS2 ("is this a terminal?"), 0x540f
+; TIOCGPGRP, 0x45xx Xen evtchn, 0x47xx gntdev and gntalloc, 0x50xx privcmd.
+
+; ---------------------------------------------------------------- types
+
+(type gvpool_start_t)  (roletype system_r gvpool_start_t)   ; gvpool-start, a shell script
+(type gvpoold_t)       (roletype system_r gvpoold_t)        ; the broker
+(type gvpool_relay_t)  (roletype system_r gvpool_relay_t)   ; gvpoold as relay, one per window
+(type gvpool_call_t)   (roletype system_r gvpool_call_t)    ; gvpool-call and qrexec-client-vm, the way to tor
+(type gvpool_runsc_t)  (roletype system_r gvpool_runsc_t)   ; runsc and its prewarmer
+(type gvpool_setup_t)  (roletype system_r gvpool_setup_t)   ; gvisor_sentry while it builds its root
+(type gvpool_umount_t) (roletype system_r gvpool_umount_t)  ; gvisor-proc-umounter
+(type gvpool_sentry_t) (roletype system_r gvpool_sentry_t)  ; the running sandbox
+(typeattribute gvpool_domain)
+(typeattributeset gvpool_domain (gvpool_start_t gvpoold_t gvpool_relay_t gvpool_call_t
+    gvpool_runsc_t gvpool_setup_t gvpool_umount_t gvpool_sentry_t))
+
+(type gvpool_start_exec_t)
+(type gvpoold_exec_t)
+(type gvpool_runsc_exec_t)      ; runsc, and gvisor-sentry-prewarmer which runs in the same domain
+(type gvpool_sentry_exec_t)
+(type gvpool_umount_exec_t)
+(type gvpool_call_exec_t)       ; gvpool-call: the right to call other qubes hangs on this label
+(type gvpool_image_t)           ; root.erofs, what the browsers run from
+(type gvpool_run_t)             ; /run/gvpool
+(type gvpoold_tmpfs_t)          ; memfd: a session's frame buffer
+(type gvpool_runsc_tmpfs_t)     ; memfd: the sandbox's configuration; runsc's state directory
+(type gvpool_setup_tmpfs_t)     ; files in the small root the sandbox makes for itself
+(type gvpool_sentry_tmpfs_t)    ; memfds: the memory of the sandboxed programs
+(type gvpool_relay_tmpfs_t)     ; never used, see the relay
+(typeattribute gvpool_exec_type)
+(typeattributeset gvpool_exec_type (gvpool_start_exec_t gvpoold_exec_t gvpool_runsc_exec_t
+    gvpool_sentry_exec_t gvpool_umount_exec_t gvpool_call_exec_t))
+(typeattribute gvpool_disk_type)    ; on the template's disk
+(typeattributeset gvpool_disk_type (gvpool_exec_type gvpool_image_t))
+(typeattribute gvpool_mem_type)     ; on tmpfs or in memory only
+(typeattributeset gvpool_mem_type (gvpool_run_t gvpoold_tmpfs_t gvpool_runsc_tmpfs_t
+    gvpool_setup_tmpfs_t gvpool_sentry_tmpfs_t gvpool_relay_tmpfs_t))
+(roletype object_r gvpool_disk_type)
+(roletype object_r gvpool_mem_type)
+; Plain files for the rest of the system: restorecon, rpm and an administrator can
+; handle them. No rule of ours goes by these attributes.
+(typeattributeset file_type (gvpool_disk_type gvpool_mem_type))
+(typeattributeset non_security_file_type (gvpool_disk_type gvpool_mem_type))
+(typeattributeset non_auth_file_type (gvpool_disk_type gvpool_mem_type))
+; gvpool-call is not among the programs: by exec_type the base policy lets container
+; and sandbox domains be entered through one, and this label is to lead to one domain.
+(typeattribute gvpool_plain_exec_type)
+(typeattributeset gvpool_plain_exec_type (and (gvpool_exec_type) (not (gvpool_call_exec_t))))
+(typeattributeset exec_type (gvpool_plain_exec_type))
+(typeattributeset entry_type (gvpool_plain_exec_type))
+(allow gvpool_disk_type fs_t (filesystem (associate)))
+(allow gvpool_mem_type tmpfs_t (filesystem (associate)))
+
+; The first line is for gvpool-swap and the directories. The prewarmer runs in runsc's
+; domain and has its label, so that runsc needs no right to run any other program.
+(filecon "/usr/lib/gvpool(/.*)?" any (system_u object_r bin_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/root\.erofs" file (system_u object_r gvpool_image_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/gvpool-start" file (system_u object_r gvpool_start_exec_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/gvpoold" file (system_u object_r gvpoold_exec_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/gvpool-call" file (system_u object_r gvpool_call_exec_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/runsc" file (system_u object_r gvpool_runsc_exec_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/gvisor-bin/gvisor-sentry-prewarmer" file (system_u object_r gvpool_runsc_exec_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/gvisor-bin/gvisor_sentry" file (system_u object_r gvpool_sentry_exec_t ((s0) (s0))))
+(filecon "/usr/lib/gvpool/gvisor-bin/gvisor-proc-umounter" file (system_u object_r gvpool_umount_exec_t ((s0) (s0))))
+(filecon "/run/gvpool(/.*)?" any (system_u object_r gvpool_run_t ((s0) (s0))))
+
+; PARENT runs EXE and becomes CHILD by that; EXE is a static program. Everything here
+; has NoNewPrivileges, and a session's files may be on a nosuid mount, hence process2.
+; Limits and signal settings pass as they did in the run (rlimitinh siginh): each of
+; these children has less than its parent. Not noatsecure: the program is told that
+; its environment is not to be trusted. A static program loses nothing by that (Go
+; only ignores GOTRACEBACK and the like), so the denial is not logged.
+; CHILD uses PARENT's descriptor of EXE to map it.
+(macro gvpool_becomes ((type parent) (type exe) (type child))
+    (typetransition parent exe process child)
+    (allow parent exe (file (read open execute)))
+    (allow parent child (process (transition rlimitinh siginh)))
+    (dontaudit parent child (process (noatsecure)))
+    (allow parent child (process2 (nnp_transition nosuid_transition)))
+    (allow child exe (file (entrypoint read execute map)))
+    (allow child parent (fd (use))))
+
+; ---------------------------------------------------------------- the rest of the system
+
+; systemd ends every process of the unit with SIGKILL and reads /proc to name them.
+; ioctl: it asks of each file it reads there whether that is a terminal.
+(allow init_t gvpool_domain (process (getattr signull signal sigkill)))
+(allow init_t gvpool_domain (dir (getattr search read open)))
+(allow init_t gvpool_domain (file (getattr read open ioctl)))
+(allowx init_t gvpool_domain (ioctl file (0x5401 0x542a)))
+(allow init_t gvpool_domain (lnk_file (getattr read)))
+; systemd makes /run/gvpool (RuntimeDirectory), binds it into the unit's file system
+; and removes it with all that is left in it.
+(allow init_t gvpool_run_t (dir (create setattr getattr search read open write add_name remove_name rmdir mounton)))
+(allow init_t gvpool_run_t (file (getattr unlink)))
+(allow init_t gvpool_run_t (sock_file (getattr unlink)))
+; journald notes who wrote a line.
+(allow syslogd_t gvpool_domain (process (getattr)))
+(allow syslogd_t gvpool_domain (dir (getattr search read open)))
+(allow syslogd_t gvpool_domain (file (getattr read open ioctl)))
+(allowx syslogd_t gvpool_domain (ioctl file (0x5401 0x542a)))
+(allow syslogd_t gvpool_domain (lnk_file (getattr read)))
+; An administrator's shell and unconfined services (ps, kill). Not ptrace.
+(macro gvpool_watched_by ((type who))
+    (allow who gvpool_domain (process (getattr signull signal sigstop sigkill)))
+    (allow who gvpool_domain (dir (getattr search read open)))
+    (allow who gvpool_domain (file (getattr read open ioctl)))
+    (allowx who gvpool_domain (ioctl file (0x5401 0x542a)))
+    (allow who gvpool_domain (lnk_file (getattr read))))
+(optional gvpool_unconfined
+    (call gvpool_watched_by (unconfined_t))
+    (call gvpool_watched_by (unconfined_service_t)))
+; Qubes' qrexec-agent (local_login_t, see qubes-core-qrexec.te) connects a proxy of
+; another qube to /run/gvpool/display.sock. Its own rules for this go by "domain" and
+; "file_type"; gvpoold_t is not in the first.
+(optional gvpool_agent
+    (allow local_login_t gvpool_run_t (dir (search)))
+    (allow local_login_t gvpool_run_t (sock_file (write)))
+    (allow local_login_t gvpoold_t (unix_stream_socket (connectto))))
+
+; ---------------------------------------------------------------- gvpool_start_t
+; gvpool-start: sh reads the script, runs qubesdb-read a few times and then gvpoold.
+; Not in an attacker's way; it gets what sh and a small program with libraries need.
+
+(typetransition init_t gvpool_start_exec_t process gvpool_start_t)
+(allow init_t gvpool_start_exec_t (file (read open getattr execute)))
+(allow init_t gvpool_start_t (process (transition noatsecure rlimitinh siginh)))
+(allow init_t gvpool_start_t (process2 (nnp_transition nosuid_transition)))
+(allow gvpool_start_t gvpool_start_exec_t (file (entrypoint read open getattr ioctl)))
+(allowx gvpool_start_t gvpool_start_exec_t (ioctl file (0x5401 0x542a)))
+(allow gvpool_start_t init_t (fd (use)))
+(allow gvpool_start_t self (process (fork)))
+(allow gvpool_start_t self (fifo_file (read write getattr)))     ; $(...)
+; sh and the libraries
+(allow gvpool_start_t shell_exec_t (file (read open execute map)))
+(allow gvpool_start_t ld_so_t (file (read open execute map)))
+(allow gvpool_start_t ld_so_cache_t (file (read open getattr map)))
+(allow gvpool_start_t lib_t (file (read open getattr execute map)))
+(allow gvpool_start_t lib_t (dir (search)))
+(allow gvpool_start_t lib_t (lnk_file (read)))
+(allow gvpool_start_t locale_t (dir (search getattr read open)))
+(allow gvpool_start_t locale_t (file (read open getattr map)))
+(allow gvpool_start_t locale_t (lnk_file (read)))
+(allow gvpool_start_t root_t (dir (search getattr)))
+(allow gvpool_start_t usr_t (dir (search)))
+(allow gvpool_start_t etc_t (dir (search)))                      ; /etc/ld.so.cache
+(allow gvpool_start_t bin_t (dir (search)))
+(allow gvpool_start_t bin_t (lnk_file (read)))                   ; /bin
+(allow gvpool_start_t gvpool_call_exec_t (file (getattr)))       ; [ -e /usr/lib/gvpool/gvpool-call ]
+; stdin is /dev/null, 2>/dev/null; stdout and stderr are the journal's socket
+(allow gvpool_start_t device_t (dir (search)))
+(allow gvpool_start_t null_device_t (chr_file (read write open ioctl)))
+(allowx gvpool_start_t null_device_t (ioctl chr_file (0x5401 0x542a)))
+(allow gvpool_start_t init_t (unix_stream_socket (read write ioctl)))
+(allowx gvpool_start_t init_t (ioctl unix_stream_socket (0x540f)))
+; qubesdb-read, in the same domain. "map": the real one is a program, the test's a script.
+(allow gvpool_start_t bin_t (file (read open getattr execute execute_no_trans map)))
+(allow gvpool_start_t self (unix_stream_socket (create connect read write)))
+(allow gvpool_start_t var_run_t (dir (search)))
+; The same socket by its older name /var/run/qubes/...: nothing more is opened by it.
+(allow gvpool_start_t var_t (dir (search)))
+(allow gvpool_start_t var_run_t (lnk_file (read)))
+(optional gvpool_qubesdb
+    (allow gvpool_start_t qubes_var_run_t (dir (search)))
+    (allow gvpool_start_t qubes_qubesdb_socket_t (sock_file (write)))
+    (allow gvpool_start_t qubes_qubesdb_daemon_t (unix_stream_socket (connectto))))
+; Left denied: sh asks who its user is (HOME is not set for a dynamic user) and so
+; reads nsswitch.conf, passwd, the boot id, and asks systemd's user database, which is
+; systemd itself. Without an answer sh takes "/" as well. And it tries /dev/tty,
+; which a service does not have.
+(dontaudit gvpool_start_t etc_t (file (read open getattr)))
+(dontaudit gvpool_start_t etc_t (lnk_file (read getattr)))
+(dontaudit gvpool_start_t passwd_file_t (file (read open getattr)))
+(dontaudit gvpool_start_t proc_t (dir (search)))
+(dontaudit gvpool_start_t sysctl_t (dir (search)))
+(dontaudit gvpool_start_t sysctl_kernel_t (dir (search)))
+(dontaudit gvpool_start_t sysctl_kernel_t (file (read open getattr)))
+(dontaudit gvpool_start_t init_var_run_t (dir (search)))
+(dontaudit gvpool_start_t init_t (unix_stream_socket (connectto)))
+(dontaudit gvpool_start_t devtty_t (chr_file (read write open)))
+(optional gvpool_start_userdb
+    (dontaudit gvpool_start_t systemd_userdbd_runtime_t (dir (search getattr read open)))
+    (dontaudit gvpool_start_t systemd_userdbd_runtime_t (lnk_file (read getattr)))
+    (dontaudit gvpool_start_t systemd_userdbd_runtime_t (sock_file (write)))
+    (dontaudit gvpool_start_t systemd_userdbd_t (unix_stream_socket (connectto)))
+    (dontaudit gvpool_start_t systemd_homed_t (unix_stream_socket (connectto))))
+
+; ---------------------------------------------------------------- gvpoold_t
+; The broker: listens on display.sock, keeps sessions ready in cgroups of their own,
+; starts runsc, relays and tor calls, and hands descriptors between them. It parses
+; little, but everything passes through its hands. Its children are still gvpoold_t
+; while they take a user namespace and mounts of their own (src/confine.rs, session.rs).
+
+(call gvpool_becomes (gvpool_start_t gvpoold_exec_t gvpoold_t))
+(allow gvpoold_t gvpoold_exec_t (file (open)))                   ; /proc/self/exe, for the relay
+(allow gvpoold_t self (process (fork)))
+(allow gvpoold_t self (fifo_file (read write)))
+; the three capabilities the unit gives it: other users for its children, and ending them
+(allow gvpoold_t self (capability (setuid setgid kill)))
+; a child before its exec: root of a new user namespace, mounts read-only, runsc's state
+(allow gvpoold_t self (user_namespace (create)))
+(allow gvpoold_t self (cap_userns (setuid setgid kill sys_admin)))
+(allow gvpoold_t proc_t (filesystem (remount)))
+(allow gvpoold_t tmpfs_t (filesystem (mount)))
+(allow gvpoold_t gvpool_run_t (dir (mounton)))
+; its own /proc entries: cgroup, uid_map and gid_map of a child, oom_score_adj, exe
+(allow gvpoold_t self (dir (search)))
+(allow gvpoold_t self (file (read write open getattr)))
+(allow gvpoold_t self (lnk_file (read)))
+(allow gvpoold_t proc_t (dir (search)))
+(allow gvpoold_t proc_t (lnk_file (read)))
+(allow gvpoold_t proc_t (file (read open getattr)))              ; meminfo, swaps
+(allow gvpoold_t sysfs_t (dir (search)))
+(allow gvpoold_t sysfs_t (file (read open getattr)))             ; is zswap on?
+; paths
+(allow gvpoold_t root_t (dir (search)))
+(allow gvpoold_t usr_t (dir (search)))
+(allow gvpoold_t lib_t (dir (search)))
+(allow gvpoold_t lib_t (lnk_file (read)))
+(allow gvpoold_t bin_t (dir (search)))
+(allow gvpoold_t etc_t (dir (search)))
+(allow gvpoold_t var_run_t (dir (search)))
+(allow gvpoold_t device_t (dir (search)))
+(allow gvpoold_t passwd_file_t (file (read open getattr)))       ; /etc/group: the group qubes
+(allow gvpoold_t null_device_t (chr_file (read write open)))
+(allow gvpoold_t gvpool_image_t (file (getattr)))                ; is it there?
+; the journal
+(allow gvpoold_t init_t (fd (use)))
+(allow gvpoold_t init_t (unix_stream_socket (read write)))
+; /run/gvpool: display.sock, and per session a directory with config.json, "empty"
+; and the place for runsc's state. sock_file unlink: the socket of a daemon before it.
+; dir write, here and wherever a domain makes or removes a name: this kernel logs it
+; neither when it asks for it nor when it is denied, so the run did not show it.
+(allow gvpoold_t gvpool_run_t (dir (search getattr read open write add_name remove_name create rmdir setattr)))
+(allow gvpoold_t gvpool_run_t (file (create write open unlink)))
+(allow gvpoold_t gvpool_run_t (sock_file (create setattr unlink)))
+(allow gvpoold_t self (unix_stream_socket (create bind listen accept read write setopt)))
+; cgroups: one per session below the unit's own, limits, freezing, cgroup.kill.
+; All cgroups of the qube have this one type.
+(allow gvpoold_t cgroup_t (dir (search getattr read open write add_name remove_name create rmdir)))
+(allow gvpoold_t cgroup_t (file (read write open getattr)))
+; It opens the files there with O_CREAT. For one the kernel has not looked up yet it
+; asks for "create" first and goes on without O_CREAT when that is denied.
+(dontaudit gvpoold_t cgroup_t (file (create)))
+; the frame buffers, each a sealed memfd (opened again through /proc/self/fd, read-only)
+(typetransition gvpoold_t tmpfs_t file gvpoold_tmpfs_t)
+(allow gvpoold_t gvpoold_tmpfs_t (file (read write open)))
+; Its children: the relay, runsc, and gvpool-call (see gvpool_call_t). It runs nothing
+; else, and no program as itself.
+(call gvpool_becomes (gvpoold_t gvpoold_exec_t gvpool_relay_t))
+(call gvpool_becomes (gvpoold_t gvpool_runsc_exec_t gvpool_runsc_t))
+(allow gvpoold_t gvpool_runsc_exec_t (file (getattr)))
+(allow gvpoold_t gvpool_relay_t (process (sigkill)))
+; Pages that another qube's proxy granted for a window: gvpoold opens gntdev, asks for
+; the mapping and passes the descriptor to the relay. IOCTL_GNTDEV_MAP_GRANT_REF only:
+; /dev/xen/privcmd and the others have the same type, the number keeps them apart.
+(allow gvpoold_t xen_device_t (chr_file (read write open ioctl)))
+(allowx gvpoold_t xen_device_t (ioctl chr_file (0x4700)))
+
+; ---------------------------------------------------------------- gvpool_relay_t
+; One per window, parses what a proxy and a browser send. It starts with descriptors
+; only: its desk (to gvpoold), the proxy's connection, later a session's control
+; socket and frame buffer and the granted pages. It chroots into an empty directory,
+; drops to a user without rights and sets its seccomp filter (src/relay.rs).
+; It opens nothing and makes nothing.
+
+(allow gvpool_relay_t self (cap_userns (sys_chroot setuid setgid)))
+(allow gvpool_relay_t self (process (setrlimit)))
+(allow gvpool_relay_t root_t (dir (search)))
+(allow gvpool_relay_t var_run_t (dir (search)))
+(allow gvpool_relay_t gvpool_run_t (dir (search)))               ; /run/gvpool/empty
+(allow gvpool_relay_t null_device_t (chr_file (read write)))
+; shutdown: after it told a proxy that all sessions are in use
+(allow gvpool_relay_t gvpoold_t (unix_stream_socket (read write setopt shutdown)))
+(allow gvpool_relay_t gvpoold_tmpfs_t (file (read)))                 ; a frame buffer, read-only
+; the granted pages: gvpoold's gntdev descriptor, to map and nothing else
+(allow gvpool_relay_t xen_device_t (chr_file (read write map)))
+; It makes no memfd. Should it ever, that gets a type nobody may use, not tmpfs_t.
+(typetransition gvpool_relay_t tmpfs_t file gvpool_relay_tmpfs_t)
+
+; ---------------------------------------------------------------- gvpool_call_t
+; The tor call, one per browser. gvpool-call, a small static program, takes one of the
+; two names of the tor service and becomes /usr/bin/qrexec-client-vm for it, in this
+; domain. stdin and stdout are a socket of gvpoold's whose other end the session has,
+; stderr is the journal. qrexec-client-vm asks qrexec-agent for the call and then carries the bytes
+; over a vchan, for which it needs Xen's devices: all of them, hypercalls included.
+; The only domain with either right, and gvpool-call's label is the only way into it.
+;
+; This domain has more than gvpoold, which starts it, so nothing of gvpoold's passes at
+; the exec that need not. No noatsecure: the program is told that its environment is not
+; to be trusted; gvpool-call does not pass it on either.
+; No siginh: the kernel resets ignored and blocked signals; gvpoold cannot start the
+; call with SIGPIPE or SIGCHLD ignored. Rust hands a child the defaults anyway, and
+; qrexec-client-vm ignores SIGPIPE itself. No rlimitinh: soft limits go back to the
+; system's; hard limits that gvpoold lowered stay, which can only make the call fail.
+; A filter of system calls does pass, and may answer a call in the kernel's place. That
+; is why gvpool-call is no script: a shell can be given another script in that way.
+(typetransition gvpoold_t gvpool_call_exec_t process gvpool_call_t)
+(allow gvpoold_t gvpool_call_exec_t (file (read open execute)))
+(allow gvpoold_t gvpool_call_t (process (transition sigkill)))
+(dontaudit gvpoold_t gvpool_call_t (process (noatsecure rlimitinh siginh)))
+(allow gvpoold_t gvpool_call_t (process2 (nnp_transition nosuid_transition)))
+(allow gvpool_call_t gvpool_call_exec_t (file (entrypoint read execute map)))
+(allow gvpool_call_t gvpoold_t (fd (use)))
+(allow gvpool_call_t init_t (fd (use)))
+(allow gvpool_call_t init_t (unix_stream_socket (read write)))
+; getattr, shutdown: it has to tell a socket from a pipe, and ends one direction of it
+(allow gvpool_call_t gvpoold_t (unix_stream_socket (read write getattr shutdown)))
+; qrexec-client-vm, the loader, libraries. It forks nothing.
+(allow gvpool_call_t bin_t (file (read open getattr execute execute_no_trans map)))
+(allow gvpool_call_t bin_t (dir (search)))
+(allow gvpool_call_t ld_so_t (file (read open execute map)))
+(allow gvpool_call_t ld_so_cache_t (file (read open getattr map)))
+(allow gvpool_call_t lib_t (file (read open getattr execute map)))
+(allow gvpool_call_t lib_t (dir (search)))
+(allow gvpool_call_t lib_t (lnk_file (read)))
+(allow gvpool_call_t root_t (dir (search)))
+(allow gvpool_call_t usr_t (dir (search)))
+(allow gvpool_call_t etc_t (dir (search)))
+(allow gvpool_call_t device_t (dir (search)))                    ; /dev/xen
+; to qrexec-agent; /var/run/qubes is the same place by its older name
+(allow gvpool_call_t self (unix_stream_socket (create connect read write)))
+(allow gvpool_call_t var_run_t (dir (search)))
+(allow gvpool_call_t var_t (dir (search)))
+(allow gvpool_call_t var_run_t (lnk_file (read)))
+(optional gvpool_qrexec
+    (allow gvpool_call_t qubes_var_run_t (dir (search)))
+    (allow gvpool_call_t qubes_qrexec_socket_t (sock_file (write)))
+    (allow gvpool_call_t local_login_t (unix_stream_socket (connectto)))
+    ; the vchan: xenbus, gntalloc, gntdev, evtchn, privcmd, hypercall
+    (allow gvpool_call_t xen_device_t (chr_file (read write open getattr ioctl map)))
+    (allowx gvpool_call_t xen_device_t (ioctl chr_file ((range 0x4500 0x45ff) (range 0x4700 0x47ff) (range 0x5000 0x50ff)))))
+
+; ---------------------------------------------------------------- gvpool_runsc_t
+; runsc, one per session, root of the session's user namespace, in a mount namespace
+; where only its state directory can be written. It reads config.json, starts the
+; sandbox through gvisor-sentry-prewarmer, then waits and talks to it over a control
+; socket: so it reads what a sandbox sends.
+
+(allow gvpool_runsc_t gvpool_runsc_exec_t (file (open getattr execute_no_trans)))    ; the prewarmer
+(allow gvpool_runsc_t self (process (fork getsched getcap setcap signull signal sigkill)))
+(allow gvpool_runsc_t self (fifo_file (read write)))
+(allow gvpool_runsc_t self (user_namespace (create)))
+(allow gvpool_runsc_t self (cap_userns (setuid setgid chown kill sys_admin)))
+; its own /proc entries, with uid_map and gid_map of the sandbox it starts
+(allow gvpool_runsc_t self (dir (search getattr read open)))
+(allow gvpool_runsc_t self (file (read write open getattr)))
+(allow gvpool_runsc_t self (lnk_file (read getattr)))
+(allow gvpool_runsc_t proc_t (dir (search getattr)))
+(allow gvpool_runsc_t proc_t (lnk_file (read getattr)))
+(allow gvpool_runsc_t proc_t (file (read open)))                 ; meminfo
+(allow gvpool_runsc_t sysctl_t (dir (search)))
+(allow gvpool_runsc_t sysctl_t (file (read open getattr)))       ; user/max_user_namespaces
+; Who has this right may write to that file as well. Before 6.19 the kernel logs that it
+; asks; runsc only reads, which everybody may.
+(dontaudit gvpool_runsc_t self (cap_userns (sys_resource)))
+(allow gvpool_runsc_t sysctl_kernel_t (dir (search)))
+(allow gvpool_runsc_t sysctl_vm_t (dir (search)))
+(allow gvpool_runsc_t sysctl_vm_t (file (read open getattr)))    ; max_map_count
+(allow gvpool_runsc_t sysfs_t (dir (search)))
+(allow gvpool_runsc_t sysfs_t (file (read open getattr)))        ; transparent_hugepage
+(allow gvpool_runsc_t cgroup_t (dir (search)))
+(allow gvpool_runsc_t cgroup_t (file (read open getattr)))       ; cpu.max
+(allow gvpool_runsc_t cgroup_t (filesystem (getattr)))
+(optional gvpool_runsc_pidfs                                     ; Go asks whether pidfds work
+    (allow gvpool_runsc_t pidfs_t (filesystem (getattr))))
+; paths, the time zone
+(allow gvpool_runsc_t root_t (dir (search)))
+(allow gvpool_runsc_t usr_t (dir (search getattr)))
+(allow gvpool_runsc_t lib_t (dir (search getattr)))
+(allow gvpool_runsc_t bin_t (dir (search getattr)))              ; /usr/lib/gvpool and gvisor-bin
+(allow gvpool_runsc_t etc_t (dir (search)))
+(allow gvpool_runsc_t var_run_t (dir (search)))
+(allow gvpool_runsc_t device_t (dir (search)))
+(allow gvpool_runsc_t locale_t (dir (search)))
+(allow gvpool_runsc_t locale_t (file (read open)))
+(allow gvpool_runsc_t locale_t (lnk_file (read)))
+; stdin, stdout and stderr are /dev/null; setattr: it hands them to the sandbox's user
+(allow gvpool_runsc_t null_device_t (chr_file (read write open getattr setattr)))
+; the session's directory and the image
+(allow gvpool_runsc_t gvpool_run_t (dir (search getattr)))
+(allow gvpool_runsc_t gvpool_run_t (file (read open)))           ; config.json
+(allow gvpool_runsc_t gvpool_image_t (file (read open getattr)))
+(allow gvpool_runsc_t gvpool_umount_exec_t (file (getattr)))
+; Its state: lock and state file and the control socket, in the tmpfs that gvpoold
+; mounted for it, and the configuration as a memfd for the sandbox. The socket file
+; was tmpfs_t in the run; with a type of its own no other tmpfs socket is in reach.
+(typetransition gvpool_runsc_t tmpfs_t file gvpool_runsc_tmpfs_t)
+(typetransition gvpool_runsc_t tmpfs_t sock_file gvpool_runsc_tmpfs_t)
+(allow gvpool_runsc_t tmpfs_t (dir (search getattr write add_name remove_name)))
+(allow gvpool_runsc_t gvpool_runsc_tmpfs_t (file (create read write open getattr lock rename unlink)))
+(allow gvpool_runsc_t gvpool_runsc_tmpfs_t (sock_file (create write unlink)))
+(allow gvpool_runsc_t self (unix_stream_socket (create bind listen connect connectto read write getattr shutdown)))
+; what gvpoold gave it for the sandbox, as descriptors 3, 4 and 5: control socket, way
+; to tor, frame buffer. It only passes them on; a descriptor that the next domain may
+; not use would be closed at the exec.
+(allow gvpool_runsc_t gvpoold_t (unix_stream_socket (read write)))
+(allow gvpool_runsc_t gvpoold_tmpfs_t (file (read write)))
+; the sandbox
+(call gvpool_becomes (gvpool_runsc_t gvpool_sentry_exec_t gvpool_setup_t))
+(allow gvpool_runsc_t gvpool_sentry_exec_t (file (getattr)))
+(allow gvpool_runsc_t gvpool_setup_t (dir (search)))
+(allow gvpool_runsc_t gvpool_setup_t (file (read open getattr)))     ; oom_score_adj
+(allow gvpool_runsc_t gvpool_sentry_t (process (sigkill)))
+; not seen in the run: a sandbox that has to go while it is still setting up
+(allow gvpool_runsc_t gvpool_setup_t (process (sigkill)))
+
+; ---------------------------------------------------------------- gvpool_setup_t
+; gvisor_sentry after its first exec, before anything of a browser runs: mounts a
+; small tmpfs root with a /proc on /tmp, moves into it, starts the umounter, drops
+; its capabilities and runs itself again, which makes it gvpool_sentry_t. The mounts
+; and the capability are here so that the sandbox itself needs none.
+
+(allow gvpool_setup_t gvpool_sentry_exec_t (file (open getattr)))
+(allow gvpool_setup_t self (process (fork getsched getcap setcap signull signal)))
+(allow gvpool_setup_t self (fifo_file (read)))
+(allow gvpool_setup_t self (cap_userns (sys_admin setpcap)))
+(allow gvpool_setup_t self (dir (search)))
+(allow gvpool_setup_t self (file (read open getattr)))           ; auxv, cgroup
+(allow gvpool_setup_t self (lnk_file (read)))                    ; exe
+(allow gvpool_setup_t proc_t (dir (search)))
+(allow gvpool_setup_t proc_t (lnk_file (read)))
+(allow gvpool_setup_t proc_t (file (read open)))                 ; cpuinfo
+(allow gvpool_setup_t sysctl_t (dir (search)))
+(allow gvpool_setup_t sysctl_kernel_t (dir (search)))
+(allow gvpool_setup_t sysctl_kernel_t (file (read open)))        ; cap_last_cap
+(allow gvpool_setup_t sysctl_vm_t (dir (search)))
+(allow gvpool_setup_t sysctl_vm_t (file (read open getattr)))    ; mmap_min_addr
+(allow gvpool_setup_t sysfs_t (dir (search)))
+(allow gvpool_setup_t sysfs_t (file (read open getattr)))        ; product_name, hpage_pmd_size
+; paths, the time zone
+(allow gvpool_setup_t usr_t (dir (search)))
+(allow gvpool_setup_t lib_t (dir (search)))
+(allow gvpool_setup_t bin_t (dir (search)))
+(allow gvpool_setup_t etc_t (dir (search)))
+(allow gvpool_setup_t locale_t (dir (search)))
+(allow gvpool_setup_t locale_t (file (read open)))
+(allow gvpool_setup_t locale_t (lnk_file (read)))
+; the new root
+(allow gvpool_setup_t root_t (dir (search mounton)))
+(allow gvpool_setup_t tmp_t (dir (mounton)))
+(allow gvpool_setup_t tmpfs_t (filesystem (mount remount)))
+(allow gvpool_setup_t proc_t (filesystem (mount)))
+(allow gvpool_setup_t fs_t (filesystem (unmount)))               ; the qube's root goes out of sight
+(allow gvpool_setup_t tmpfs_t (dir (search getattr write add_name create setattr mounton)))
+(allow gvpool_setup_t tmpfs_t (lnk_file (create read)))
+(typetransition gvpool_setup_t tmpfs_t file gvpool_setup_tmpfs_t)
+(allow gvpool_setup_t gvpool_setup_tmpfs_t (file (create read write open)))
+; passed on to the sandbox: /dev/null, the three from gvpoold, runsc's control socket
+; and configuration, the image
+(allow gvpool_setup_t null_device_t (chr_file (read write)))
+(allow gvpool_setup_t gvpoold_t (fd (use)))
+(allow gvpool_setup_t gvpoold_t (unix_stream_socket (read write)))
+(allow gvpool_setup_t gvpoold_tmpfs_t (file (read write)))
+(allow gvpool_setup_t gvpool_runsc_t (unix_stream_socket (read write)))
+(allow gvpool_setup_t gvpool_runsc_tmpfs_t (file (read write)))
+(allow gvpool_setup_t gvpool_image_t (file (read)))
+; the two it becomes or starts. ioctl is what the kernel asks at an exec for a
+; descriptor that is neither for reading nor writing: the prewarmer's of the umounter.
+(call gvpool_becomes (gvpool_setup_t gvpool_sentry_exec_t gvpool_sentry_t))
+(call gvpool_becomes (gvpool_setup_t gvpool_umount_exec_t gvpool_umount_t))
+(allow gvpool_setup_t gvpool_umount_exec_t (file (ioctl)))
+
+; ---------------------------------------------------------------- gvpool_umount_t
+; gvisor-proc-umounter: waits at a pipe until the sandbox is up, then unmounts the
+; /proc of the small root and ends.
+
+(allow gvpool_umount_t gvpool_umount_exec_t (file (ioctl)))      ; its own descriptor, as above
+(allow gvpool_umount_t self (cap_userns (sys_admin)))
+(allow gvpool_umount_t tmpfs_t (dir (search)))
+(allow gvpool_umount_t tmpfs_t (filesystem (unmount)))
+(allow gvpool_umount_t gvpool_setup_t (fifo_file (read)))
+(allow gvpool_umount_t gvpool_runsc_t (fd (use)))
+(allow gvpool_umount_t gvpoold_t (fd (use)))
+(allow gvpool_umount_t null_device_t (chr_file (read write)))
+; Left denied: it inherits the session's sockets and memfds and uses none of them.
+; The kernel closes them at its exec.
+(dontaudit gvpool_umount_t gvpoold_t (unix_stream_socket (read write)))
+(dontaudit gvpool_umount_t gvpool_runsc_t (unix_stream_socket (read write)))
+(dontaudit gvpool_umount_t gvpoold_tmpfs_t (file (read write)))
+(dontaudit gvpool_umount_t gvpool_runsc_tmpfs_t (file (read write)))
+(dontaudit gvpool_umount_t null_device_t (chr_file (open)))
+
+; ---------------------------------------------------------------- gvpool_sentry_t
+; The sandbox, and whoever gets out of a browser and out of gVisor's Sentry. It forks
+; and traces its own stub processes and maps memory into them that can be executed;
+; for everything else it has the descriptors it was started with. It runs no program,
+; has no capability in any user namespace, mounts nothing, and makes no file, socket
+; or namespace. The neverallow rules at the end say the same.
+
+(allow gvpool_sentry_t self (process (fork execmem ptrace sigchld sigstop signal sigkill getsched setsched getcap setcap)))
+; the programs of the image and the memory they run in
+(allow gvpool_sentry_t gvpool_image_t (file (read getattr execute map)))
+(typetransition gvpool_sentry_t tmpfs_t file gvpool_sentry_tmpfs_t)
+(allow gvpool_sentry_t gvpool_sentry_tmpfs_t (file (read write getattr execute map)))
+; stdin, stdout, stderr
+(allow gvpool_sentry_t null_device_t (chr_file (read write getattr ioctl)))
+(allowx gvpool_sentry_t null_device_t (ioctl chr_file (0x5401)))
+; from gvpoold: control socket, way to tor with a new socket for each call, frame buffer
+(allow gvpool_sentry_t gvpoold_t (fd (use)))
+(allow gvpool_sentry_t gvpoold_t (unix_stream_socket (read write getattr getopt shutdown ioctl)))
+(allowx gvpool_sentry_t gvpoold_t (ioctl unix_stream_socket (0x5401)))
+(allow gvpool_sentry_t gvpoold_tmpfs_t (file (read write getattr map ioctl)))
+(allowx gvpool_sentry_t gvpoold_tmpfs_t (ioctl file (0x5401)))
+; from runsc: the control socket it serves, and its configuration
+(allow gvpool_sentry_t gvpool_runsc_t (fd (use)))
+(allow gvpool_sentry_t gvpool_runsc_t (unix_stream_socket (accept read write getattr shutdown)))
+(allow gvpool_sentry_t gvpool_runsc_tmpfs_t (file (read write)))
+; the pipe that tells the umounter that it is up
+(allow gvpool_sentry_t gvpool_setup_t (fifo_file (write getattr)))
+; What it reads while it starts, in the small root and the /proc there. Then that
+; /proc is unmounted, and it cannot mount another one.
+(allow gvpool_sentry_t tmpfs_t (dir (search)))
+(allow gvpool_sentry_t tmpfs_t (lnk_file (read)))
+(allow gvpool_sentry_t gvpool_setup_tmpfs_t (file (read open getattr)))      ; a copy of mmap_min_addr
+(allow gvpool_sentry_t proc_t (dir (search)))
+(allow gvpool_sentry_t proc_t (lnk_file (read)))
+(allow gvpool_sentry_t proc_t (file (read open)))                ; cpuinfo
+(allow gvpool_sentry_t self (dir (search read open)))            ; its fd directory
+(allow gvpool_sentry_t self (file (read open getattr)))          ; auxv, cgroup
+(allow gvpool_sentry_t self (lnk_file (read)))                   ; exe
+
+; ---------------------------------------------------------------- a later kernel
+; Fedora 44 labels a memfd as a tmpfs file, by the transitions above. With the policy
+; capability memfd_class a memfd has the class memfd_file and its maker's own type,
+; and making one is checked. The same rules again for that case; without the class
+; this block is left out.
+(optional gvpool_memfd_class
+    (typetransition gvpoold_t gvpoold_t memfd_file gvpoold_tmpfs_t)
+    (typetransition gvpool_runsc_t gvpool_runsc_t memfd_file gvpool_runsc_tmpfs_t)
+    (typetransition gvpool_sentry_t gvpool_sentry_t memfd_file gvpool_sentry_tmpfs_t)
+    (typetransition gvpool_relay_t gvpool_relay_t memfd_file gvpool_relay_tmpfs_t)
+    (allow gvpoold_t gvpoold_tmpfs_t (memfd_file (create read write open)))
+    (allow gvpool_relay_t gvpoold_tmpfs_t (memfd_file (read)))
+    (allow gvpool_runsc_t gvpoold_tmpfs_t (memfd_file (read write)))
+    (allow gvpool_setup_t gvpoold_tmpfs_t (memfd_file (read write)))
+    (allow gvpool_sentry_t gvpoold_tmpfs_t (memfd_file (read write getattr map ioctl)))
+    (allowx gvpool_sentry_t gvpoold_tmpfs_t (ioctl memfd_file (0x5401)))
+    (allow gvpool_runsc_t gvpool_runsc_tmpfs_t (memfd_file (create read write getattr)))
+    (allow gvpool_setup_t gvpool_runsc_tmpfs_t (memfd_file (read write)))
+    (allow gvpool_sentry_t gvpool_runsc_tmpfs_t (memfd_file (read write)))
+    (allow gvpool_sentry_t gvpool_sentry_tmpfs_t (memfd_file (create read write getattr execute map)))
+    (dontaudit gvpool_umount_t gvpoold_tmpfs_t (memfd_file (read write)))
+    (dontaudit gvpool_umount_t gvpool_runsc_tmpfs_t (memfd_file (read write))))
+
+; ---------------------------------------------------------------- what must never be
+; Checked by secilc (check.sh) and where semanage.conf has expand-check=1. They hold
+; against every module: a later rule that breaks one does not load.
+
+(typeattribute gvpool_any)          (typeattributeset gvpool_any (all))
+(typeattribute gvpool_others)       (typeattributeset gvpool_others (not (gvpool_domain)))
+(typeattribute gvpool_not_sentry)   (typeattributeset gvpool_not_sentry (not (gvpool_sentry_t)))
+
+; The sandbox: no capability, no namespace, no mount.
+(neverallow gvpool_sentry_t gvpool_any (capability (all)))
+(neverallow gvpool_sentry_t gvpool_any (capability2 (all)))
+(neverallow gvpool_sentry_t gvpool_any (cap_userns (all)))
+(neverallow gvpool_sentry_t gvpool_any (cap2_userns (all)))
+(neverallow gvpool_sentry_t gvpool_any (user_namespace (all)))
+(neverallow gvpool_sentry_t gvpool_any (filesystem (all)))
+; No program to run, no other domain to become, no other process to touch.
+(neverallow gvpool_sentry_t gvpool_any (file (execute_no_trans)))
+(neverallow gvpool_sentry_t gvpool_any (process (not (fork execmem ptrace sigchld sigstop signal sigkill getsched setsched getcap setcap))))
+(neverallow gvpool_sentry_t gvpool_any (process2 (all)))
+(neverallow gvpool_sentry_t gvpool_not_sentry (process (all)))
+; No new file of any kind, and nothing to write to but the memory of its session.
+(neverallow gvpool_sentry_t gvpool_any (file (create link rename unlink setattr append relabelfrom relabelto mounton)))
+(neverallow gvpool_sentry_t gvpool_any (dir (not (search read open getattr))))
+(neverallow gvpool_sentry_t gvpool_any (lnk_file (not (read getattr))))
+(neverallow gvpool_sentry_t gvpool_any (sock_file (all)))
+(neverallow gvpool_sentry_t gvpool_any (blk_file (all)))
+(neverallow gvpool_sentry_t gvpool_any (fifo_file (create open link rename unlink setattr)))
+(typeattribute gvpool_not_sentry_memory)
+(typeattributeset gvpool_not_sentry_memory (not (gvpool_sentry_tmpfs_t gvpoold_tmpfs_t gvpool_runsc_tmpfs_t)))
+(neverallow gvpool_sentry_t gvpool_not_sentry_memory (file (write)))
+(typeattribute gvpool_not_sentry_opens)
+(typeattributeset gvpool_not_sentry_opens (not (gvpool_sentry_t gvpool_setup_tmpfs_t proc_t)))
+(neverallow gvpool_sentry_t gvpool_not_sentry_opens (file (open)))
+; No device but /dev/null, and that only as the descriptor it got.
+(typeattribute gvpool_not_null)     (typeattributeset gvpool_not_null (not (null_device_t)))
+(neverallow gvpool_sentry_t gvpool_not_null (chr_file (all)))
+(neverallow gvpool_sentry_t gvpool_any (chr_file (not (read write getattr ioctl))))
+; No new socket, nobody to connect to, none in hand but gvpoold's and runsc's.
+(neverallow gvpool_sentry_t gvpool_any (unix_stream_socket (create bind listen connect connectto)))
+(neverallow gvpool_sentry_t gvpool_any (unix_dgram_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (tcp_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (udp_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (rawip_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (packet_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (netlink_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (netlink_route_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (netlink_generic_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (netlink_audit_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (netlink_kobject_uevent_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (netlink_netfilter_socket (all)))
+(neverallow gvpool_sentry_t gvpool_any (key_socket (all)))
+(typeattribute gvpool_not_sentry_peer)
+(typeattributeset gvpool_not_sentry_peer (not (gvpoold_t gvpool_runsc_t)))
+(neverallow gvpool_sentry_t gvpool_not_sentry_peer (unix_stream_socket (all)))
+; The less common kinds, in blocks of their own: a policy that lacks one of these
+; classes leaves out that block only and still loads.
+(optional gvpool_never_a (neverallow gvpool_sentry_t gvpool_any (alg_socket (all))))
+(optional gvpool_never_b (neverallow gvpool_sentry_t gvpool_any (vsock_socket (all))))
+(optional gvpool_never_c (neverallow gvpool_sentry_t gvpool_any (xdp_socket (all))))
+(optional gvpool_never_d (neverallow gvpool_sentry_t gvpool_any (tun_socket (all))))
+(optional gvpool_never_e (neverallow gvpool_sentry_t gvpool_any (sctp_socket (all))))
+(optional gvpool_never_f (neverallow gvpool_sentry_t gvpool_any (icmp_socket (all))))
+(optional gvpool_never_g (neverallow gvpool_sentry_t gvpool_any (bluetooth_socket (all))))
+(optional gvpool_never_h (neverallow gvpool_sentry_t gvpool_any (can_socket (all))))
+(optional gvpool_never_i (neverallow gvpool_sentry_t gvpool_any (tipc_socket (all))))
+(optional gvpool_never_j (neverallow gvpool_sentry_t gvpool_any (rds_socket (all))))
+(optional gvpool_never_k (neverallow gvpool_sentry_t gvpool_any (netlink_xfrm_socket (all))))
+(optional gvpool_never_l (neverallow gvpool_sentry_t gvpool_any (netlink_tcpdiag_socket (all))))
+(optional gvpool_never_m (neverallow gvpool_sentry_t gvpool_any (netlink_connector_socket (all))))
+(optional gvpool_never_n (neverallow gvpool_sentry_t gvpool_any (netlink_crypto_socket (all))))
+(optional gvpool_never_o (neverallow gvpool_sentry_t gvpool_any (netlink_rdma_socket (all))))
+(optional gvpool_never_p (neverallow gvpool_sentry_t gvpool_any (netlink_selinux_socket (all))))
+; None of the kernel's other doors, for any of the eight.
+(neverallow gvpool_domain gvpool_any (system (all)))            ; module_request, syslog
+(neverallow gvpool_domain gvpool_any (security (all)))
+(neverallow gvpool_domain gvpool_any (capability2 (all)))
+(neverallow gvpool_domain gvpool_any (cap2_userns (all)))
+(neverallow gvpool_domain gvpool_any (key (all)))
+(neverallow gvpool_domain gvpool_any (sem (all)))
+(neverallow gvpool_domain gvpool_any (shm (all)))
+(neverallow gvpool_domain gvpool_any (msgq (all)))
+(neverallow gvpool_domain gvpool_any (blk_file (all)))
+(optional gvpool_never_q (neverallow gvpool_domain gvpool_any (bpf (all))))
+(optional gvpool_never_r (neverallow gvpool_domain gvpool_any (perf_event (all))))
+(optional gvpool_never_s (neverallow gvpool_domain gvpool_any (io_uring (all))))
+(optional gvpool_never_t (neverallow gvpool_domain gvpool_any (binder (all))))
+(optional gvpool_never_u (neverallow gvpool_domain gvpool_any (anon_inode (all))))     ; userfaultfd
+; They touch no process outside, and none changes its domain but by running a file.
+(neverallow gvpool_domain gvpool_others (process (all)))
+(neverallow gvpool_domain gvpool_any (process (dyntransition setcurrent setexec setfscreate setsockcreate setkeycreate execstack execheap)))
+(neverallow gvpool_any gvpool_domain (process (dyntransition)))
+(neverallow gvpool_not_sentry gvpool_domain (process (ptrace)))     ; the sandbox traces its own stubs
+; Capabilities in the qube itself: gvpoold's three and no other.
+(typeattribute gvpool_not_gvpoold)  (typeattributeset gvpool_not_gvpoold (not (gvpoold_t)))
+(typeattribute gvpool_no_caps)      (typeattributeset gvpool_no_caps (and (gvpool_domain) (gvpool_not_gvpoold)))
+(neverallow gvpool_no_caps gvpool_any (capability (all)))
+(neverallow gvpoold_t gvpool_any (capability (not (setuid setgid kill))))
+; Each domain is entered from one place. So the sandbox has been through setup, and
+; the right to use qrexec is reached through gvpoold only.
+(typeattribute gvpool_not_init)     (typeattributeset gvpool_not_init (not (init_t)))
+(typeattribute gvpool_not_start)    (typeattributeset gvpool_not_start (not (gvpool_start_t)))
+(typeattribute gvpool_not_runsc)    (typeattributeset gvpool_not_runsc (not (gvpool_runsc_t)))
+(typeattribute gvpool_not_setup)    (typeattributeset gvpool_not_setup (not (gvpool_setup_t)))
+(neverallow gvpool_not_init gvpool_start_t (process (transition)))
+(neverallow gvpool_not_start gvpoold_t (process (transition)))
+(neverallow gvpool_not_gvpoold gvpool_relay_t (process (transition)))
+(neverallow gvpool_not_gvpoold gvpool_call_t (process (transition)))
+(neverallow gvpool_not_gvpoold gvpool_runsc_t (process (transition)))
+(neverallow gvpool_not_runsc gvpool_setup_t (process (transition)))
+(neverallow gvpool_not_setup gvpool_umount_t (process (transition)))
+(neverallow gvpool_not_setup gvpool_sentry_t (process (transition)))
+(typeattribute gvpool_not_sentry_exec)
+(typeattributeset gvpool_not_sentry_exec (not (gvpool_sentry_exec_t)))
+(neverallow gvpool_sentry_t gvpool_not_sentry_exec (file (entrypoint)))
+(neverallow gvpool_setup_t gvpool_not_sentry_exec (file (entrypoint)))
+; Only gvpool-start (qubesdb-read), runsc (its prewarmer) and the tor call
+; (qrexec-client-vm) run a program as themselves; the tor call a bin_t one only.
+(typeattribute gvpool_no_plain_exec)
+(typeattributeset gvpool_no_plain_exec (and (gvpool_domain) (not (gvpool_start_t gvpool_runsc_t gvpool_call_t))))
+(neverallow gvpool_no_plain_exec gvpool_any (file (execute_no_trans)))
+(typeattribute gvpool_not_bin)      (typeattributeset gvpool_not_bin (not (bin_t)))
+(neverallow gvpool_call_t gvpool_not_bin (file (execute_no_trans)))
+; The tor call is entered through gvpool-call only, and gvpool-call leads nowhere else.
+(typeattribute gvpool_not_call_exec)
+(typeattributeset gvpool_not_call_exec (not (gvpool_call_exec_t)))
+(typeattribute gvpool_not_call_any) (typeattributeset gvpool_not_call_any (not (gvpool_call_t)))
+(neverallow gvpool_call_t gvpool_not_call_exec (file (entrypoint)))
+(neverallow gvpool_not_call_any gvpool_call_exec_t (file (entrypoint)))
+; Nothing of the one who starts it passes at that exec: the loader's secure mode is
+; on, signals and soft limits are reset. Secure mode for all programs we start.
+(neverallow gvpool_any gvpool_call_t (process (noatsecure rlimitinh siginh)))
+(neverallow gvpool_domain gvpool_any (process (noatsecure)))
+; It starts no second process and cannot name a file by a descriptor of another.
+(neverallow gvpool_call_t gvpool_any (process (fork)))
+(neverallow gvpool_call_t gvpool_domain (lnk_file (all)))
+; It goes through no directory and reads no file that one of ours can make or write:
+; gvpoold has mounts of its own, and what it can build there must stay out of the
+; call's way. And no exec of ours shares its root and working directory with a task
+; that stays behind.
+(neverallow gvpool_call_t gvpool_mem_type (dir (all)))
+(neverallow gvpool_call_t gvpool_mem_type (file (all)))
+(neverallow gvpool_call_t gvpool_mem_type (lnk_file (all)))
+(neverallow gvpool_call_t gvpool_mem_type (sock_file (all)))
+(neverallow gvpool_call_t cgroup_t (dir (all)))
+(neverallow gvpool_call_t cgroup_t (file (all)))
+(neverallow gvpool_call_t tmpfs_t (dir (all)))
+(neverallow gvpool_call_t tmpfs_t (file (all)))
+(neverallow gvpool_domain gvpool_any (process (share)))
+; None of ours changes a program of ours or the image.
+(neverallow gvpool_domain gvpool_disk_type (file (write append create unlink rename link setattr relabelfrom relabelto mounton)))
+; gvpoold executes three programs: itself as the relay, runsc, gvpool-call. It becomes
+; nothing but those three; the relay and runsc are entered through their own
+; files only.
+(typeattribute gvpoold_no_exec)
+(typeattributeset gvpoold_no_exec (not (gvpoold_exec_t gvpool_runsc_exec_t gvpool_call_exec_t)))
+(neverallow gvpoold_t gvpoold_no_exec (file (execute)))
+(typeattribute gvpoold_no_child)
+(typeattributeset gvpoold_no_child (not (gvpool_relay_t gvpool_runsc_t gvpool_call_t)))
+(neverallow gvpoold_t gvpoold_no_child (process (transition)))
+(typeattribute gvpool_not_gvpoold_exec)
+(typeattributeset gvpool_not_gvpoold_exec (not (gvpoold_exec_t)))
+(typeattribute gvpool_not_runsc_exec)
+(typeattributeset gvpool_not_runsc_exec (not (gvpool_runsc_exec_t)))
+(neverallow gvpoold_t gvpool_not_gvpoold_exec (file (entrypoint)))
+(neverallow gvpool_relay_t gvpool_not_gvpoold_exec (file (entrypoint)))
+(neverallow gvpool_runsc_t gvpool_not_runsc_exec (file (entrypoint)))
+; The relay opens nothing, makes nothing and has no capability but those for its lock.
+(neverallow gvpool_relay_t gvpool_any (file (open create link rename unlink setattr append execute_no_trans)))
+(neverallow gvpool_relay_t gvpool_any (dir (not (search))))
+(neverallow gvpool_relay_t gvpool_any (chr_file (not (read write map))))
+(neverallow gvpool_relay_t gvpool_any (sock_file (all)))
+(neverallow gvpool_relay_t gvpool_any (unix_stream_socket (create bind listen connect connectto)))
+(neverallow gvpool_relay_t gvpool_any (unix_dgram_socket (all)))
+(neverallow gvpool_relay_t gvpool_any (filesystem (all)))
+(neverallow gvpool_relay_t gvpool_any (user_namespace (all)))
+(neverallow gvpool_relay_t gvpool_any (process (not (setrlimit))))
+(neverallow gvpool_relay_t gvpool_any (cap_userns (not (sys_chroot setuid setgid))))
+; Devices: /dev/null for all; Xen's for gvpoold (to open gntdev and ask for one
+; mapping), the relay (to map what it is handed) and the tor call.
+(typeattribute gvpool_not_null_xen) (typeattributeset gvpool_not_null_xen (not (null_device_t xen_device_t)))
+(neverallow gvpool_domain gvpool_not_null_xen (chr_file (all)))
+(typeattribute gvpool_no_xen)
+(typeattributeset gvpool_no_xen (and (gvpool_domain) (not (gvpoold_t gvpool_relay_t gvpool_call_t))))
+(neverallow gvpool_no_xen xen_device_t (chr_file (all)))
+(neverallow gvpool_relay_t xen_device_t (chr_file (open ioctl)))
+(neverallow gvpoold_t xen_device_t (chr_file (map)))
+(neverallowx gvpoold_t xen_device_t (ioctl chr_file ((range 0x0 0x46ff) (range 0x4701 0xffff))))
+; qrexec, the way to other qubes: the tor call and nobody else.
+(typeattribute gvpool_not_call)
+(typeattributeset gvpool_not_call (and (gvpool_domain) (not (gvpool_call_t))))
+(optional gvpool_never_qrexec
+    (neverallow gvpool_not_call qubes_qrexec_socket_t (sock_file (all)))
+    (neverallow gvpool_not_call local_login_t (unix_stream_socket (all))))

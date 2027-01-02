@@ -324,6 +324,39 @@ tmpfs inside the sandbox; gvp-inner fills them from templates in the image
 (`PRIVATE` in `backend/daemon/src/session.rs`, 33 MiB). Everything else that a
 session writes to the image goes to an overlay in its own memory.
 
+## SELinux
+
+In a template of Fedora the installer loads `backend/selinux/gvpool.cil`. Each
+part of the backend has a domain of its own there, which it gets when its
+program is started, so nothing in the programs knows of it:
+
+| domain | what runs in it | what it has beyond memory and its own pipes |
+|---|---|---|
+| `gvpool_start_t` | the script `gvpool-start`, until it starts gvpoold | asks Qubes' settings |
+| `gvpoold_t` | gvpoold | `/run/gvpool`, cgroups, Xen's devices, but of their ioctls only the one that maps a grant; starts and ends sandboxes |
+| `gvpool_relay_t` | the process that reads what one proxy and one browser say | nothing |
+| `gvpool_call_t` | the call to the tor qube | qrexec |
+| `gvpool_runsc_t`, `gvpool_setup_t`, `gvpool_umount_t` | gVisor's own programs while they set a sandbox up | namespaces, mounts, the image for reading |
+| `gvpool_sentry_t` | the sandbox with the browser | memory that it may execute, for compiled JavaScript |
+
+They are not in the attribute `domain`, by which Fedora's policy gives every
+ordinary domain a number of things, such as loading modules by name and a few
+sockets. So all that they may do stands in this one file. At its end are
+`neverallow` rules with what none of them may ever get.
+
+Fedora skips `neverallow` when it loads a module; `test/selinux.sh` looks at it.
+One of Fedora's own says that every process is in `domain`. The policy breaks it
+on purpose, and Fedora's does not pass its own rules either.
+
+The sandbox's domain is entered with the last program that gVisor starts, when
+the sandbox is complete, and there is no way back from it. All sessions share
+it: what keeps them apart are their users, namespaces and gVisor, not SELinux.
+
+The right to call the tor qube belongs to the file `gvpool-call`
+(`backend/call`), which makes this call and no other. Besides it gvpoold can
+start only itself and runsc. `gvpool-call` is installed only together with the
+policy, and `gvpool-start` tells gvpoold to use it if it is there.
+
 ## When the backend goes away
 
 gvpoold gives up its qube when the last session has ended and no proxy is

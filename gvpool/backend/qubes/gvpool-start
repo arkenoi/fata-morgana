@@ -13,6 +13,8 @@ if [ -z "$screen" ]; then
     exit 1
 fi
 if [ "$(setting tor-control 0)" = 1 ]; then set -- --tor-control "$@"; fi
+# only where SELinux is in use: see there
+if [ -e /usr/lib/gvpool/gvpool-call ]; then set -- --tor-command "/usr/lib/gvpool/gvpool-call qtb.SocksMux" "$@"; fi
 limit=$(setting session-mib 1200)
 # What a browser is told that there is: it goes by that in what it keeps and how
 # many processes it starts in advance. Of three values this one let it have the

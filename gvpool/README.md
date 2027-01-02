@@ -252,8 +252,11 @@ Copy the backend bundle into it from the qube where you built it, here called
     qvm-run -u root --pass-io gvp-template 'tar -C /var/tmp -xzf /home/user/QubesIncoming/BUILD/gvpool-backend.tar.gz && sh /var/tmp/gvpool-backend/install.sh && rm -r /var/tmp/gvpool-backend'
     qvm-shutdown --wait gvp-template
 
-With a template of Fedora, whose SELinux stays on, the installer also adds a rule
-that marks the backend's files as programs. `install.sh --remove` takes it away.
+With a template of Fedora, whose SELinux stays on, the installer also adds a
+policy for the backend (`backend/selinux`, see "SELinux" in `docs/design.md`).
+If SELinux does not take it, the installer says so and changes nothing.
+`install.sh --remove` takes it away. A template of Debian has no SELinux, and
+neither has the kernel of `--small-kernel`: with these the policy does nothing.
 
 **2. dom0.** `DIR` is the directory of the bundles in `BUILD`:
 
@@ -438,7 +441,10 @@ This project is not connected with Whonix or the Tor Project.
   to the sessions and to the daemon that starts them. That daemon is no root
   either: it may start processes as users of its own range, and end them. What
   a proxy or a browser says is read by a process for each window that has no
-  rights, no files and no network. **Behind it is one Linux kernel for all open
+  rights, no files and no network. With a template of Fedora, SELinux keeps all
+  of them to the same once more: the browser's sandbox, each of the programs
+  that set it up, and the daemon have a domain of their own that allows what
+  they do and nothing else. **Behind it is one Linux kernel for all open
   browsers: a hole in that, reachable through the filter, gives access to
   every one of them.** With one qube per browser it would take a hole in Xen.
 * The backend cannot reach dom0's GUI daemon. A proxy reads its messages,
@@ -476,6 +482,7 @@ that is there. The header of
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |
 | the list of system calls against what a session does | `sudo test/syscalls.sh everyday`, or another test of `local.sh` | the same |
 | what each part may do in the qube, and what happens when a sandbox is broken | `sudo test/local.sh attack` | the same, with a small program in place of the browser |
+| under SELinux: daily use with nothing denied; and some sixty things that a part which was taken over might try, as root and without a filter, all denied to whoever does not need them | `test/selinux.sh DIST` | a virtual machine with Fedora, the real browser, simulated proxy; without Xen |
 | files in and out: checksum, limits, refusal, a second attempt, the strip in a resized window | `sudo test/local.sh files` | the same, with a small program in place of the browser |
 | the short names of SecureDrop sites: a newer list, an older one, one with a wrong signature, a site that cannot be reached; a browser that has waited, one that has not, one at level Safer | `sudo test/local.sh names`, and `names control` with a control port | real gVisor and the real browser, with a list and a key of the test's own in place of SecureDrop's |
 | the window on a desktop like dom0's, KWin with Wayland or Xfce with X11: several scales and screens, resizing, full screen, clipboard keys, a restart of dom0's daemon | `test/wayland/build.sh DIR && test/wayland/all.sh DIR RESULTS`, as root | the proxy's code as a process and Qubes' real GUI daemon, without Xen; a played backend |
