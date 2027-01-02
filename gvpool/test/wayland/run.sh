@@ -8,6 +8,7 @@
 #   ENLARGE     with a SCALE: who makes X's windows larger: programs (the default
 #               of KDE) or system
 #   LAYOUT      keyboard layout of dom0
+#   BRIDGE, GRANTS   for CASE browser, see ../local.sh: the real backend, in place of a played one
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUILD=$(cd "$1" && pwd)
@@ -23,6 +24,7 @@ mkdir -p "$T"/{home/.config,run,vchan,shm,grants}
 chmod 700 "$T/run"
 export HOME=$T/home XDG_CONFIG_HOME=$T/home/.config XDG_RUNTIME_DIR=$T/run VCHAN_SOCKET_DIR=$T/vchan GVP_SHM=$T/shm GVP_GRANTS=$T/grants LC_ALL=C.UTF-8 KWIN_COMPOSE=Q XCURSOR_SIZE=24
 export LD_LIBRARY_PATH=$BUILD T
+[ -z "${GRANTS-}" ] || export GVP_GRANTS=$GRANTS BRIDGE
 unset DISPLAY WAYLAND_DISPLAY
 mkdir -p /run/qubes /var/log/qubes
 # the pretended screen; what is on it can be photographed, and input goes in there

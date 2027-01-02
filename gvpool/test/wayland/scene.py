@@ -260,7 +260,7 @@ def proxy():
     return subprocess.Popen([f"{BUILD}/gvp-proxy"], stdout=open(f"{OUT}/proxy.log", "a"), stderr=subprocess.STDOUT)
 
 
-E.update(GVP_DOMID="5", GVP_BRIDGE=f"{T}/display.sock", GVP_LAYOUT=f"{T}/layout", GVP_APP="tor-browser")
+E.update(GVP_DOMID="5", GVP_BRIDGE=E.get("BRIDGE", f"{T}/display.sock"), GVP_LAYOUT=f"{T}/layout", GVP_APP="tor-browser")
 with open(f"{T}/layout", "w", encoding="ascii") as f:
     f.write("us++")
 sh(f"convert -size 48x48 xc:'#cc0000' PNG32:{T}/icon.png; : > /run/qubes/qubes-clipboard.bin")
@@ -270,9 +270,45 @@ SCREEN = int(E["W"]) * int(E["SCREENS"]), int(E["H"])
 PICTURE = tuple(map(int, E["PICTURE"].split("x"))) if "PICTURE" in E else (geo.width, geo.height)
 say("X screen", f"{geo.width}x{geo.height}", f"each of its pixels is {ZOOM:g} of the screen's", "|", " / ".join(x for x in sh("xrandr -q").splitlines() if " connected" in x))
 say("for qvm-start-daemon", "layout", bytes(value(root, "_XKB_RULES_NAMES") or b"").split(b"\0")[:5], "| Xft.dpi", xft_dpi())
-b = Backend(*PICTURE)
+b = None if CASE == "browser" else Backend(*PICTURE)
 p = proxy()
 g = guid()
+
+
+def browser():
+    """the real one"""
+    def title():
+        w = window()
+        return (value(w, "_NET_WM_NAME") or b"").decode() if w else ""
+    check("the window opens", until(window, 60))
+    until(lambda: title().endswith("Tor Browser"), 30)
+    time.sleep(5)
+    say("window", place(), "of", (geo.width, geo.height))
+    shot("1-start")
+    for url, name in (("one" + "a" * 53 + ".onion", "Page one"),):
+        xd("key ctrl+l")
+        xd(f"type --delay 30 http://{url}/")
+        xd("key Return")
+        check("a page", until(lambda name=name: title().endswith(name), 30), title())
+    time.sleep(2)
+    shot("2-page")
+    x, y, W, H = place()
+    xd("mousemove %d %d" % outer(x + round(300 * SCALE), y + round(353 * SCALE)))
+    time.sleep(0.2)
+    xd("click 1")
+    xd("type --delay 30 large")
+    xd("key ctrl+a")
+    xd("key ctrl+c")
+    time.sleep(1)
+    xd("key ctrl+shift+c")
+    got = until(lambda: sh("cat /run/qubes/qubes-clipboard.bin"), 5)
+    check("clicked, typed, copied to dom0", got == "large", got)
+    wm("add,maximized_vert,maximized_horz")
+    time.sleep(3)
+    say("maximized", place())
+    shot("3-maximized")
+    sh(f"wmctrl -i -c {hex(window().id)}")
+    check("closed: the proxy ends", until(lambda: p.poll() is not None, 30))
 
 
 def main():
@@ -429,7 +465,7 @@ def main():
 
 
 try:
-    main()
+    (browser if CASE == "browser" else main)()
 finally:
     shot("9-end")
     for q in (g, p):

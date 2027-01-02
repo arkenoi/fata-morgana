@@ -1,0 +1,73 @@
+# For this branch only, and gone before its pull request is merged: the tests of
+# gvpool/ that need the real browser, with the daemon and gvp-inner of this commit
+# and the browser's image and gVisor of this branch's last bundles.
+name: scale-lab
+on:
+  push:
+    branches: [claude/project-thread-9p5i32]
+    paths: [.github/workflows/scale-lab.yml]
+permissions:
+  contents: read
+env:
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: scale-lab-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [scaled 96, scaled 120, scaled 144, scaled 168, scaled 192, scaled 288, everyday, desktop 192, desktop 144]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: fata-morgana }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/qtb, key: "qtb-image-${{ hashFiles('fata-morgana/qtb/**') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: ~/out/gvp, key: gvp-none, restore-keys: gvp-, fail-on-cache-miss: true }
+      - name: Prepare
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends musl-tools erofs-utils imagemagick > /dev/null
+          sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
+          rustup target add x86_64-unknown-linux-musl
+          mkdir -p ~/bundle ~/shots
+          sudo tar -C ~/bundle -xzf ~/out/gvp/dist/gvpool-backend.tar.gz
+          (cd fata-morgana/gvpool/backend && CARGO_TARGET_DIR=$HOME/out/gvp/cargo cargo build --locked --release --target x86_64-unknown-linux-musl)
+          sudo install -m 0755 ~/out/gvp/cargo/x86_64-unknown-linux-musl/release/gvp-inner ~/out/gvp/layer/gvp/bin/
+          cat >> $GITHUB_ENV <<V
+          QTB=$PWD/fata-morgana/qtb
+          GVP_BUILD=$HOME/out/gvp
+          QTB_IMAGE=$HOME/bundle/gvpool-backend/lib/root.erofs
+          KEEP=UNIT,QTB,GVP_BUILD,QTB_IMAGE,HOME,PATH,SESSION_LOG,SHOTS
+          SHOTS=$HOME/shots
+          V
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          chmod o+x ~ ~/out ~/out/gvp ~/bundle
+          sudo chown -R 0:0 ~/out/gvp/layer
+          sudo chmod -R a+rX ~/out/gvp/gvisor ~/out/gvp/layer
+      - name: A desktop
+        if: startsWith(matrix.what, 'desktop')
+        run: |
+          sudo apt-get install -yq --no-install-recommends kwin-wayland xwayland xvfb dbus dbus-x11 xdotool wmctrl x11-xserver-utils x11-xkb-utils python3-xlib kwin-style-breeze fonts-dejavu-core \
+            libxen-dev libicu-dev libx11-dev libxcb1-dev libxcb-util-dev libxext-dev libglib2.0-dev libpng-dev libnotify-dev libconfig-dev \
+            ocaml ocaml-findlib liblwt-ocaml-dev liblogs-ocaml-dev libfmt-ocaml-dev > /dev/null
+          sudo setcap -r $(which kwin_wayland) || true
+          sudo fata-morgana/gvpool/test/wayland/build.sh ~/desktop | tail -3
+      - name: Test
+        working-directory: fata-morgana/gvpool
+        run: |
+          set -- ${{ matrix.what }}
+          [ $1 != desktop ] || set -- desktop ~/desktop $2
+          sudo mkdir -p /var/slog
+          sudo --preserve-env=$KEEP env PATH="$PATH" SESSION_LOG=/var/slog test/local.sh "$@"
+      - name: Pictures, for a reader who has only this log
+        if: success() || failure()
+        run: |
+          sudo chown -R $USER ~/shots; cd ~/shots; ls -l
+          f=$(ls *start* *page* *resized* *maximized* 2>/dev/null | head -4)
+          [ -z "$f" ] || { montage -label "%f" $f -geometry 800x500+4+14 -tile 2x -quality 55 /tmp/m.jpg; base64 -w 180 /tmp/m.jpg | sed 's/^/PIC /'; }
+          sudo tail -n 20 /var/slog/* | cut -c1-300 || true

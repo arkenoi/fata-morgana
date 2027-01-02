@@ -3,6 +3,8 @@
 #   sudo test/local.sh everyday         Tor Browser: everyday.py
 #   sudo test/local.sh control          Tor Browser and a control port: control.py
 #   sudo test/local.sh restart [plain]  the tor qube goes and comes: restart.py
+#   sudo test/local.sh scaled [DPI]      Tor Browser on a screen with 192 (or DPI) pixels per inch: scaled.py
+#   sudo test/local.sh desktop DIR [DPI] the same on a desktop, from dom0's side: wayland/, DIR from its build.sh
 #   sudo test/local.sh pattern [COUNT]  a still picture, resized: pattern.py
 #   sudo test/local.sh files            files in and out: files.py
 #   sudo test/local.sh attack           what each part may do; a sandbox is broken: attack.py
@@ -21,7 +23,7 @@ set -euo pipefail
 QTB_IMAGE=${QTB_IMAGE:-$QTB_BUILD/dist/qtb-root.img}
 MODE=${1:-everyday}
 case $MODE in
-    everyday | control | restart | names | memory) layers=$GVP_BUILD/layer ;;
+    everyday | scaled | desktop | control | restart | names | memory) layers=$GVP_BUILD/layer ;;
     pattern | files | attack) layers=$GVP_BUILD/pattern-layer:$GVP_BUILD/layer ;;
     *) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
@@ -105,6 +107,11 @@ if [ "$MODE" = restart ]; then
     chmod +x "$programs/tor"
     tor="$programs/tor qtb.SocksMux"
 fi
+screen=(--screen 1920x1080)
+case $MODE in
+    scaled) screen=(--screen 3840x2160 --dpi "${1:-192}") ;;
+    desktop) screen=(--screen 3840x2160 --dpi "${2:-192}") ;;
+esac
 limits=(--no-memory-limit)
 if [ "$MODE" = memory ]; then
     read -ra limits <<< "${OPTIONS-}"    # more options of gvpoold
@@ -113,7 +120,7 @@ else
     python3 -I "$HERE/../socks.py" "$W/tor.sock" "$W/socks.log" > "$W/socks.err" 2>&1 &
 fi
 pids+=($!)
-gvpoold=("$GVPOOLD" --screen 1920x1080 --root "$W/root.erofs" --run "$W/run" --runsc "$runsc" --listen "$W/run/display.sock"
+gvpoold=("$GVPOOLD" "${screen[@]}" --root "$W/root.erofs" --run "$W/run" --runsc "$runsc" --listen "$W/run/display.sock"
     "${limits[@]}" --fake-grants "$W/grants" ${SESSION_LOG:+--session-log "$SESSION_LOG"} --recycle "${control[@]}" "${limit[@]}" --tor-command "$tor")
 [ -z "${SESSION_LOG-}" ] || chmod 1777 "$SESSION_LOG"
 chmod 1777 "$W/shots"
@@ -169,6 +176,9 @@ case $MODE in
     everyday)
         touch "$W/socks.log"
         timeout 200 python3 "$HERE/../everyday.py" "$W/run/display.sock" "$W/grants" "$W/socks.log" "$W/shots" || rc=$? ;;
+    scaled) timeout 200 python3 "$HERE/../scaled.py" "$W/run/display.sock" "$W/grants" "$W/shots" "${1:-192}" || rc=$? ;;
+    desktop)
+        BRIDGE=$W/run/display.sock GRANTS=$W/grants SCALE=$(awk "BEGIN { print ${2:-192} / 96 }") W=2560 H=1600 "$HERE/../wayland/run.sh" "$1" "$W/shots" browser || rc=$? ;;
     names)
         # 35: the 30 above and the 5 that gvp-inner adds
         timeout 600 python3 "$HERE/../names.py" "$W/run/display.sock" "$W/grants" "$W/log" "$W/socks.log" "$W/shots" "$W/key.pem" 35 || rc=$? ;;
