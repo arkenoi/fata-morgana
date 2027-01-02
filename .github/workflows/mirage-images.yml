@@ -12,9 +12,6 @@ env:
   VPN: ea39aa4
   NET: b2c1ca2
   DEBIAN_FRONTEND: noninteractive
-concurrency:
-  group: mirage-images-${{ github.ref_name }}
-  cancel-in-progress: false
 jobs:
   vpn:
     if: github.event_name == 'workflow_dispatch'
