@@ -17,7 +17,7 @@
 # GVISOR=release takes gVisor's own programs as they are, without the patch.
 #
 # It also needs Debian or Ubuntu with: rustup, opam >= 2.3, build-essential, erofs-utils,
-# zstd (for gVisor's archive), clang, lld, llvm, flex, bison, bc, lz4, libelf-dev (kernel), go >= 1.21 (gVisor), git, make, zip and python3 (the add-on), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
+# zstd (for gVisor's archive), clang, lld, llvm, flex, bison, bc, lz4, libelf-dev (kernel), go >= 1.21 (gVisor), git, make, rsync, zip and python3 (the add-on), xvfb, x11-xkb-utils, xkb-data. Root is for mounting the image.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 B=${GVP_BUILD:-$HOME/.cache/gvpool-build}
@@ -57,6 +57,14 @@ loader_clears_bss() {
         { echo "$1: nobody clears its .bss (linker script of solo5 before 0.13.1)" >&2; return 1; }
 }
 
+# start_sets_fpu KERNEL: Xen 4.22 starts a qube as a processor starts, with an
+# x87 unit whose registers all count as in use. The first x87 instruction would
+# then end the unikernel.
+start_sets_fpu() {
+    objdump -d --no-show-raw-insn "$1" | grep -B1 ldmxcsr | grep -q fninit ||
+        { echo "$1: its start does not set up the x87 unit (bindings/xen/boot.S of solo5)" >&2; return 1; }
+}
+
 # proxy_tree DIR: OCaml, the mirage tool, and the proxy's sources in DIR
 proxy_tree() {
     export OPAMROOT=${OPAMROOT:-$B/opam} OPAMYES=1 OPAMROOTISOK=1 OPAMSWITCH=${OPAMSWITCH:-gvpool}
@@ -66,13 +74,18 @@ proxy_tree() {
         opam option --global 'archive-mirrors=["https://opam.ocaml.org/cache"]'
     fi
     opam repository set-url default "$OPAM_REPO"
-    if ! opam switch list -s | grep -x "$OPAMSWITCH" > /dev/null; then
-        opam switch create "$OPAMSWITCH" "$OCAML"
+    opam switch list -s | grep -x "$OPAMSWITCH" > /dev/null || opam switch create "$OPAMSWITCH" "$OCAML"
+    if ! opam pin list -s | grep -x solo5 > /dev/null; then
+        rm -rf "$B/solo5"
+        opam source solo5.0.12.1 --dir="$B/solo5"
+        # solo5 0.13.1 has this change; see loader_clears_bss
+        sed -i 's/^\( *bss PT_LOAD\) FLAGS(0);/\1 FLAGS(6);/' "$B/solo5/bindings/solo5_xen.lds"
+        # see start_sets_fpu
+        sed -i 's/^\( *\)ldmxcsr (mxcsr_ptr)$/\1fninit\n&/' "$B/solo5/bindings/xen/boot.S"
         # mirage 4.11.2 takes solo5 below 0.13
-        opam install mirage.4.11.2 opam-monorepo ocaml-solo5 solo5.0.12.1
+        opam pin add solo5.0.12.1 "$B/solo5"
+        opam install mirage.4.11.2 opam-monorepo ocaml-solo5
     fi
-    # solo5 0.13.1 has this change; see loader_clears_bss
-    sed -i 's/^\( *bss PT_LOAD\) FLAGS(0);/\1 FLAGS(6);/' "$(opam var --switch="$OPAMSWITCH" lib)/x86_64-solo5-none-static/solo5_xen.lds"
     rm -rf "${1:?}"
     mkdir -p "$1"
     cp "$HERE"/proxy/*.ml "$1/"
@@ -99,6 +112,7 @@ step_proxy() {
         opam exec -- env DUNE_CACHE=disabled make build
     )
     loader_clears_bss "$w/dist/gvp-proxy.xen"
+    start_sets_fpu "$w/dist/gvp-proxy.xen"
     cp "$w/dist/gvp-proxy.xen" "$B/gvp-proxy.xen"
 }
 
