@@ -28,6 +28,12 @@ for C in "$LITEQUBE" "$FIX" ; do
     printf '%s\n' core-vpn host:22 SHA256:aa | bare QREXEC_REMOTE_DOMAIN=core-keys timeout 8 bash $R/liteqube.ConfirmServer ssh & P=$! ; sleep 5 ; shown ; wait $P ; echo "ConfirmServer: status $?, 124 if it stood there" ; pkill -u user zenity
     bare QREXEC_REMOTE_DOMAIN=core-vpn timeout 8 sh $R/liteqube.SplitPassword try & P=$! ; sleep 5 ; shown ; wait $P ; echo "SplitPassword: status $?, 124 if it stood there" ; pkill -u user zenity ; sleep 1
 done
+echo "=== a login without a password, on Fedora"
+dnf install -yq openssh-server openssh-clients >/dev/null 2>&1 ; ssh-keygen -A >/dev/null ; useradd -m -s /bin/bash try ; passwd -d try ; mkdir -p /run/sshd ; rm -f /run/nologin
+for U in yes no ; do
+    printf 'PermitEmptyPasswords yes\nUsePAM %s\n' $U >/etc/ssh/sshd_config.d/00-try.conf ; /usr/sbin/sshd -p 2222 -o PidFile=/run/lab.pid ; sleep 1
+    ssh -q -p 2222 -o StrictHostKeyChecking=no try@127.0.0.1 echo "works with UsePAM $U" </dev/null || echo "fails with UsePAM $U" ; kill "$(cat /run/lab.pid)" ; sleep 1
+done
 echo "=== no session at all" ; rm /tmp/session.env ; touch /tmp/session.env
 printf '%s\n' core-vpn host:22 SHA256:aa | bare QREXEC_REMOTE_DOMAIN=core-keys timeout 8 bash $R/liteqube.ConfirmServer ssh ; echo "ConfirmServer: status $?, should be 1"
 pkill -9 -u user ; sleep 1 ; exit 0
