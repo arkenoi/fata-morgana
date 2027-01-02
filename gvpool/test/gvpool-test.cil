@@ -1,0 +1,63 @@
+; gvpool-test.cil - for the test machine without Qubes only, on top of gvpool.cil.
+; Never install it on a real qube: it lets the tor call connect to an unconfined
+; service and turns plain files in /run into granted pages. Remove it before gvpool.
+
+; /usr/bin/qrexec-client-vm is a shell script here, where a qube has a program. What sh
+; needs beyond a program with libraries; it looks up its user and /dev/tty in vain:
+(allow gvpool_call_t shell_exec_t (file (read open execute map)))
+(allow gvpool_call_t bin_t (lnk_file (read)))                    ; /bin, sh -> bash, python3 -> python3.14
+(allow gvpool_call_t bin_t (file (ioctl)))
+(allowx gvpool_call_t bin_t (ioctl file (0x5401 0x542a 0x5451)))     ; and Python's FIOCLEX
+(allow gvpool_call_t init_t (unix_stream_socket (ioctl)))
+(allowx gvpool_call_t init_t (ioctl unix_stream_socket (0x5401 0x540f 0x542a)))
+(allow gvpool_call_t gvpoold_t (unix_stream_socket (ioctl)))
+(allowx gvpool_call_t gvpoold_t (ioctl unix_stream_socket (0x5401 0x540f 0x542a)))
+(allow gvpool_call_t locale_t (dir (search getattr read open)))
+(allow gvpool_call_t locale_t (file (read open getattr map)))
+(allow gvpool_call_t locale_t (lnk_file (read)))
+(allow gvpool_call_t root_t (dir (getattr)))
+(dontaudit gvpool_call_t etc_t (file (read open getattr)))
+(dontaudit gvpool_call_t etc_t (lnk_file (read getattr)))
+(dontaudit gvpool_call_t passwd_file_t (file (read open getattr)))
+(dontaudit gvpool_call_t sysctl_t (dir (search)))
+(dontaudit gvpool_call_t sysctl_kernel_t (dir (search)))
+(dontaudit gvpool_call_t sysctl_kernel_t (file (read open getattr)))
+(dontaudit gvpool_call_t init_var_run_t (dir (search)))
+(dontaudit gvpool_call_t init_t (unix_stream_socket (connectto)))
+(dontaudit gvpool_call_t devtty_t (chr_file (read write open)))
+(optional gvpool_test_userdb
+    (dontaudit gvpool_call_t systemd_userdbd_runtime_t (dir (search getattr read open)))
+    (dontaudit gvpool_call_t systemd_userdbd_runtime_t (lnk_file (read getattr)))
+    (dontaudit gvpool_call_t systemd_userdbd_runtime_t (sock_file (write)))
+    (dontaudit gvpool_call_t systemd_userdbd_t (unix_stream_socket (connectto)))
+    (dontaudit gvpool_call_t systemd_homed_t (unix_stream_socket (connectto))))
+; It exec's /usr/local/bin/qtb-muxd, a Python script that connects to
+; /run/gvp-tor.sock. What Python needs beyond that:
+(allow gvpool_call_t lib_t (dir (getattr read open)))            ; its modules
+(allow gvpool_call_t proc_t (dir (search)))                      ; /proc/self/maps: where its stack is
+(allow gvpool_call_t proc_t (lnk_file (read)))
+(allow gvpool_call_t self (dir (search)))
+(allow gvpool_call_t self (file (read open getattr)))
+(allow gvpool_call_t self (process (getsched)))
+(allow gvpool_call_t self (unix_stream_socket (getattr shutdown)))
+(allow gvpool_call_t init_t (unix_stream_socket (getattr)))
+(allow gvpool_call_t var_run_t (sock_file (write)))
+(allow gvpool_call_t unconfined_service_t (unix_stream_socket (connectto)))
+; Left denied: Python's allocator asks how the kernel overcommits memory.
+(dontaudit gvpool_call_t sysctl_vm_t (dir (search)))
+(dontaudit gvpool_call_t sysctl_vm_overcommit_t (file (read open getattr)))
+
+; Granted pages are files in /run/gvp-grants: gvpoold opens one, the relay maps it.
+(allow gvpoold_t var_run_t (file (read write open)))
+(allow gvpool_relay_t var_run_t (file (read write map)))
+
+; qubesdb-read is a shell script: sh asks whether it is a terminal, and for the
+; process group of its stderr, which gvpool-start made /dev/null (TIOCGPGRP).
+(allow gvpool_start_t bin_t (file (ioctl)))
+(allowx gvpool_start_t bin_t (ioctl file (0x5401 0x542a)))
+(allowx gvpool_start_t null_device_t (ioctl chr_file (0x540f)))
+
+; The proxies of the test connect to /run/gvpool/display.sock themselves, where a
+; qube has qrexec-agent.
+(allow unconfined_t gvpoold_t (unix_stream_socket (connectto)))
+(allow unconfined_service_t gvpoold_t (unix_stream_socket (connectto)))

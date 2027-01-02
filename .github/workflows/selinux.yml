@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run: { description: "a run of bundles.yml that is less than a day old", required: true }
+      release: { description: "of Fedora", default: "44" }
   push:
     branches: [claude/project-thread-9p5i32]
     paths: [.github/workflows/selinux.yml, gvpool/test/selinux.sh, gvpool/backend/install.sh]
@@ -11,7 +12,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: selinux-${{ github.ref_name }}
+  group: selinux-${{ github.ref_name }}-${{ inputs.release }}
   cancel-in-progress: true
 jobs:
   fedora:
@@ -24,4 +25,7 @@ jobs:
       - run: |
           sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils > /dev/null
           sudo chmod 666 /dev/kvm
-          gvpool/test/selinux.sh "$(dirname "$(find ~/bundles -name gvpool-backend.tar.gz)")"
+          gvpool/test/selinux.sh "$(dirname "$(find ~/bundles -name gvpool-backend.tar.gz)")" "${{ inputs.release || '44' }}"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: selinux-shots.tar.gz, retention-days: 1, if-no-files-found: ignore }

@@ -344,7 +344,9 @@ ordinary domain a number of things, such as loading modules by name and a few
 sockets. So all that they may do stands in this one file. At its end are
 `neverallow` rules with what none of them may ever get.
 
-`neverallow` is looked at by `test/selinux.sh`; Fedora skips it when it loads a module.
+Fedora skips `neverallow` when it loads a module; `test/selinux.sh` looks at it.
+One of Fedora's own says that every process is in `domain`. The policy breaks it
+on purpose, and Fedora's does not pass its own rules either.
 
 The sandbox's domain is entered with the last program that gVisor starts, when
 the sandbox is complete, and there is no way back from it. All sessions share

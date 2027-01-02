@@ -98,10 +98,13 @@ If a branch `release4.3` does not exist, take the newest tag `v4.3.*`. Of the
 files, the bench covers copying in and sending out, with small programs in
 place of `qvm-copy` and of the other qube; the real ones are part of step 7.
 
-A template made from Fedora has SELinux on. Whether the installer there marks
-everything as the policy wants it, and Tor Browser runs with nothing denied,
-says a virtual machine with Fedora, in five minutes; it needs KVM and the
-network (`.github/workflows/selinux.yml`):
+A template made from Fedora has SELinux on, and the backend has a policy there.
+Whether the installer adds it and says so if it cannot, whether Tor Browser runs in
+its domains with nothing denied, and whether they deny what a part that was
+taken over might try (`test/selinux-attack.py`), says a virtual machine with
+Fedora, in ten minutes; it needs KVM and the network
+(`.github/workflows/selinux.yml`). Qubes' own SELinux modules are loaded
+there, but there is no Xen: grants, qrexec and Qubes' settings are played.
 
     test/selinux.sh $GVP_BUILD/dist
 
