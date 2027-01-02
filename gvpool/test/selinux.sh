@@ -207,9 +207,9 @@ cp gvpool.cil gvpool-backend/selinux/
 time sh gvpool-backend/install.sh
 semodule -i test/gvpool-test.cil
 for e in 1 0; do for q in 1 4; do
-setenforce $e; systemctl reset-failed gvpool; systemctl start gvpool.service; sleep 3; chmod 666 /run/gvp-tor.sock
+setenforce $e; systemctl daemon-reload; systemctl reset-failed || true; systemctl start gvpool.service; sleep 3; chmod 666 /run/gvp-tor.sock
 echo "LAB enforce $(getenforce)"; (cd test; timeout 500 python3 closes.py /run/gvpool/display.sock /run/gvp-grants $q) || echo LAB $?
-systemctl stop gvpool.service
+systemctl stop gvpool.service gvpool-swap.service; swapoff -a || true; rm -f /run/gvpool-swap
 done; done
 exit 1
 bad=0
