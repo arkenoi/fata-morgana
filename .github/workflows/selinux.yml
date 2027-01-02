@@ -25,6 +25,12 @@ jobs:
       - run: |
           sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils > /dev/null
           sudo chmod 666 /dev/kvm
+          # lab only: an older bundle with this commit's gvpool-call
+          b=$(find ~/bundles -name gvpool-backend.tar.gz); rustup target add x86_64-unknown-linux-musl
+          (cd gvpool/backend && cargo build --locked --release --target x86_64-unknown-linux-musl -p gvpool-call)
+          mkdir /tmp/re; tar -C /tmp/re -xzf "$b"; mkdir -p /tmp/re/gvpool-backend/selinux; rm -f /tmp/re/gvpool-backend/lib/gvpool.cil
+          cp gvpool/backend/target/x86_64-unknown-linux-musl/release/gvpool-call gvpool/backend/selinux/gvpool.cil /tmp/re/gvpool-backend/selinux/
+          tar -C /tmp/re -cf - gvpool-backend | gzip -1 > "$b"; rm -r /tmp/re
           gvpool/test/selinux.sh "$(dirname "$(find ~/bundles -name gvpool-backend.tar.gz)")" "${{ inputs.release || '44' }}"
       - if: failure()
         uses: actions/upload-artifact@v4
