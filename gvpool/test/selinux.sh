@@ -206,6 +206,12 @@ echo '(filecon "/usr/lib/gvpool(/.*)?" any (system_u object_r bin_t ((s0) (s0)))
 cp gvpool.cil gvpool-backend/selinux/
 time sh gvpool-backend/install.sh
 semodule -i test/gvpool-test.cil
+for e in 1 0; do for q in 1 4; do
+setenforce $e; systemctl reset-failed gvpool; systemctl start gvpool.service; sleep 3; chmod 666 /run/gvp-tor.sock
+echo "LAB enforce $(getenforce)"; (cd test; timeout 500 python3 closes.py /run/gvpool/display.sock /run/gvp-grants $q) || echo LAB $?
+systemctl stop gvpool.service
+done; done
+exit 1
 bad=0
 try "installed from root's home directory" || bad=1
 # Qubes' own modules, as in its templates
