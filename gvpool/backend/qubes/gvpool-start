@@ -1,6 +1,6 @@
 #!/bin/sh
 # Starts gvpoold with the settings dom0 gives this qube: its features
-# vm-config.gvp-screen, vm-config.gvp-pool, vm-config.gvp-sessions,
+# vm-config.gvp-screen, vm-config.gvp-dpi, vm-config.gvp-pool, vm-config.gvp-sessions,
 # vm-config.gvp-session-mib, vm-config.gvp-waiting-mib and
 # vm-config.gvp-tor-control.
 # Further options are passed on.
@@ -19,5 +19,5 @@ limit=$(setting session-mib 1200)
 # most tabs, see docs/design.md.
 told=$((limit * 7 / 6))
 if [ $told -lt 1000 ]; then told=1000; fi
-exec /usr/lib/gvpool/gvpoold --screen "$screen" --pool "$(setting pool 1)" --max "$(setting sessions 0)" --waiting-mib "$(setting waiting-mib 400)" \
+exec /usr/lib/gvpool/gvpoold --screen "$screen" --dpi "$(setting dpi 96)" --pool "$(setting pool 1)" --max "$(setting sessions 0)" --waiting-mib "$(setting waiting-mib 400)" \
     --session-mib "$limit" --told-mib $told --compress --recycle "$@"

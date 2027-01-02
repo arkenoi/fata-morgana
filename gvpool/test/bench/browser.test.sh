@@ -61,11 +61,16 @@ chmod 0755 /etc/qubes-rpc/qubes.OpenURL
 # shellcheck disable=SC2046
 set -- $(e2e_browser_windows | grep "^$w1 ")
 xdotool windowactivate --sync "$w1"; sleep 1
-e2e_point_click $(($2 + 100)) $(($3 + 463)) 3
-sleep 15; e2e_shot link-menu
-e2e_key a
 opened() { e2e_key Shift_L; [ -s /run/bench/link.txt ]; }
-wait_until 90 opened
+# The next session starts at the same time. On a slow runner the menu then takes
+# longer than usual, and a key that comes before it is lost.
+for patience in 15 60; do
+    e2e_point_click $(($2 + 100)) $(($3 + 463)) 3
+    sleep $patience; e2e_shot "link-menu-$patience"
+    e2e_key a
+    ! wait_until 90 opened || break
+    e2e_key Escape; sleep 5
+done
 [ "$(cat /run/bench/link.txt)" = 'https://target.example.org/a%20b?x=1&y=2#z' ]; check link-goes-out $? "$(cat /run/bench/link.txt)"
 [ "$(calls qubes.OpenURL)" = 1 ]; check asked-once $? "$(calls qubes.OpenURL) calls"
 sleep 5; e2e_shot link-sent

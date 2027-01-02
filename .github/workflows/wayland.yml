@@ -1,0 +1,62 @@
+# The window on a Wayland desktop: gvpool/test/wayland, on the Fedora that dom0
+# of Qubes R4.3 is made of, with its KWin and Xwayland, and Qubes' GUI daemon of
+# R4.3 and of the coming release. Xfce's window manager on X11 for comparison.
+name: wayland
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/project-thread-9p5i32]
+    paths: [.github/workflows/wayland.yml, 'gvpool/proxy/*.ml', 'gvpool/dom0/**', 'gvpool/test/*.py', 'gvpool/test/wayland/**']
+permissions:
+  contents: read
+concurrency:
+  group: wayland-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  # What is in dom0, with Qubes' tools of the next release: bundles.yml does it with R4.3's.
+  next:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q --break-system-packages --target ~/py xcffib python-xlib pyyaml lxml setuptools
+          git clone -q --depth 1 https://github.com/QubesOS/qubes-core-admin-client ~/admin-client
+          git clone -q --depth 1 https://github.com/QubesOS/qubes-core-qrexec ~/qrexec
+          cat ~/admin-client/version ~/qrexec/version
+          pip install -q --break-system-packages --no-deps --target ~/py ~/admin-client
+          sudo apt-get install -yq --no-install-recommends xvfb > /dev/null
+      - name: Installers and manager
+        working-directory: gvpool
+        run: |
+          export PYTHONPATH=$HOME/py:$HOME/qrexec; rc=0
+          sudo --preserve-env=PYTHONPATH python3 test/install.py || rc=1
+          python3 test/manager.py || rc=1
+          exit $rc
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { guid: v4.3.24, common: v4.3.1, name: R4.3 }
+          - { guid: 954b409b8107e5b9ffd1c4fff845fef77f3340ab, common: main, name: next }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fedora
+        run: |
+          mkdir -m 777 out
+          docker run -d --name dom0 --privileged --shm-size 1g -v "$PWD/gvpool:/gvpool:ro" -v "$PWD/out:/out" fedora:41 sleep infinity
+          docker exec dom0 dnf -y -q install --setopt=install_weak_deps=False kwin plasma-breeze plasma-workspace libkscreen xfwm4 xrdb xorg-x11-server-Xvfb xorg-x11-server-Xwayland \
+            ImageMagick dbus-daemon procps-ng util-linux git gcc make pkgconf-pkg-config xen-devel libicu-devel libX11-devel libxcb-devel xcb-util-devel libXext-devel glib2-devel \
+            libpng-devel libnotify-devel libconfig-devel kernel-headers python3-xlib python3-xcffib xdotool wmctrl xrandr setxkbmap dejavu-sans-fonts \
+            ocaml ocaml-findlib ocaml-lwt-devel ocaml-logs-devel ocaml-fmt-devel > /dev/null
+          docker exec dom0 sh -c 'rpm -q kwin xorg-x11-server-Xwayland xfwm4; setcap -r /usr/bin/kwin_wayland || true'
+          docker exec -e GUID_REF=${{ matrix.guid }} -e COMMON_REF=${{ matrix.common }} dom0 /gvpool/test/wayland/build.sh /build
+      - name: Windows
+        run: docker exec dom0 /gvpool/test/wayland/all.sh /build /out
+      - name: Pictures, as text, for a reader who has only this log
+        if: success() || failure()
+        run: |
+          docker exec dom0 sh -c 'cd /out && ls */wrong-*.png */[1-9]-*.png | head -30 | xargs -I{} echo {} > /tmp/l; montage -label "%d/%f" $(head -24 /tmp/l) -geometry 480x300+4+14 -tile 4x -quality 45 /tmp/m.jpg && base64 -w 180 /tmp/m.jpg' | sed 's/^/PIC /'

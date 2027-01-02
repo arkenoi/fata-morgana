@@ -43,6 +43,9 @@ import subprocess
 import sys
 import time
 
+import xcffib
+import xcffib.xproto
+
 import qubesadmin
 import qubesadmin.events
 import qubesadmin.exc
@@ -51,6 +54,17 @@ from qubesadmin.tools import qvm_start_daemon
 BACKEND = "gvp-backend"
 GUI = "fata-morgana"
 SCREEN_FEATURE = "vm-config.gvp-screen"
+DPI_FEATURE = "vm-config.gvp-dpi"
+# What a proxy can hold (max_width and so on in its unikernel.ml, and gvpoold's
+# proto): the picture of a window, and with it all screens together. Two
+# grants for each page of it, one to dom0 and one to the backend, and there is
+# room for 32768, a few of which the connections take. Besides, all of it has to
+# fit in the memory that the unikernel leaves.
+SMALLEST, LARGEST = (200, 100), (7680, 4320)
+MOST_PIXELS = 16_600_000
+PROXY_OWN_MIB = 56
+SCREEN_UNKNOWN = (1920, 1080)
+DPI = (96, 288)
 # A qube that stops sooner than this has failed; the next start waits longer.
 SHORT_LIFE = 10
 MAX_DELAY = 60
@@ -96,13 +110,44 @@ QMEMMAN_OFFSET = 16
 log = logging.getLogger("gvpool")
 
 
-def screen_size(monitors):
-    """Size of the X screen that holds all monitors ("W H X Y ..." each)."""
-    size = [0, 0]
-    for line in monitors:
-        w, h, x, y = map(int, line.split()[:4])
-        size = [max(size[0], x + w), max(size[1], y + h)]
-    return tuple(size) if all(size) else None
+def screen_size(monitors, pixels=MOST_PIXELS):
+    """The largest picture that a window can need: as large as the X screen that
+    holds all monitors ("W H X Y ..." each), if a proxy that can hold `pixels`
+    can show that. Otherwise a window cannot go across them, but is as large as
+    any one monitor. And if that is too much as well, smaller in the same shape.
+
+    On KDE with Wayland, X's pixels are not the monitors': where one is
+    enlarged, KWin makes the others larger by as much."""
+    def fits(w, h):
+        return w <= LARGEST[0] and h <= LARGEST[1] and w * h <= pixels
+
+    monitors = [list(map(int, line.split()[:4])) for line in monitors]
+    if not monitors:
+        return None
+    w, h = max(x + w for w, _, x, _ in monitors), max(y + h for _, h, _, y in monitors)
+    if not fits(w, h):
+        w, h = max(m[0] for m in monitors), max(m[1] for m in monitors)
+    if not w or not h:
+        return None
+    if not fits(w, h):
+        part = min(LARGEST[0] / w, LARGEST[1] / h, (pixels / (w * h)) ** 0.5)
+        w, h = int(w * part), int(h * part)
+    return max(w, SMALLEST[0]), max(h, SMALLEST[1])
+
+
+def xft_dpi():
+    """How large the programs of this desktop shall draw: what it tells those
+    that use X, 96 for the usual size. KDE and Xfce both do. KWin with Wayland
+    enlarges the others itself, and sets this to fit."""
+    c = xcffib.connect()
+    try:
+        root = c.get_setup().roots[c.pref_screen].root
+        atom = xcffib.xproto.Atom
+        text = c.core.GetProperty(False, root, atom.RESOURCE_MANAGER, atom.STRING, 0, 1 << 16).reply().value.to_string()
+    finally:
+        c.disconnect()
+    found = re.search(r"^Xft\.dpi:\s*(\d+)", text, re.M)
+    return int(found[1]) if found else DPI[0]
 
 
 def root(*args):
@@ -583,9 +628,9 @@ class Manager:
     this waits for the same events: the state is right when a handler runs,
     and not necessarily when start() returns."""
 
-    def __init__(self, app, monitors=qvm_start_daemon.get_monitor_layout):
+    def __init__(self, app, monitors=qvm_start_daemon.get_monitor_layout, dpi=xft_dpi):
         self.app = app
-        self.monitors = monitors
+        self.monitors, self.dpi = monitors, dpi
         self.vm = app.domains[BACKEND]
         self.stopped = asyncio.Event()
         self.memory = Memory(app, self.vm)
@@ -605,12 +650,30 @@ class Manager:
         self.updates.look.set()
 
     def tell_screen(self):
-        size = screen_size(self.monitors())
-        if size:
-            value = "%dx%d" % size
-            if self.vm.features.get(SCREEN_FEATURE) != value:
-                log.info("screen: %s", value)
-                self.vm.features[SCREEN_FEATURE] = value
+        """Before each start of the backend. It needs some answer: without one it does not start."""
+        try:
+            pixels = min(MOST_PIXELS, ((int(self.memory.get(GUI, "memory")) - PROXY_OWN_MIB) << 20) // 4)
+        except (qubesadmin.exc.QubesException, ValueError):
+            pixels = MOST_PIXELS
+        try:
+            monitors = self.monitors()
+        except (OSError, ValueError) as e:      # no xrandr, or not as Qubes knows it
+            log.warning("the size of the screens: %s", e)
+            monitors = []
+        size = screen_size(monitors, pixels)
+        if size and pixels < MOST_PIXELS and size != screen_size(monitors):
+            log.warning("windows can be no larger than %dx%d; for more, run install.sh again with --proxy-mib 128", *size)
+        if not size and not self.vm.features.get(SCREEN_FEATURE):
+            size = SCREEN_UNKNOWN
+        try:
+            dpi = max(DPI[0], min(DPI[1], self.dpi()))
+        except Exception as e:                  # pylint: disable=broad-except
+            log.warning("the size of text: %r", e)
+            dpi = None
+        for feature, value in ((SCREEN_FEATURE, size and "%dx%d" % size), (DPI_FEATURE, dpi and str(dpi))):
+            if value and self.vm.features.get(feature) != value:
+                log.info("%s: %s", feature.partition("-")[2], value)
+                self.vm.features[feature] = value
 
     async def keep_running(self):
         delay = 0

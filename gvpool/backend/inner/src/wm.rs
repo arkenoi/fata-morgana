@@ -83,7 +83,7 @@ pub struct Wm {
 }
 
 impl Wm {
-    pub fn new(display: &str) -> Res<Wm> {
+    pub fn new(display: &str, dpi: u16) -> Res<Wm> {
         let (c, n) = RustConnection::connect(Some(display))?;
         let screen = &c.setup().roots[n];
         let (root, max) = (screen.root, (screen.width_in_pixels, screen.height_in_pixels));
@@ -113,13 +113,16 @@ impl Wm {
         ];
         c.change_property32(PropMode::REPLACE, root, a._NET_SUPPORTED, AtomEnum::ATOM, &supported)?;
 
+        // The browser (GTK) goes by this in how large it draws. It reads it once, when it starts.
+        c.change_property8(PropMode::REPLACE, root, AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING, format!("Xft.dpi:\t{dpi}\n").as_bytes())?;
+
         // The pointer is drawn by dom0; keys repeat because dom0 repeats them.
         c.xfixes_hide_cursor(root)?;
         c.xfixes_select_cursor_input(root, xfixes::CursorNotifyMask::DISPLAY_CURSOR)?;
         let (damage, region) = (c.generate_id()?, c.generate_id()?);
         c.xfixes_create_region(region, &[])?;
         c.damage_create(damage, root, damage::ReportLevel::NON_EMPTY)?;
-        let panel = Panel::new(&c, root)?;
+        let panel = Panel::new(&c, root, if dpi < 168 { 1 } else { 2 })?;
         c.sync()?;
         let mut wm = Wm {
             c, a, root, helper, stub, max, size: max, mode: None, wins: Vec::new(), sized: false, focused: false, damage, region,
