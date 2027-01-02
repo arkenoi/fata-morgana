@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [scaled 96, scaled 120, scaled 144, scaled 168, scaled 192, scaled 288, everyday, desktop 192, desktop 144]
+        what: [scaled 96, scaled 144, scaled 192, scaled 288]
     steps:
       - uses: actions/checkout@v4
         with: { path: fata-morgana }

@@ -464,6 +464,7 @@ that is there. The header of
 |---|---|---|
 | message formats, limits, rectangles | `cargo test` in `backend/` | anywhere |
 | daily use of the real browser: typing, layouts, clipboard, menus, resizing, full screen, closing | `sudo test/local.sh everyday` | real gVisor, simulated proxy |
+| the same browser on a screen with a scale: how large it draws, where clicks go; and on KWin, through the proxy's code and Qubes' GUI daemon | `sudo test/local.sh scaled 192`, `sudo test/local.sh desktop DIR 192` with DIR from `test/wayland/build.sh` | the same |
 | circuit display, new circuit, New Identity, level Safer, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
 | the tor qube is off, comes, goes with a page open, comes back | `sudo TOR_MUXD=... test/local.sh restart`, and `restart plain` without a control port | the same |
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |

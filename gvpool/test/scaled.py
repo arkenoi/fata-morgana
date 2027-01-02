@@ -38,9 +38,9 @@ p.png(os.path.join(out, f"scaled-{dpi}-page.png"))
 # the page is dark blue at its left edge: what is above it are the browser's bars
 rows = [r[40:43] for r in p.pixels()]
 blue = rows.index(b"\x56\x34\x12") if b"\x56\x34\x12" in rows else 0
-check("the browser's bars are as high as that", abs(blue - 113 * scale) <= 4 * scale, f"{blue} rows, usually 113")
-field = next((y for y in range(blue, h) if p.pixels()[y][40:43] == b"\xff\xff\xff"), 0) - blue if blue else 0
-check("and so is what is in the page", abs(field - 202 * scale) <= 8 * scale, f"the field begins at {field}, usually 200")
+check("the browser's bars are as high as that", abs(blue - 85 * scale) <= 2, f"{blue} rows, usually 85")
+text = next((y for y in range(blue, h) if rows[y] == b"\xff\xff\xff"), 0) - blue if blue else 0
+check("and so is the text of the page", abs(text - 56 * scale) <= 5 * scale, f"begins at {text}, usually 56")
 # where it is shown is where it is clicked
 p.click(round(300 * scale), blue + round(240 * scale))
 p.settle(0.5)
