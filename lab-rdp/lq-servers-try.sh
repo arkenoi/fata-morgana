@@ -1,15 +1,17 @@
 #!/bin/bash
-# Tries the question about a server's key (liteqube PR 39 and 41, the list in core-keys) on real Qubes. Run it in dom0 as your user, with the
-# screen unlocked. Install the branch claude/remote-rdp-certificate first: upgrade.sh, then 6.RDP.
-#   lq-servers-try.sh try     makes a server in a throwaway qube, connects to it in all ways, takes everything out again
-#   lq-servers-try.sh back    takes everything out again, if "try" was stopped half way
+# Tries the question about a server's key (the list in core-keys) on real Qubes. Run it in dom0 as your user, with the
+# screen unlocked. Each part makes a server in a throwaway qube, connects to it in all ways, and takes everything out again.
+#   lq-servers-try.sh try     remote desktops, core-rdp (liteqube main since PR 41)
+#   lq-servers-try.sh vpn     the SSH VPN, core-vpn: install the branch claude/vpn-ssh-server-key (PR 96) with upgrade.sh first
+#   lq-servers-try.sh back    takes everything out again, if one of them was stopped half way
 # It answers the windows in dom0 itself and keeps a picture of each. Everything it shows is also in the folder $OUT.
-# While it runs: core-rdp uses the throwaway qube as its network, so nothing else can reach the server, and a policy file
-# answers for core-rdp's SSH key and password. Another template for the server: TEMPLATE=name lq-servers-try.sh try
+# While it runs: core-rdp or core-vpn uses the throwaway qube as its network, so nothing else can reach the server, and a
+# policy file answers for its SSH key and password. Qubes behind core-vpn have no network during "vpn". Another template for the server: TEMPLATE=name lq-servers-try.sh try
 set -u
 SRV=lq-try-server
-RDP=core-rdp
 OUT=/tmp/lq-servers-try
+RDP=core-rdp ; [ "${1:-}" = vpn ] && RDP=core-vpn
+[ "${1:-}" = back ] && [ -s "$OUT/started" ] && RDP="$(cat "$OUT/started")"   # the qube that connects
 POLICY=/etc/qubes/policy.d/29-lq-servers-try.policy
 FAILS=0
 export DISPLAY="${DISPLAY:-:0}"
@@ -105,6 +107,27 @@ connect() {
     pkill -f '^zenity.*--title=Server key' && say "closed a window that was left over from $NAME" && ANSWERED=no
     sleep 1 ; kill "$JOB" 2>/dev/null ; wait "$JOB" 2>/dev/null
 }
+# vpn NAME ANSWERS SECONDS: the SSH VPN to the server, giving the ANSWERS to the windows. Waits until it is up or has ended
+UNIT=""
+in_vpn() { qvm-run --quiet --no-gui --no-autostart --pass-io --user root "$RDP" "$1" </dev/null 2>/dev/null ; }
+vpn() {
+    local NAME="$1" A N=0
+    CLIENT=no ; ANSWERED=yes ; STATE=""
+    off ; lq-vpn ssh "try:$IP:22" >>"$OUT/lq-remote.log" 2>&1
+    for A in $2 ; do N=$((N+1)) ; answer "$A" "$NAME-$N.png" $$ 2>>"$OUT/log" || ANSWERED=no ; done
+    for _ in $(seq 60) ; do
+        sleep 1
+        in_vpn 'nft list table ip liteqube-vpn' >/dev/null && CLIENT=yes && break
+        STATE="$(in_vpn "systemctl show -p SubState --value '$UNIT'")"
+        case "$STATE" in failed|auto-restart) break ;; esac
+    done
+    pkill -f '^zenity.*--title=Server key' && say "closed a window that was left over from $NAME" && ANSWERED=no
+    say "$NAME: connected $CLIENT, windows as expected $ANSWERED, service $STATE"
+}
+# a page that only the server itself can open, so it comes through the tunnel or not at all
+page() { in_vpn "curl -s -m 10 http://$IP:8081/hostname" | grep -qx "$SRV" ; }
+nopage() { ! page ; }
+state() { [ "$STATE" = "$1" ] ; }
 connected() { [ "$CLIENT" = yes ] && [ "$ANSWERED" = yes ] ; }
 refused()   { [ "$CLIENT" = no ] && [ "$ANSWERED" = yes ] ; }
 remembers() { [ "$(in_keys 'cat known-servers' </dev/null 2>/dev/null | grep -c "^$1 ")" = "$2" ] ; }
@@ -112,13 +135,14 @@ listed() { in_keys 'cat known-servers' </dev/null 2>/dev/null | grep -qxF "$1" ;
 
 case "${1:-}" in
     back) back ; exit 0 ;;
-    try) ;;
-    *) sed -n '2,10p' "$0" ; exit 1 ;;
+    try) TOOL=lq-remote ; PART=6.RDP ;;
+    vpn) TOOL=lq-vpn ; PART="4.VPN, for SSH" ;;
+    *) sed -n '2,11p' "$0" ; exit 1 ;;
 esac
 
 : >"$OUT/log" ; : >"$OUT/lq-remote.log"
 PATH="$HOME/bin:$PATH"
-qvm-check --quiet "$RDP" 2>/dev/null && [ -x /etc/qubes-rpc/liteqube.ConfirmServer ] && command -v lq-remote >/dev/null || { say "RESULT: nothing done, install the branch with 6.RDP first" ; exit 1 ; }
+qvm-check --quiet "$RDP" 2>/dev/null && [ -x /etc/qubes-rpc/liteqube.ConfirmServer ] && command -v $TOOL >/dev/null || { say "RESULT: nothing done, install the branch with $PART first" ; exit 1 ; }
 for RULE in "KnownServer * $RDP core-keys" "ConfirmServer * core-keys dom0" ; do
     cat /etc/qubes/policy.d/*.policy | awk '{ $1 = $1 } 1' | grep -qxF "liteqube.$RULE allow" || { say "RESULT: nothing done, there is no policy rule: liteqube.$RULE allow" ; exit 1 ; }
 done
@@ -129,7 +153,7 @@ TEMPLATE="${TEMPLATE:-$(qvm-ls --raw-list --class TemplateVM | grep '^debian-1[0
 [ -n "$TEMPLATE" ] || { say "RESULT: nothing done, no Debian template found, set TEMPLATE" ; exit 1 ; }
 
 trap 'back' EXIT ; trap 'exit 1' INT TERM
-touch "$OUT/started" ; qvm-prefs "$RDP" netvm >"$OUT/netvm"
+echo "$RDP" >"$OUT/started" ; qvm-prefs "$RDP" netvm >"$OUT/netvm"
 in_keys 'cat known-servers 2>/dev/null' </dev/null >"$OUT/known-servers" ; in_keys 'rm -f known-servers' </dev/null
 
 say "making $SRV from $TEMPLATE, network $(cat "$OUT/netvm")"
@@ -150,6 +174,22 @@ IP="$(qvm-prefs "$SRV" ip)"
 FP_RDP="$(in_srv 'openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256' | cut -d= -f2 | tr -d ':\r\n' | tr A-F a-f)"
 FP_SSH="$(in_srv 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' | cut -d' ' -f2)"
 
+finish() { if [ "$FAILS" = 0 ] ; then say "RESULT: works, pictures of the windows are in $OUT" ; else say "RESULT: $FAILS FAILED, see $OUT" ; fi ; }
+if [ "$1" = vpn ] ; then
+    UNIT="liteqube-vpn@ssh:try:$IP:22.service"
+    in_srv "systemd-run --quiet --unit lq-try-page -p WorkingDirectory=/etc python3 -m http.server -b $IP 8081"
+    say "=== SSH VPN"
+    vpn vpn-no no ;        want "a no does not connect" refused ; want "and systemd does not try again" state failed ; want "and is not remembered" remembers ssh 0
+    want "without the VPN the page can't be reached" nopage
+    vpn vpn-yes yes ;      want "a yes connects" connected ; want "the page comes through the tunnel" page ; want "the server's own fingerprint is remembered" listed "ssh $IP:22 $FP_SSH"
+    qvm-shutdown --quiet --wait --timeout 60 core-keys 2>/dev/null
+    vpn vpn-again "" ;     want "again, after a restart of core-keys, without a question" connected ; want "the page comes through the tunnel again" page
+    in_srv 'rm /etc/ssh/ssh_host_* ; ssh-keygen -qA ; systemctl restart ssh'
+    vpn vpn-changed ok ;   want "another key is refused, with a window" refused ; want "and systemd does not try again" state failed
+    in_srv 'systemctl stop ssh.socket ssh'
+    vpn vpn-away "" ;      want "a server that is away: no connection" refused ; want "and systemd tries again later" state auto-restart
+    finish ; exit 0
+fi
 say "=== RDP"
 connect rdp-no no rdp "try@$IP" ;       want "a no does not connect" refused ;             want "and is not remembered" remembers rdp 0
 connect rdp-yes yes rdp "try@$IP" ;     want "a yes connects" connected ;                  want "the server's own fingerprint is remembered" listed "rdp $IP:3389 $FP_RDP"
@@ -173,4 +213,4 @@ timeout 60 qvm-run --no-gui core-keys "sed -i \"/^rdp $IP:3389 /d\" known-server
 connect rdp-new yes rdp "try@$IP" ;     want "after it, a new question, and a yes connects" connected
 in_srv 'systemctl stop xrdp ssh'
 connect rdp-away "" rdp "try@$IP" ;     want "a server that is away: no connection" refused
-if [ "$FAILS" = 0 ] ; then say "RESULT: works, pictures of the windows are in $OUT" ; else say "RESULT: $FAILS FAILED, see $OUT" ; fi
+finish
