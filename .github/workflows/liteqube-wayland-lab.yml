@@ -1,0 +1,21 @@
+# Throwaway lab, not for main: Liteqube's dom0 windows on a Wayland desktop.
+name: liteqube-wayland-lab
+on:
+  push:
+    branches: [claude/project-thread-h0hkak]
+    paths: [lab-wl/**, .github/workflows/liteqube-wayland-lab.yml]
+permissions:
+  contents: read
+concurrency:
+  group: liteqube-wayland-lab-${{ github.sha }}
+jobs:
+  wayland:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: fedora:43
+      options: --shm-size=1g
+    steps:
+      - run: dnf install -yq git-core >/dev/null 2>&1
+      - uses: actions/checkout@v4
+      - run: bash lab-wl/wayland.sh
