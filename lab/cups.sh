@@ -55,5 +55,12 @@ probe ; cupsctl --debug-logging ; round "Debian" ; for P in usb socket lpd ipp ;
 systemctl daemon-reload ; systemd-analyze verify cups.service ; systemd-analyze security cups.service | tail -1
 probe ; round "Liteqube's limits" ; probe >/dev/null
 want "a 32-bit program runs inside" grep -q 'CAN    run a 32-bit' /run/lab/probe
+for P in usb socket lpd ipp ; do lpadmin -x $P ; done ; pkill -f servers.py ; pkill -f usbprinter.py ; sleep 2 ; cupsctl --no-debug-logging ; useradd -m user
+bash /share/lab/build-print.sh /root/lq-print-try.sh ; sed '1,/^#INSIDE$/d' /root/lq-print-try.sh >/run/lq-print-try.sh
+echo "=== laptop script" ; bash /run/lq-print-try.sh 2>&1 | tee /run/lab/o ; want "the laptop script works" grep -q '^RESULT: works' /run/lab/o
+sleep 2 ; sed -i 's/^DeviceAllow=.*//' /usr/lib/systemd/system/cups.service.d/30-liteqube.conf ; systemctl daemon-reload ; systemctl restart cups ; sleep 2
+bash /run/lq-print-try.sh 2>&1 | tee /run/lab/o ; want "and notices restrictions that break USB" grep -q '^RESULT: FAILED, because of' /run/lab/o
+rm -r /run/systemd/system/cups.service.d ; python3 /run/lab/servers.py >/run/lab/servers.log 2>&1 & sleep 1
+( python3 /share/lab/usbprinter.py /run/lab/usb & ) ; sleep 3
 rm /usr/lib/systemd/system/cups.service.d/30-liteqube.conf ; systemctl daemon-reload ; for P in usb socket lpd ipp ; do lpadmin -x $P ; done ; round "Debian again"
 echo "failures: $FAILS" ; exit "$FAILS"
