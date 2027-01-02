@@ -390,7 +390,7 @@ def main():
     sh(f"wmctrl -i -r {hex(window().id)} -e 0,100,100,900,500")
     quiet()
     x, y, W, H = place()
-    corner = x + W + max(f[1] - 1, 1), y + H + max(f[3] - 1, 1)
+    corner = x + W + max(f[1] - 1, 3), y + H + max(f[3] - 1, 3)
     button = 1
     if not WAYLAND:             # Xfce's corners are hard to hit; everywhere in the window, with Alt
         corner, button = (x + W - 100, y + H - 100), 3
