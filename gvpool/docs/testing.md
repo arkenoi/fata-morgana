@@ -98,6 +98,13 @@ If a branch `release4.3` does not exist, take the newest tag `v4.3.*`. Of the
 files, the bench covers copying in and sending out, with small programs in
 place of `qvm-copy` and of the other qube; the real ones are part of step 7.
 
+A template made from Fedora has SELinux on. Whether the installer there marks
+everything as the policy wants it, and Tor Browser runs with nothing denied,
+says a virtual machine with Fedora, in five minutes; it needs KVM and the
+network (`.github/workflows/selinux.yml`):
+
+    test/selinux.sh $GVP_BUILD/dist
+
 The packages for Qubes Update need the network, docker and the bundles. With
 the Tor Project's servers and Qubes' own updater, in containers
 (`.github/workflows/packages.yml` does all of it):
