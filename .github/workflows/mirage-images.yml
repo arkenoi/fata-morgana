@@ -14,9 +14,10 @@ env:
   DEBIAN_FRONTEND: noninteractive
 concurrency:
   group: mirage-images-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   vpn:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -66,6 +67,8 @@ jobs:
           cd net
           git checkout -q "$NET"
           . scripts/env.sh
+          # the commit that the toolchain starts from: the newer one it ends with has a mirage-runtime that doesn't fit
+          opam repository set-url default --set-default https://github.com/ocaml/opam-repository.git#a20cf55ad5f40faa4817b7e80ec43b935dda1d5a
           R='--extra-repos=opam-overlays:https://github.com/dune-universe/opam-overlays.git#3320932b74afc1d049ceeaf60dfe501d664bb143,mirage-overlays:https://github.com/dune-universe/mirage-opam-overlays.git#797cb363df3ff763c43c8fbec5cd44de2878757e'
           cd unikernel
           mirage configure -t xen "$R"
