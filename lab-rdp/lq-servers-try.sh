@@ -5,8 +5,8 @@
 #   lq-servers-try.sh vpn     the SSH VPN, core-vpn (PR 96), which must be installed
 #   lq-servers-try.sh back    takes everything out again, if one of them was stopped half way
 # The windows in dom0 open for three seconds each, then the script answers them itself: while it runs, a small program stands
-# in front of zenity for liteqube.ConfirmServer. Everything it shows is also in the folder $OUT, with pictures where dom0 can
-# take them. It works under X11 and Wayland, and touches no qubes except its own, core-rdp or core-vpn, and core-keys.
+# in front of zenity for liteqube.ConfirmServer. Everything it prints is also in the folder $OUT. It takes no
+# pictures of the screen. It works under X11 and Wayland, and touches no qubes except its own, core-rdp or core-vpn, and core-keys.
 # While it runs: core-rdp or core-vpn uses the throwaway qube as its network, so nothing else can reach the server, and a
 # policy file answers for its SSH key and password. Qubes behind core-vpn have no network during "vpn".
 # Another template for the server, Debian or Fedora: TEMPLATE=name lq-servers-try.sh try
@@ -48,11 +48,8 @@ stand_in() {
 cd /tmp/lq-servers-try || exit 1
 case " $* " in *" --error "*) KIND=ok ;; *" --question "*) KIND=question ;; *) KIND=other ;; esac
 /usr/bin/zenity "$@" 2>>zenity.log & Z=$!
-sleep 2
-N=$(( $(wc -l <windows) + 1 )) ; PICTURE="$PWD/$(cat name)-$N.png"
-if command -v spectacle >/dev/null && [ -n "$WAYLAND_DISPLAY" ] ; then timeout 15 spectacle -b -n -f -o "$PICTURE" >/dev/null 2>&1
-elif command -v xfce4-screenshooter >/dev/null ; then timeout 15 xfce4-screenshooter -f -s "$PICTURE" >/dev/null 2>&1 ; fi
-sleep 1
+sleep 3
+N=$(( $(wc -l <windows) + 1 ))
 kill -0 $Z 2>/dev/null && SHOWN=shown || SHOWN=missing       # without a screen zenity ends at once
 kill $Z 2>/dev/null
 ANSWER="$(sed -n "${N}p" answers)"
@@ -62,8 +59,8 @@ Z
     chmod 755 "$OUT/bin/zenity" ; cp "$ASK" "$OUT/ConfirmServer" || return 1
     sed "1a PATH=$OUT/bin:\$PATH" "$OUT/ConfirmServer" >"$OUT/ConfirmServer.try" ; sudo install -m 755 "$OUT/ConfirmServer.try" "$ASK"
 }
-# expect NAME ANSWERS: the answers (as "yes no ok") for the windows of the next connection
-expect() { echo "$1" >"$OUT/name" ; printf '%s\n' $2 >"$OUT/answers" ; : >"$OUT/windows" ; }
+# expect ANSWERS: the answers (as "yes no ok") for the windows of the next connection
+expect() { printf '%s\n' $1 >"$OUT/answers" ; : >"$OUT/windows" ; }
 # did exactly these windows open?
 answered() {
     local A ; for A in $1 ; do [ "$A" = ok ] && echo "ok shown ok" || echo "question shown $A" ; done | cmp -s - "$OUT/windows" && return
@@ -80,7 +77,7 @@ off() {
 # It starts with core-rdp switched off, except when NAME ends with "-now"
 connect() {
     local NAME="$1" ANSWERS="$2" JOB ; shift 2
-    CLIENT=no ; ANSWERED=no ; expect "$NAME" "$ANSWERS"
+    CLIENT=no ; ANSWERED=no ; expect "$ANSWERS"
     [ "$NAME" = "${NAME%-now}" ] && off
     lq-remote "$@" >>"$OUT/lq-remote.log" 2>&1 & JOB=$!
     for _ in $(seq 120) ; do
@@ -101,7 +98,7 @@ UNIT=""
 in_vpn() { qvm-run --quiet --no-gui --no-autostart --pass-io --user root "$RDP" "$1" </dev/null 2>/dev/null ; }
 vpn() {
     local NAME="$1"
-    CLIENT=no ; ANSWERED=no ; STATE="" ; expect "$NAME" "$2"
+    CLIENT=no ; ANSWERED=no ; STATE="" ; expect "$2"
     off ; lq-vpn ssh "try:$IP:22" >>"$OUT/lq-remote.log" 2>&1
     for _ in $(seq 120) ; do
         sleep 1
@@ -164,7 +161,7 @@ IP="$(qvm-prefs "$SRV" ip)"
 FP_RDP="$(in_srv 'openssl x509 -in /etc/xrdp/cert.pem -noout -fingerprint -sha256' | cut -d= -f2 | tr -d ':\r\n' | tr A-F a-f)"
 FP_SSH="$(in_srv 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' | cut -d' ' -f2)"
 
-finish() { if [ "$FAILS" = 0 ] ; then say "RESULT: works, pictures of the windows are in $OUT" ; else say "RESULT: $FAILS FAILED, see $OUT" ; fi ; }
+finish() { if [ "$FAILS" = 0 ] ; then say "RESULT: works" ; else say "RESULT: $FAILS FAILED, see $OUT" ; fi ; }
 if [ "$1" = vpn ] ; then
     UNIT="liteqube-vpn@ssh:try:$IP:22.service"
     in_srv "mkdir /run/lq-try ; echo lq-try-page >/run/lq-try/page ; systemd-run --quiet --unit lq-try-page -p WorkingDirectory=/run/lq-try python3 -m http.server -b $IP 8081"
