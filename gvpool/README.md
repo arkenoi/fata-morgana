@@ -252,6 +252,9 @@ Copy the backend bundle into it from the qube where you built it, here called
     qvm-run -u root --pass-io gvp-template 'tar -C /var/tmp -xzf /home/user/QubesIncoming/BUILD/gvpool-backend.tar.gz && sh /var/tmp/gvpool-backend/install.sh && rm -r /var/tmp/gvpool-backend'
     qvm-shutdown --wait gvp-template
 
+With a template of Fedora, whose SELinux stays on, the installer also adds a rule
+that marks the backend's files as programs. `install.sh --remove` takes it away.
+
 **2. dom0.** `DIR` is the directory of the bundles in `BUILD`:
 
     qvm-run --pass-io BUILD 'cat DIR/gvpool-dom0.tar.gz' > gvpool-dom0.tar.gz

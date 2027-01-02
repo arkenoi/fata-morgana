@@ -1,0 +1,27 @@
+# The backend on Fedora with SELinux: gvpool/test/selinux.sh, with the bundles of a run of bundles.yml.
+name: selinux
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "a run of bundles.yml that is less than a day old", required: true }
+  push:
+    branches: [claude/project-thread-9p5i32]
+    paths: [.github/workflows/selinux.yml, gvpool/test/selinux.sh, gvpool/backend/install.sh]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: selinux-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  fedora:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bundles, path: /home/runner/bundles, run-id: "${{ inputs.run || '53303308708' }}", github-token: "${{ github.token }}" }
+      - run: |
+          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils > /dev/null
+          sudo chmod 666 /dev/kvm
+          gvpool/test/selinux.sh "$(dirname "$(find ~/bundles -name gvpool-backend.tar.gz)")"
