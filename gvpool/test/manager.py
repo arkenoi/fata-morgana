@@ -12,6 +12,7 @@ import importlib.util
 import os
 import pathlib
 import socketserver
+import subprocess
 import sys
 import tempfile
 import threading
@@ -77,6 +78,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.qubesd.add("work", klass="AppVM")
         self.qubesd.serve()
         self.monitors = ["1920 1080 0 0 340 190\n", "1280 1024 1920 0 300 240\n"]
+        self.dpi = 96
         self.short_life, gm.SHORT_LIFE = gm.SHORT_LIFE, 0
         self.manager_task = None
 
@@ -89,9 +91,14 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         gm.SHORT_LIFE = self.short_life
         self.dir.cleanup()
 
+    def screens(self):
+        if isinstance(self.monitors, Exception):
+            raise self.monitors
+        return self.monitors
+
     def start_manager(self):
         app = qubesadmin.app.QubesLocal()
-        self.manager = gm.Manager(app, monitors=lambda: self.monitors)
+        self.manager = gm.Manager(app, monitors=self.screens, dpi=lambda: self.dpi)
         self.manager.memory.tell = self.told.append
         self.manager_task = asyncio.ensure_future(self.manager.run())
 
@@ -134,6 +141,36 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.qubesd.stop("gvp-backend")
         await self.runs(2)
         self.assertEqual(self.qubesd.vms["gvp-backend"]["features"]["vm-config.gvp-screen"], "2560x1440")
+
+    async def test_starts_when_the_screen_is_not_known(self):
+        features = self.qubesd.vms["gvp-backend"]["features"]
+        self.monitors, self.dpi = FileNotFoundError("xrandr"), 0
+        self.start_manager()
+        await self.runs(1)
+        self.assertEqual((features["vm-config.gvp-screen"], features["vm-config.gvp-dpi"]), ("1920x1080", "96"))
+        # as large as before, when it was known once
+        self.monitors, self.dpi = ["2560 1600 0 0\n"], 168
+        self.qubesd.stop("gvp-backend")
+        await self.runs(2)
+        self.monitors = []
+        self.qubesd.stop("gvp-backend")
+        await self.runs(3)
+        self.assertEqual((features["vm-config.gvp-screen"], features["vm-config.gvp-dpi"]), ("2560x1600", "168"))
+
+    async def test_no_larger_than_a_proxy_can_hold(self):
+        self.qubesd.add("fata-morgana", klass="AppVM")
+        self.qubesd.vms["fata-morgana"]["props"]["memory"] = "64"
+        self.monitors, self.dpi = ["3840 2160 0 0\n"], 1000
+        self.start_manager()
+        await self.runs(1)
+        features = self.qubesd.vms["gvp-backend"]["features"]
+        w, h = map(int, features["vm-config.gvp-screen"].split("x"))
+        self.assertTrue(1920 <= w < 1940 and 1080 <= h < 1092, (w, h))
+        self.assertEqual(features["vm-config.gvp-dpi"], "288")
+        self.qubesd.vms["fata-morgana"]["props"]["memory"] = "128"
+        self.qubesd.stop("gvp-backend")
+        await self.runs(2)
+        self.assertEqual(features["vm-config.gvp-screen"], "3840x2160")
 
     async def test_failing_start_is_not_repeated_in_a_loop(self):
         self.qubesd.fail_start = {"gvp-backend"}
@@ -543,6 +580,38 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
     def test_screen_size(self):
         self.assertEqual(gm.screen_size(["1920 1080 0 0 1 1", "1080 1920 1920 0 1 1"]), (3000, 1920))
         self.assertIsNone(gm.screen_size([]))
+        self.assertIsNone(gm.screen_size(["0 0 0 0"]))
+        # two of 4K just fit, a third does not; then a window has room on one
+        self.assertEqual(gm.screen_size(["3840 2160 0 0", "3840 2160 3840 0"]), (7680, 2160))
+        self.assertEqual(gm.screen_size(["3840 2160 0 0", "3840 2160 3840 0", "3840 2160 7680 0"]), (3840, 2160))
+        # Wayland: a laptop at scale 2 makes a 4K monitor at 1 twice as large for X
+        self.assertEqual(gm.screen_size(["1920 1080 0 0", "7680 4320 1920 0"]), (5432, 3055))
+        for monitors in (["30000 300 0 0"], ["300 30000 0 0"], ["9000 9000 0 0"], ["7680 4320 0 0"]):
+            w, h = gm.screen_size(monitors)
+            self.assertTrue(200 <= w <= 7680 and 100 <= h <= 4320 and w * h <= 16600000, (w, h))
+
+    def test_xft_dpi(self):
+        """against an X server, if there is one"""
+        try:
+            x = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "640x480x24"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except FileNotFoundError:
+            self.skipTest("no Xvfb")
+        before = os.environ.get("DISPLAY")
+        try:
+            os.environ["DISPLAY"] = ":" + x.stdout.readline().decode().strip()
+            self.assertEqual(gm.xft_dpi(), 96)
+            c = gm.xcffib.connect()
+            for text, dpi in ((b"Xcursor.size:\t24\nXft.dpi:\t144\n", 144), (b"*Xft.dpi: 100\nXft.dpi: 120.5", 120), (b"Xft.dpi: none", 96)):
+                atom = gm.xcffib.xproto.Atom
+                c.core.ChangePropertyChecked(gm.xcffib.xproto.PropMode.Replace, c.get_setup().roots[0].root, atom.RESOURCE_MANAGER, atom.STRING, 8, len(text), text).check()
+                self.assertEqual(gm.xft_dpi(), dpi)
+            c.disconnect()
+        finally:
+            os.environ.pop("DISPLAY")
+            if before:
+                os.environ["DISPLAY"] = before
+            x.terminate()
+            x.communicate()
 
 
 if __name__ == "__main__":

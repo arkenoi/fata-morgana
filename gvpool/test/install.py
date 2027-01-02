@@ -182,6 +182,12 @@ class InstallTest(unittest.TestCase):
         self.assertEqual({n: v["class"] for n, v in self.q.vms.items()}, {n: v["class"] for n, v in before.items()})
         self.assertEqual(self.files(), [])
 
+    def test_without_a_screen(self):
+        self.program("xrandr", "#!/bin/sh\necho \"Can't open display\" >&2\nexit 1\n")
+        self.script("install.sh", "--template", "gvp-template", "--tor", "sys-whonix")
+        self.assertEqual(self.q.vms["fata-morgana"]["props"]["memory"], "128")
+        self.assertEqual(self.q.vms["gvp-backend"]["features"]["vm-config.gvp-screen"], "1920x1080")
+
     def test_says_what_is_too_old(self):
         fine = self.script("install.sh", *ARGS)
         self.assertNotIn("NOT SAFE", fine)

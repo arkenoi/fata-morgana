@@ -71,6 +71,31 @@ size:
 1920x1080 needs 2025 pages, 4050 grants. mirage-xen's table holds 2048, hence
 `patches/0001`.
 
+## A desktop with Wayland
+
+Windows of qubes reach dom0 as X11's, through `qubes-guid`, also where KWin runs
+with Wayland: there they go through Xwayland. Nothing in the proxy is different
+for that, see `test/wayland`. What is different is the X screen. It has the real
+pixels of all monitors, enlarged by the largest scale of any. gvpool-manager
+takes as much of it as one proxy can hold (`screen_size`), and passes on how
+large the desktop wants programs to draw: `Xft.dpi`, a resource of the X
+server, which KDE and Xfce set. gvp-inner sets the same one in the sandbox
+before the browser starts. So a page can learn as much about the scale as from
+Tor Browser on any other computer with such a screen, and no more.
+
+Qubes is trying out another way for windows: Wayland over virtio-gpu, without
+X11 in dom0. Two ways to use it were weighed in January 2027, and neither is
+worth it as long as the GUI daemon is there:
+
+* The proxy speaks it. The unikernel would need a driver for virtio-gpu and a
+  Wayland client, in place of 130 lines for the GUI protocol, and dom0 a device
+  process for each window. The browser draws without a GPU, so nothing gets
+  faster, and the clipboard between qubes would have to be done anew.
+* The backend shows the windows, without proxies. That is the least code. But
+  then one qube has all windows, and a browser that breaks out of its sandbox
+  reaches dom0's graphics code and the windows of all others. Keeping it from
+  both is what the proxies are for.
+
 ## Messages
 
 Every link carries the header of the Qubes GUI protocol (type, window, length)

@@ -363,7 +363,15 @@ run `./build.sh lock`.
 * One Qubes window per session. Further windows of the browser lie on top of
   each other in it; menus and dialogs are drawn inside it.
 * A window can be no larger than the screens were together when the backend
-  was started. After connecting a larger monitor, close all browsers once.
+  was started, and the browser draws as large as dom0's desktop asked for then
+  (`Xft.dpi`: 96 is the usual size, 192 twice as large). After connecting a
+  larger monitor or changing the scale of a screen, close all browsers once.
+  There is room for two 4K monitors; with more a window fits on one of them.
+* On KDE with Wayland, dom0's windows from qubes are X11's, through Xwayland,
+  and so are these. KWin makes one X screen of all monitors, as fine as the one
+  with the largest scale: a laptop at 200 % makes a 4K monitor at 100 % count as
+  8K. With monitors of different scales the largest window can for this reason
+  be smaller than the largest monitor.
 * No sound, no camera, no printer.
 * More than 64000 bytes of text cannot be copied out of a browser; Qubes'
   clipboard is empty then. That is Qubes' limit for any qube. The feature
@@ -459,6 +467,7 @@ that is there. The header of
 |---|---|---|
 | message formats, limits, rectangles | `cargo test` in `backend/` | anywhere |
 | daily use of the real browser: typing, layouts, clipboard, menus, resizing, full screen, closing | `sudo test/local.sh everyday` | real gVisor, simulated proxy |
+| the same browser on a screen with a scale: how large it draws, where clicks go; and on KWin, through the proxy's code and Qubes' GUI daemon | `sudo test/local.sh scaled 192`, `sudo test/local.sh desktop DIR 192` with DIR from `test/wayland/build.sh` | the same |
 | circuit display, new circuit, New Identity, level Safer, with the code of the tor unikernel and a played tor network | `sudo TOR_MUXD=... test/local.sh control` | the same |
 | the tor qube is off, comes, goes with a page open, comes back | `sudo TOR_MUXD=... test/local.sh restart`, and `restart plain` without a control port | the same |
 | every picture after hundreds of resizes | `sudo test/local.sh pattern 300` | the same |
@@ -466,6 +475,7 @@ that is there. The header of
 | what each part may do in the qube, and what happens when a sandbox is broken | `sudo test/local.sh attack` | the same, with a small program in place of the browser |
 | files in and out: checksum, limits, refusal, a second attempt, the strip in a resized window | `sudo test/local.sh files` | the same, with a small program in place of the browser |
 | the short names of SecureDrop sites: a newer list, an older one, one with a wrong signature, a site that cannot be reached; a browser that has waited, one that has not, one at level Safer | `sudo test/local.sh names`, and `names control` with a control port | real gVisor and the real browser, with a list and a key of the test's own in place of SecureDrop's |
+| the window on a desktop like dom0's, KWin with Wayland or Xfce with X11: several scales and screens, resizing, full screen, clipboard keys, a restart of dom0's daemon | `test/wayland/build.sh DIR && test/wayland/all.sh DIR RESULTS`, as root | the proxy's code as a process and Qubes' real GUI daemon, without Xen; a played backend |
 | manager in dom0 | `test/manager.py` (1) | R4.3's client library, simulated qubesd |
 | installers | `sudo test/install.py` (1) | R4.3's `qvm-*` tools, simulated qubesd |
 | policy | `test/install.py PolicyTest` (1) | R4.3's policy parser |

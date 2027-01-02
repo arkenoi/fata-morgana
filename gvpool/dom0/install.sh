@@ -27,7 +27,7 @@
 #   --waiting N        of them kept ready and waiting [1]
 #   --preload N        proxy qubes that Qubes keeps started in advance [1]
 #   --session-mib M    memory limit of one browser, MiB [1200]
-#   --proxy-mib M      memory of one proxy qube [64; more than 1920x1080: 128]
+#   --proxy-mib M      memory of one proxy qube [64; screens over 1920x1080: 128]
 #   --small-kernel     start the backend with the kernel in this bundle instead of
 #                      dom0's: a small part of it, with stricter checks. It is as
 #                      new as the bundle; leave the option out to go back
@@ -139,12 +139,12 @@ if [ -e "$HERE/RELEASE" ]; then
     fi
 fi
 
-# A proxy holds one picture as large as all screens together.
-SCREEN=$(xrandr -q | sed -n 's/^Screen 0: .*current \([0-9]*\) x \([0-9]*\),.*/\1x\2/p')
+# A proxy holds one picture as large as all screens together. When their size
+# is not known (no screen here, as over ssh), there is memory for any.
+SCREEN=$(xrandr -q 2> /dev/null | sed -n 's/^Screen 0: .*current \([0-9]*\) x \([0-9]*\),.*/\1x\2/p') || SCREEN=''
 if [ -z "$PROXY_MIB" ]; then
-    PIXELS=${SCREEN/x/ * }
     PROXY_MIB=64
-    if [ $((${PIXELS:-0})) -gt $((1920 * 1080)) ]; then PROXY_MIB=128; fi
+    if [ -z "$SCREEN" ] || [ $((${SCREEN/x/ * })) -gt $((1920 * 1080)) ]; then PROXY_MIB=128; fi
 fi
 # gvpoold keeps 400 MiB for the rest of the qube, and starts a session only
 # when it fits in what is left; the kernel takes its part before.
@@ -260,7 +260,9 @@ elif [ "$(qvm-prefs "$BACKEND" kernel)" = "$OWN_KERNEL" ]; then run qvm-prefs --
 set_pref "$BACKEND" include_in_backups False
 set_feature "$BACKEND" gui ''
 set_feature "$BACKEND" internal 1
-if [ -n "$SCREEN" ]; then set_feature "$BACKEND" vm-config.gvp-screen "$SCREEN"; fi
+# gvpool-manager sets this before each start, with what a proxy can hold. This
+# is for a browser that is opened before that one runs.
+qvm-features "$BACKEND" vm-config.gvp-screen > /dev/null 2>&1 || set_feature "$BACKEND" vm-config.gvp-screen 1920x1080
 set_feature "$BACKEND" vm-config.gvp-pool "$WAITING"
 set_feature "$BACKEND" vm-config.gvp-sessions "$SESSIONS"
 set_feature "$BACKEND" vm-config.gvp-session-mib "$SESSION_MIB"
