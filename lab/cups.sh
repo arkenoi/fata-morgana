@@ -4,7 +4,7 @@
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C ; FAILS=0
 want() { local D="$1" ; shift ; if "$@" ; then echo "PASS $D" ; else echo "FAIL $D" ; FAILS=$((FAILS+1)) ; tail -5 /var/log/cups/error_log | sed 's/^/     /' ; fi ; }
 apt-get -qy install cups cups-ipp-utils ghostscript python3 dbus strace apparmor-utils >/dev/null 2>&1 || echo "FAIL apt"
-apt-get -qy purge cups-browsed avahi-daemon >/dev/null 2>&1
+apt-cache show cups cups-filters cups-core-drivers | grep -E '^(Package|Depends|Recommends)' ; apt-get -qy purge cups-browsed avahi-daemon >/dev/null 2>&1
 dpkg --add-architecture i386 ; apt-get -q update >/dev/null ; apt-get download busybox-static:i386 >/dev/null 2>&1 ; dpkg-deb -x busybox-static*i386.deb b32 ; install b32/bin/busybox /usr/local/bin/busybox32 2>/dev/null || install b32/usr/bin/busybox /usr/local/bin/busybox32
 systemctl cat cups.service cups.socket ; aa-status 2>/dev/null | grep -iE 'profiles are|cups' ; cupsd -v 2>/dev/null ; dpkg -l | awk '/cups|ghostscript|poppler/{print $2,$3}'
 modprobe vhci_hcd || { apt-get -qy install linux-image-amd64 >/dev/null 2>&1 ; find /lib/modules -name 'vhci*' ; echo "FAIL no vhci_hcd in $(uname -r)" ; }
@@ -47,13 +47,19 @@ round() {
     echo "lpd server:" ; cat /run/lab/servers.log ; : >/run/lab/servers.log ; grep -a 'lpd\|Job.*reserv' /var/log/cups/error_log | tail -30
     want "restart" systemctl restart cups ; want "printers are still there" sh -c 'lpstat -v | grep -q usb'
 }
+# does cupsd survive a change of its settings?
+settings() {
+    systemctl restart cups ; sleep 2 ; local N=$(systemctl show cups -p NRestarts --value) S="$(date '+%F %T')"
+    for A in --no-debug-logging --debug-logging --share-printers --no-share-printers ; do cupsctl $A ; echo "cupsctl $A: $?" ; sleep 5 ; done
+    echo "settings, $1: restarts $N -> $(systemctl show cups -p NRestarts --value)" ; journalctl -q --no-pager --since "$S" | grep -iv 'apparmor=' | tail -25
+}
 probe() {
     { systemctl cat cups.service | sed '/^ExecStart\|^Type=\|^Restart\|^ExecReload/d' ; printf '[Service]\nType=oneshot\nExecStart=/bin/bash /share/lab/cupsprobe.sh\nStandardOutput=append:/run/lab/probe\nStandardError=append:/run/lab/probe\n' ; } >/run/systemd/system/cupsprobe.service
     : >/run/lab/probe ; systemctl daemon-reload ; systemctl start cupsprobe ; sort -u /run/lab/probe | grep . ; }
-probe ; cupsctl --debug-logging ; round "Debian" ; for P in usb socket lpd ipp ; do lpadmin -x $P ; done
+probe ; cupsctl --debug-logging ; settings "Debian" ; round "Debian" ; for P in usb socket lpd ipp ; do lpadmin -x $P ; done
 ( cd /share/liteqube/8.Print/default/debian-core/lib/systemd/system && install -D -m 644 cups.service.d/30-liteqube.conf /usr/lib/systemd/system/cups.service.d/30-liteqube.conf )
 systemctl daemon-reload ; systemd-analyze verify cups.service ; systemd-analyze security cups.service | tail -1
-probe ; round "Liteqube's limits" ; probe >/dev/null
+probe ; settings "limits" ; round "Liteqube's limits" ; probe >/dev/null
 want "a 32-bit program runs inside" grep -q 'CAN    run a 32-bit' /run/lab/probe
 for P in usb socket lpd ipp ; do lpadmin -x $P ; done ; pkill -f servers.py ; pkill -f usbprinter.py ; sleep 2 ; cupsctl --no-debug-logging ; useradd -m user
 bash /share/lab/build-print.sh /root/lq-print-try.sh ; sed '1,/^#INSIDE$/d' /root/lq-print-try.sh >/run/lq-print-try.sh
