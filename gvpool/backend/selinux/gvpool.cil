@@ -365,6 +365,9 @@
 (allow gvpool_runsc_t proc_t (file (read open)))                 ; meminfo
 (allow gvpool_runsc_t sysctl_t (dir (search)))
 (allow gvpool_runsc_t sysctl_t (file (read open getattr)))       ; user/max_user_namespaces
+; Who has this right may write to that file as well. Before 6.19 the kernel logs that it
+; asks; runsc only reads, which everybody may.
+(dontaudit gvpool_runsc_t self (cap_userns (sys_resource)))
 (allow gvpool_runsc_t sysctl_kernel_t (dir (search)))
 (allow gvpool_runsc_t sysctl_vm_t (dir (search)))
 (allow gvpool_runsc_t sysctl_vm_t (file (read open getattr)))    ; max_map_count

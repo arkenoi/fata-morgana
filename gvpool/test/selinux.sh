@@ -120,8 +120,9 @@ try() {
     sleep 1; systemctl is-active gvpool-swap.service gvpool.service gvpool-clock.timer || rc=1
     if systemctl is-active -q gvpool.service; then
         chmod 666 /run/gvp-tor.sock
-        # a window that comes before the first browser is ready says for a while that memory is short
-        for i in $(seq 90); do ! journalctl --since "@$since" -u gvpool | grep -q 'session 1 ready' || break; sleep 1; done
+        # The title says that memory is short if the browser had to wait for it in the
+        # last ten seconds, as it has just after its start here.
+        for i in $(seq 90); do ! journalctl --since "@$since" -u gvpool | grep -q 'session 1 ready' || break; sleep 1; done; sleep 15
         (cd test && timeout 200 python3 everyday.py /run/gvpool/display.sock /run/gvp-grants /run/gvp-socks.log /run/gvp-shots) || rc=1
         # two at once, one Safer, a sandbox that is ended by its filter
         (cd test && timeout 300 python3 windows.py /run/gvpool/display.sock /run/gvp-grants /run/gvp-shots) & windows=$!
