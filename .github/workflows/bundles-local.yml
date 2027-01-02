@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  TOR: 4250a80d482eaddfce86c54cf7f6fd4f57a2d993
+  TOR: 15844ae038c1a48556e218b618f04f1d140b38be
   DEBIAN_FRONTEND: noninteractive
   # the same commits as qtb's sources.txt, and R4.3's newest tags of the rest
   QUBES_REFS: >-

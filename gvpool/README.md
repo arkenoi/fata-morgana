@@ -320,6 +320,9 @@ install them in place of the bundles:
     fata-morgana-browser install
     fata-morgana-setup --template gvp-template ...   # in dom0, with the rpm there
 
+An installation from bundles moves over with `pkg/move.sh` in dom0, which keeps
+its options and puts the template back when something fails.
+
 Qubes does not look for updates by itself in a template that no qube with a
 network is based on, so `gvpool-manager` starts it once a day and looks. New
 versions are taken into use when no browser is open; until both parts speak the
