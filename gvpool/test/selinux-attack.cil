@@ -1,0 +1,6 @@
+; For test/selinux.sh only, and only while selinux-attack.py runs: that is a service
+; which goes into each domain of the backend and tries there what whoever has taken
+; over that part would try.
+(allow unconfined_service_t gvpool_domain (process (dyntransition)))
+; what plays Qubes' settings there is a service too
+(allow gvpool_start_t unconfined_service_t (unix_stream_socket (connectto)))
