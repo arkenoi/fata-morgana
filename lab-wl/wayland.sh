@@ -1,6 +1,6 @@
 #!/bin/bash
 # Do the windows of dom0's services open on a Wayland desktop (KWin, as in the preview of Qubes 4.4)? They run without the session's environment
-echo start ; time timeout 400 dnf install -yq --setopt=install_weak_deps=False kwin-wayland xorg-x11-server-Xwayland xset zenity xrdb xauth xhost procps-ng dbus-daemon dbus-tools libcap dbus-daemon mesa-dri-drivers mesa-libEGL mesa-libgbm git util-linux findutils xwininfo >/tmp/dnf.log 2>&1 || tail -5 /tmp/dnf.log
+echo start ; time timeout 400 dnf install -yq --setopt=install_weak_deps=False kwin-wayland xorg-x11-server-Xwayland xset zenity xrdb xauth xhost procps-ng dbus-daemon dbus-tools libcap dbus-daemon mesa-dri-drivers mesa-libEGL mesa-libgbm libglvnd-gles git util-linux findutils xwininfo >/tmp/dnf.log 2>&1 || tail -5 /tmp/dnf.log
 cat /etc/fedora-release ; rpm -q kwin-wayland kwin xorg-x11-server-Xwayland zenity gtk4
 getcap /usr/bin/kwin_wayland ; setcap -r /usr/bin/kwin_wayland ; useradd -m -u 1000 user ; mkdir -p -m 700 /run/user/1000 /tmp/.X11-unix ; chown user /run/user/1000 ; chmod 1777 /tmp/.X11-unix
 cat >/tmp/session.sh <<'S'
@@ -19,5 +19,15 @@ tail -5 /tmp/kwin.log ; echo "=== xset without anything" ; bare DISPLAY=:0 timeo
 echo "=== xset with XAUTHORITY" ; bare DISPLAY=:0 "$(grep ^XAUTHORITY /tmp/session.env)" timeout 8 xset q 2>&1 | head -2
 echo "=== zenity without anything" ; bare DISPLAY=:0 timeout 5 zenity --question --text=x ; echo "status $? (124: it stood there for 5 seconds)"
 echo "=== zenity with XDG_RUNTIME_DIR" ; bare DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 timeout 5 zenity --question --text=x ; echo "status $?"
-echo "=== liteqube.ConfirmServer" ; printf '%s\n' core-vpn host:22 SHA256:aa | bare QREXEC_REMOTE_DOMAIN=core-keys timeout 8 bash /lq/1.Base/default/dom0/etc/qubes-rpc/liteqube.ConfirmServer ssh ; echo "status $?"
+# the user's systemd knows the session's environment, when Plasma or Xfce has logged in
+printf '#!/bin/bash\n[ "$*" = "--user show-environment" ] && [ "$XDG_RUNTIME_DIR" = /run/user/1000 ] && grep -E "^[A-Z_]*=[^ ]*$" /tmp/session.env\n' >/usr/local/bin/systemctl ; chmod 755 /usr/local/bin/systemctl
+R=/lq/1.Base/default/dom0/etc/qubes-rpc ; chmod -R a+rX /lq
+shown() { echo "windows open: $(pgrep -u user -a zenity | cut -c1-90)" ; }
+for C in "$LITEQUBE" "$FIX" ; do
+    git -C /lq checkout -q "$C" ; echo "=== $(git -C /lq log -1 --format='%h %s')"
+    printf '%s\n' core-vpn host:22 SHA256:aa | bare QREXEC_REMOTE_DOMAIN=core-keys timeout 8 bash $R/liteqube.ConfirmServer ssh & P=$! ; sleep 5 ; shown ; wait $P ; echo "ConfirmServer: status $?, 124 if it stood there" ; pkill -u user zenity
+    bare QREXEC_REMOTE_DOMAIN=core-vpn timeout 8 sh $R/liteqube.SplitPassword try & P=$! ; sleep 5 ; shown ; wait $P ; echo "SplitPassword: status $?, 124 if it stood there" ; pkill -u user zenity ; sleep 1
+done
+echo "=== no session at all" ; rm /tmp/session.env ; touch /tmp/session.env
+printf '%s\n' core-vpn host:22 SHA256:aa | bare QREXEC_REMOTE_DOMAIN=core-keys timeout 8 bash $R/liteqube.ConfirmServer ssh ; echo "ConfirmServer: status $?, should be 1"
 pkill -9 -u user ; sleep 1 ; exit 0
