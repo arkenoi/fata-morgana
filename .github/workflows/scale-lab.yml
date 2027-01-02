@@ -31,7 +31,7 @@ jobs:
       - name: Prepare
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends musl-tools erofs-utils imagemagick > /dev/null
+          sudo apt-get install -yq --no-install-recommends musl-tools erofs-utils imagemagick fonts-dejavu-core > /dev/null
           sudo modprobe erofs || { sudo apt-get install -yq linux-modules-extra-$(uname -r); sudo modprobe erofs; }
           rustup target add x86_64-unknown-linux-musl
           mkdir -p ~/bundle ~/shots
@@ -69,5 +69,5 @@ jobs:
         run: |
           sudo chown -R $USER ~/shots; cd ~/shots; ls -l
           f=$(ls *start* *page* *resized* *maximized* 2>/dev/null | head -4)
-          [ -z "$f" ] || { montage -label "%f" $f -geometry 800x500+4+14 -tile 2x -quality 55 /tmp/m.jpg; base64 -w 180 /tmp/m.jpg | sed 's/^/PIC /'; }
+          [ -z "$f" ] || { montage $f -geometry 800x500+4+14 -tile 2x -quality 55 /tmp/m.jpg; base64 -w 180 /tmp/m.jpg | sed 's/^/PIC /'; }
           sudo tail -n 20 /var/slog/* | cut -c1-300 || true
