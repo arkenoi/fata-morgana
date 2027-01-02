@@ -6,13 +6,33 @@ on:
   workflow_dispatch:
   push:
     branches: [main, claude/project-thread-9p5i32]
-    paths: [.github/workflows/wayland.yml, 'gvpool/proxy/*.ml', 'gvpool/dom0/gvpool-manager', 'gvpool/test/wayland/**']
+    paths: [.github/workflows/wayland.yml, 'gvpool/proxy/*.ml', 'gvpool/dom0/**', 'gvpool/test/*.py', 'gvpool/test/wayland/**']
 permissions:
   contents: read
 concurrency:
   group: wayland-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
+  # What is in dom0, with Qubes' tools of the next release: bundles.yml does it with R4.3's.
+  next:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q --break-system-packages --target ~/py xcffib python-xlib pyyaml lxml setuptools
+          git clone -q --depth 1 https://github.com/QubesOS/qubes-core-admin-client ~/admin-client
+          git clone -q --depth 1 https://github.com/QubesOS/qubes-core-qrexec ~/qrexec
+          cat ~/admin-client/version ~/qrexec/version
+          pip install -q --break-system-packages --no-deps --target ~/py ~/admin-client
+          sudo apt-get install -yq --no-install-recommends xvfb > /dev/null
+      - name: Installers and manager
+        working-directory: gvpool
+        run: |
+          export PYTHONPATH=$HOME/py:$HOME/qrexec; rc=0
+          sudo --preserve-env=PYTHONPATH python3 test/install.py || rc=1
+          python3 test/manager.py || rc=1
+          exit $rc
   windows:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

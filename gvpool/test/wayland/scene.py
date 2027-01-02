@@ -267,10 +267,6 @@ sh(f"convert -size 48x48 xc:'#cc0000' PNG32:{T}/icon.png; : > /run/qubes/qubes-c
 geo = root.get_geometry()
 ZOOM = int(E["W"]) * int(E["SCREENS"]) / geo.width
 SCREEN = int(E["W"]) * int(E["SCREENS"]), int(E["H"])
-if WAYLAND:
-    # KWin's screens are windows in there, one above the other until they are moved
-    for n, i in enumerate(sorted(map(int, sh(f"DISPLAY={OUTER} xdotool search --name 'KDE Wayland Compositor'").split()))):
-        xd(f"windowmove {i} {n * int(E['W'])} 0")
 PICTURE = tuple(map(int, E["PICTURE"].split("x"))) if "PICTURE" in E else (geo.width, geo.height)
 say("X screen", f"{geo.width}x{geo.height}", f"each of its pixels is {ZOOM:g} of the screen's", "|", " / ".join(x for x in sh("xrandr -q").splitlines() if " connected" in x))
 say("for qvm-start-daemon", "layout", bytes(value(root, "_XKB_RULES_NAMES") or b"").split(b"\0")[:5], "| Xft.dpi", xft_dpi())
@@ -355,20 +351,44 @@ def main():
     consistent("dragged by its title")
     n = place()
     check("it went where it was dragged", n and abs(n[0] - x - 60) <= 2 and abs(n[1] - y - 30) <= 2, (x, y), n)
-    x, y, W, H = n
-    e = max(f[1], 2)
+    sh(f"wmctrl -i -r {hex(window().id)} -e 0,100,100,900,500")
+    quiet()
+    x, y, W, H = place()
+    corner = x + W + max(f[1] - 1, 1), y + H + max(f[3] - 1, 1)
+    button = 1
+    if not WAYLAND:             # Xfce's corners are hard to hit; everywhere in the window, with Alt
+        corner, button = (x + W - 100, y + H - 100), 3
+        xd("keydown alt")
     t = time.monotonic()
-    xd("mousemove %d %d" % outer(x + W + e - 1, y + H + e - 1))
+    xd("mousemove %d %d" % outer(*corner))
     time.sleep(0.2)
-    xd("mousedown 1")
+    xd(f"mousedown {button}")
     for i in range(1, 41):
-        xd("mousemove %d %d" % outer(x + W + e - 1 - 5 * i, y + H + e - 1 - 3 * i))
+        xd("mousemove %d %d" % outer(corner[0] - 5 * i, corner[1] - 3 * i))
         time.sleep(0.02)
-    xd("mouseup 1")
+    xd(f"mouseup {button}")
+    xd("keyup alt")
     consistent("resized by its corner")
     n = place()
     check("it has the size it was given", n and abs(W - n[2] - 200) <= 6 and abs(H - n[3] - 120) <= 6, f"{len(b.since(t, 'CONFIGURE'))} sizes on the way", (W, H), n)
     shot("3-resized")
+
+    if int(E["SCREENS"]) > 1:
+        edge = geo.width // int(E["SCREENS"])
+        sh(f"wmctrl -i -r {hex(window().id)} -e 0,{edge - 400},150,900,600")
+        consistent("across two screens")
+        x, y, W, H = place()
+        check("half of it on each", x < edge < x + W, place())
+        for px in (50, W - 50):
+            t = time.monotonic()
+            xd("mousemove %d %d" % outer(x + px, y + 300))
+            time.sleep(0.15)
+            xd("click 1")
+            got = until(lambda t=t: b.since(t, "BUTTON"), 3)
+            check(f"a click at {px},300", got and abs(got[0][1][1] - px) <= 1, got)
+        shot("4-across")
+        sh(f"wmctrl -i -r {hex(window().id)} -e 0,{edge + 120},150,-1,-1")
+        consistent("on the second screen")
 
     # largest, smallest and back
     before = place()
@@ -415,5 +435,9 @@ finally:
     for q in (g, p):
         if q.poll() is None:
             q.kill()
+if WAYLAND and sh("kwin_wayland --version").split()[-1:] >= ["6"]:
+    # KWin has Plasma's fonts module set it; gvpool-manager reads it
+    want = str(round(96 * SCALE)) if E["ENLARGE"] == "programs" else "96"
+    check("the desktop says how large to draw", xft_dpi() in (want, None if want == "96" else want), xft_dpi())
 say("guid", sh(f"grep -vE 'sending|created|cmd|^$' {OUT}/guid.log | sort | uniq -c | sort -rn | head -5"))
 print("done", flush=True)

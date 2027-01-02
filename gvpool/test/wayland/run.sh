@@ -17,7 +17,7 @@ CASE=${3:-all}
 rm -f "$OUT"/*.{log,png,txt}
 : "${DESKTOP:=wayland}" "${SCREENS:=1}" "${W:=1920}" "${H:=1080}" "${SCALE:=1}" "${LAYOUT:=us}" "${ENLARGE:=programs}"
 PERCENT=$(awk "BEGIN { print $SCALE * 100 }")
-export DESKTOP SCREENS W H SCALE LAYOUT BUILD
+export ENLARGE DESKTOP SCREENS W H SCALE LAYOUT BUILD
 T=$(mktemp -d)
 mkdir -p "$T"/{home/.config,run,vchan,shm,grants}
 chmod 700 "$T/run"
@@ -32,6 +32,10 @@ trap 'kill $X 2> /dev/null; rm -rf "$T"' EXIT
 for _ in $(seq 100); do [ -s "$T/x" ] && break; sleep 0.1; done
 OUTER=:$(cat "$T/x")
 export OUTER
+if [ "$DESKTOP" = wayland ]; then
+    python3 "$HERE/screens.py" "$OUTER" "$W" > "$T/screens" &
+    for _ in $(seq 100); do [ -s "$T/screens" ] && break; sleep 0.1; done
+fi
 # guid wants to know where shmoverride is, for other kinds of pictures than ours
 for i in $(seq 0 60); do [ -e "/run/qubes/shm.id.$i" ] || truncate -s 20M "/run/qubes/shm.id.$i"; done
 scene="cd '$HERE' && timeout 100 python3 scene.py '$OUT' $CASE > '$OUT/result.txt' 2>&1"

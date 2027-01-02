@@ -31,6 +31,8 @@ use std::time::{Duration, Instant};
 pub struct Opts {
     pub width: u32,
     pub height: u32,
+    /// how large the browser draws, as dom0's desktop tells its programs
+    pub dpi: u32,
     pool: usize,
     max: usize,
     pub session_mib: u64,
@@ -57,6 +59,8 @@ pub struct Opts {
 
 const USAGE: &str = "usage: gvpoold --screen WxH [options]
   --screen WxH          size of dom0's screen
+  --dpi N               how large the browser draws: 96 is the usual size, 192
+                        twice as large (96)
   --pool N              sessions kept waiting (1)
   --session-mib N       memory limit of a session (1200)
   --reserve-mib N       memory of the qube that is not for sessions (400)
@@ -94,7 +98,7 @@ impl Opts {
     fn parse(args: impl Iterator<Item = String>) -> std::result::Result<Opts, String> {
         let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         let mut o = Opts {
-            width: 0, height: 0, pool: 1, max: 0, session_mib: 1200, waiting_mib: 400, reserve_mib: 400, told_mib: 0, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
+            width: 0, height: 0, dpi: 96, pool: 1, max: 0, session_mib: 1200, waiting_mib: 400, reserve_mib: 400, told_mib: 0, limits: true, root: "/usr/lib/gvpool/root.erofs".into(), run: "/run/gvpool".into(),
             runsc: "/usr/lib/gvpool/runsc".into(), listen: "/run/gvpool/display.sock".into(),
             tor_command: words("/usr/bin/qrexec-client-vm --use-stdin-socket @default qtb.SocksMux"), tor_control: false, tor_group: None, recycle: false,
             start_timeout: Duration::from_secs(60), session_log: None, fake_grants: None,
@@ -126,6 +130,7 @@ impl Opts {
                     let size = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                     (o.width, o.height) = size.ok_or(format!("--screen: {v:?} is not WxH"))?;
                 }
+                "--dpi" => o.dpi = num()?.clamp(96, 288),
                 "--pool" => o.pool = num()? as usize,
                 "--max" => o.max = num()? as usize,
                 "--session-mib" => o.session_mib = num()?.into(),

@@ -60,6 +60,8 @@ const DAY: Duration = Duration::from_secs(86_400);
 /// Set by gvpoold: the seconds after which it ends a session that is not
 /// ready to wait.
 const START_LIMIT: &str = "GVP_START_LIMIT";
+/// Set by gvpoold: how large to draw, 96 is the usual size.
+const DPI: &str = "GVP_DPI";
 /// What a session may be later than that, and more.
 const START_MARGIN: Duration = Duration::from_secs(5);
 const SLIDER: &str = "browser.security_level.security_slider";
@@ -276,7 +278,7 @@ fn session(args: &[String]) -> Res<()> {
     let (x, mut wm) = std::thread::scope(|s| -> Res<_> {
         let copying = s.spawn(|| copies.iter().try_for_each(|(from, to)| copy_tree(from.as_ref(), to.as_ref())));
         let x = start_x(size)?;
-        let wm = Wm::new(DISPLAY)?;
+        let wm = Wm::new(DISPLAY, std::env::var(DPI).ok().and_then(|s| s.parse().ok()).unwrap_or(96))?;
         copying.join().map_err(|_| "copying failed")??;
         Ok((x, wm))
     })?;
