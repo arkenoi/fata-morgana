@@ -13,7 +13,7 @@ stub qvm-check 'case "$*" in *lq-try-server*) test -e /srv/made ;; *--running*co
 stub qvm-prefs 'case "$*" in *"lq-try-server ip"*) echo 10.137.0.99 ;; "core-rdp netvm"|"core-vpn netvm") cat /srv/netvm ;; "core-rdp netvm "*|"core-vpn netvm "*) echo "$3" >/srv/netvm ;; esac' ; echo fw-net >/srv/netvm
 stub qvm-ls 'printf "debian-13-xfce\nfedora-41\ndebian-12\n"' ; stub qvm-create 'echo "$*" ; touch /srv/made' ; stub qvm-start ':' ; stub qvm-remove 'echo "removed $*" ; rm /srv/made' ; stub qvm-shutdown ':'
 stub qubes-prefs 'echo fedora-44-xfce' ; stub qvm-features '[ $# = 2 ] && echo 1 ; true'
-stub qvm-run 'C="${*: -1}" ; case "$*" in *core-keys*) case "$C" in *known-servers*) cd /home/user ; exec bash -c "$C" ;; esac ;; esac ; case "$C" in nft\ list*) test -e /srv/up ;; *SubState*) cat /srv/state ;; *:8081*) [ -e /srv/up ] && echo lq-try-page ;; *ssh_host_*xrdp*) echo bb >/srv/rdp ; echo SHA256:bb >/srv/ssh ;; *ssh_host_*) echo SHA256:cc >/srv/ssh ;; "systemctl stop ssh"*) touch /srv/away ;; "pgrep -x xfreerdp3") test -e /srv/client ;; pkill*) rm -f /srv/client ;; *"openssl req"*) echo bb >/srv/rdp ; echo SHA256:bb >/srv/ssh ;; *"openssl x509"*) echo "sha256 Fingerprint=$(tr a-f A-F </srv/rdp)" ;; *ssh-keygen\ -lf*) echo "256 $(cat /srv/ssh) x" ;; "systemctl stop xrdp"*) touch /srv/away ;; *useradd*) cat >/dev/null ;; esac'
+stub qvm-run 'C="${*: -1}" ; case "$*" in *core-keys*) case "$C" in *known-servers*) cd /home/user ; exec bash -c "$C" ;; esac ;; esac ; case "$C" in nft\ list*) test -e /srv/up ;; *SubState*) cat /srv/state ;; *:8081*) [ -e /srv/up ] && echo lq-try-page ;; *rm\ /etc/ssh/ssh_host_*xrdp*) echo bb >/srv/rdp ; echo SHA256:bb >/srv/ssh ;; rm\ /etc/ssh/ssh_host_*) echo SHA256:cc >/srv/ssh ;; "systemctl stop ssh"*) touch /srv/away ;; "pgrep -x xfreerdp3") test -e /srv/client ;; pkill*) rm -f /srv/client ;; *"openssl req"*) echo bb >/srv/rdp ; echo SHA256:bb >/srv/ssh ;; *"openssl x509"*) echo "sha256 Fingerprint=$(tr a-f A-F </srv/rdp)" ;; *ssh-keygen\ -lf*) echo "256 $(cat /srv/ssh) x" ;; "systemctl stop xrdp"*) touch /srv/away ;; *useradd*) cat >/dev/null ;; esac'
 printf '#!/bin/bash\nQREXEC_REMOTE_DOMAIN=core-keys exec /etc/qubes-rpc/liteqube.ConfirmServer "${2#*+}"\n' >/usr/bin/qrexec-client-vm ; chmod 755 /usr/bin/qrexec-client-vm
 stub lq-remote '
 ask() { [ "$(printf "%s\n" "$2" "$3" | QREXEC_REMOTE_DOMAIN=core-rdp /etc/qubes-rpc/liteqube.KnownServer "$1")" = "$3" ] || exit 1 ; }
@@ -21,7 +21,7 @@ ask() { [ "$(printf "%s\n" "$2" "$3" | QREXEC_REMOTE_DOMAIN=core-rdp /etc/qubes-
 if [ "$1" = rdp ] ; then ask rdp "${2#*@}:3389" "$(cat /srv/rdp)" ; else ask ssh "${2#*@}" "$(cat /srv/ssh)" ; ask rdp "$3,through:${2#*@}" "$(cat /srv/rdp)" ; fi
 touch /srv/client ; while [ -e /srv/client ] ; do sleep 1 ; done'
 time bash lab-rdp/lq-servers-try.sh try ; ls /tmp/lq-servers-try
-for P in rdp-no-1 rdp-changed-1 ; do echo "=== picture $P" ; magick /tmp/lq-servers-try/$P.png -colorspace gray -resize 300% /tmp/p.png ; tesseract /tmp/p.png - --psm 11 2>/dev/null | grep . ; done
+sort /tmp/lq-servers-try/zenity.log | uniq -c | head -5
 cat /srv/netvm ; ls /etc/qubes/policy.d /home/user /srv
 grep -q 'RESULT: works' /tmp/lq-servers-try/log || exit 1
 echo "=== vpn" ; rm -f /srv/away /srv/client /home/user/known-servers ; echo SHA256:aa >/srv/ssh
