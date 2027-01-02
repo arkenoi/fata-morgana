@@ -30,8 +30,8 @@ jobs:
           docker run -d --name dom0 --privileged --shm-size 1g -v "$PWD/gvpool:/gvpool:ro" -v "$PWD/out:/out" fedora:41 sleep infinity
           docker exec dom0 dnf -y -q install --setopt=install_weak_deps=False kwin plasma-breeze plasma-workspace libkscreen xfwm4 xrdb xorg-x11-server-Xvfb xorg-x11-server-Xwayland \
             ImageMagick dbus-daemon procps-ng util-linux git gcc make pkgconf-pkg-config xen-devel libicu-devel libX11-devel libxcb-devel xcb-util-devel libXext-devel glib2-devel \
-            libpng-devel libnotify-devel libconfig-devel kernel-headers python3-xlib python3-xcffib xdotool wmctrl xrandr setxkbmap dejavu-sans-fonts findutils gawk libcap \
-            ocaml ocaml-findlib ocaml-lwt-devel ocaml-cstruct-devel ocaml-logs-devel ocaml-fmt-devel > /dev/null
+            libpng-devel libnotify-devel libconfig-devel kernel-headers python3-xlib python3-xcffib xdotool wmctrl xrandr setxkbmap dejavu-sans-fonts \
+            ocaml ocaml-findlib ocaml-lwt-devel ocaml-logs-devel ocaml-fmt-devel > /dev/null
           docker exec dom0 sh -c 'rpm -q kwin xorg-x11-server-Xwayland xfwm4; setcap -r /usr/bin/kwin_wayland || true'
           docker exec -e GUID_REF=${{ matrix.guid }} -e COMMON_REF=${{ matrix.common }} dom0 /gvpool/test/wayland/build.sh /build
       - name: Windows
