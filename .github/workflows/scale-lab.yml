@@ -53,8 +53,9 @@ jobs:
         if: startsWith(matrix.what, 'desktop')
         run: |
           sudo apt-get install -yq --no-install-recommends kwin-wayland xwayland xvfb dbus dbus-x11 xdotool wmctrl x11-xserver-utils x11-xkb-utils python3-xlib kwin-style-breeze fonts-dejavu-core \
-            libxen-dev libicu-dev libx11-dev libxcb1-dev libxcb-util-dev libxext-dev libglib2.0-dev libpng-dev libnotify-dev libconfig-dev \
+            libxen-dev libicu-dev libx11-dev libxcb1-dev libx11-xcb-dev libxcb-shm0-dev libxcb-util-dev libxext-dev libglib2.0-dev libpng-dev libnotify-dev libconfig-dev \
             ocaml ocaml-findlib liblwt-ocaml-dev liblogs-ocaml-dev libfmt-ocaml-dev > /dev/null
+          set -o pipefail
           sudo setcap -r $(which kwin_wayland) || true
           sudo fata-morgana/gvpool/test/wayland/build.sh ~/desktop | tail -3
       - name: Test
