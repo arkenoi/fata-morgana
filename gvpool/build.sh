@@ -222,6 +222,9 @@ step_dist() {
     install -m 0755 "$HERE/backend/qubes/gvpool-start" "$HERE/backend/qubes/gvpool-swap" "$B/cargo/x86_64-unknown-linux-musl/release/gvpoold" "$B/gvisor/runsc" "$w/$n/lib/"
     cp -r "$B/gvisor/gvisor-bin" "$w/$n/lib/"
     install -m 0644 "$B/root.erofs" "$w/$n/lib/"
+    mkdir "$w/$n/selinux"
+    install -m 0644 "$HERE/backend/selinux/gvpool.cil" "$w/$n/selinux/"
+    install -m 0755 "$B/cargo/x86_64-unknown-linux-musl/release/gvpool-call" "$w/$n/selinux/"
     tar -C "$w" --numeric-owner -cf - "$n" | gzip > "$d/gvpool-backend.tar.gz"
 
     install -m 0644 "$B/gvp-proxy.xen" "$w/dom0/vm-kernels/gvp-proxy/vmlinuz"

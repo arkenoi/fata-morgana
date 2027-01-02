@@ -45,6 +45,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gvpool-call"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "gvpoold"
 version = "0.1.0"
 dependencies = [
