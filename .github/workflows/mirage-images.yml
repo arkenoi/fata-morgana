@@ -1,0 +1,80 @@
+# The WireGuard and the wired-network unikernels of Liteqube, for tries on emulated Xen. Built as their READMEs say.
+name: mirage-images
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-324au0]
+    paths: [.github/workflows/mirage-images.yml]
+permissions:
+  contents: read
+env:
+  TOR: 4250a80d482eaddfce86c54cf7f6fd4f57a2d993
+  VPN: ea39aa4
+  NET: b2c1ca2
+  DEBIAN_FRONTEND: noninteractive
+concurrency:
+  group: mirage-images-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  vpn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - run: |
+          git clone -q https://github.com/arkenoi/qubes-mirage-vpn vpn
+          cd vpn
+          git checkout -q "$VPN"
+          docker build -q -t vpn-build .
+          docker run --rm -i -v "$PWD:/tmp/orb-build:Z" vpn-build > ../build.log 2>&1 || { tail -50 ../build.log; exit 1; }
+          tail -3 ../build.log
+          sha256sum dist/qubes-vpn.xen qubes-vpn.xen
+      - uses: actions/upload-artifact@v4
+        with: { name: vpn, path: vpn/qubes-vpn.xen, retention-days: 14 }
+  net:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: arkenoi/qubes-mirage-tor, ref: '${{ env.TOR }}', path: tor }
+      - run: sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends build-essential gcc-multilib pkg-config m4 bubblewrap wget
+      - id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.opam
+            ~/bin
+            ~/.local
+          key: mtor-${{ env.TOR }}
+      - if: steps.tools.outputs.cache-hit != 'true'
+        working-directory: tor
+        run: |
+          export PKG_CONFIG_PATH=$HOME/.local/lib/pkgconfig PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          scripts/build-libseccomp.sh
+          sed -i 's/^set -euxo/set -euo/' scripts/bootstrap-toolchain.sh
+          scripts/bootstrap-toolchain.sh
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.opam
+            ~/bin
+            ~/.local
+          key: mtor-${{ env.TOR }}
+      - run: |
+          export PATH=$HOME/bin:$HOME/.local/bin:$PATH
+          git clone -q https://github.com/arkenoi/qubes-mirage-net net
+          cd net
+          git checkout -q "$NET"
+          . scripts/env.sh
+          R='--extra-repos=opam-overlays:https://github.com/dune-universe/opam-overlays.git#3320932b74afc1d049ceeaf60dfe501d664bb143,mirage-overlays:https://github.com/dune-universe/mirage-opam-overlays.git#797cb363df3ff763c43c8fbec5cd44de2878757e'
+          cd unikernel
+          mirage configure -t xen "$R"
+          make lock
+          opam install --no-depexts -y ./mirage/qubes-net-xen.opam --deps-only
+          make pull
+          make build
+          cd ..
+          make -C hvmboot kernel-dir
+          sha256sum hvmboot/kernel/*
+      - uses: actions/upload-artifact@v4
+        with: { name: net, path: net/hvmboot/kernel, retention-days: 14 }
